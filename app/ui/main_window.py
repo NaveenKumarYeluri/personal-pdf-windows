@@ -1679,6 +1679,16 @@ class MainWindow(QMainWindow):
             return
         if action == "set_width":
             w_val = float(extra.get("width", 3.0))
+            if tab is not None:
+                _pw, sel_item, sel_kind = self._selected_item_context(tab)
+                if (
+                    sel_item is not None
+                    and sel_kind is not None
+                    and not getattr(sel_item, "locked", False)
+                    and hasattr(sel_item, "stroke_width")
+                ):
+                    self._on_selection_property_changed("stroke_width", w_val)
+                    return
             if self.tool_state["tool"] == "highlighter":
                 self._hl_width = w_val
             else:
@@ -1707,16 +1717,34 @@ class MainWindow(QMainWindow):
             from PySide6.QtGui import QColor
             from PySide6.QtWidgets import QColorDialog
 
-            col = QColorDialog.getColor(QColor(self.tool_state["color"]), self, "Pick Tool Color")
+            _pw, sel_item, sel_kind = self._selected_item_context(tab)
+            can_recolor_selected = (
+                sel_item is not None
+                and sel_kind is not None
+                and not getattr(sel_item, "locked", False)
+                and hasattr(sel_item, "color_hex")
+                and not (isinstance(sel_item, StampItem) and sel_item.kind == "image")
+            )
+            seed_color = (
+                (getattr(sel_item, "color_hex", None) or self.tool_state["color"])
+                if can_recolor_selected
+                else self.tool_state["color"]
+            )
+            title = "Change Selected Item Color" if can_recolor_selected else "Pick Tool Color"
+            col = QColorDialog.getColor(QColor(seed_color), self, title)
             if col.isValid():
-                if self.tool_state["tool"] == "highlighter":
-                    self._hl_color = col.name()
+                if can_recolor_selected:
+                    self._on_selection_property_changed("color_hex", col.name())
+                    self.status_bar.showMessage(f"Updated selected item color to {col.name().upper()}")
                 else:
-                    self._ink_color = col.name()
-                self.tool_state["color"] = col.name()
-                self.ribbon.set_color_indicator(col.name())
-                for pw in tab.page_widgets:
-                    pw.set_tool_state(**self.tool_state)
+                    if self.tool_state["tool"] == "highlighter":
+                        self._hl_color = col.name()
+                    else:
+                        self._ink_color = col.name()
+                    self.tool_state["color"] = col.name()
+                    self.ribbon.set_color_indicator(col.name())
+                    for pw in tab.page_widgets:
+                        pw.set_tool_state(**self.tool_state)
 
         elif action == "place_stamp":
             label = extra.get("label", "APPROVED")

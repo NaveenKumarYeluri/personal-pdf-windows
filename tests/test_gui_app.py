@@ -1746,3 +1746,48 @@ def test_selection_bar_edits_stamp_watermark_image_shape_and_undoes(qtbot, monke
     assert sb.opacity_wrap.isVisible() and sb.angle_wrap.isVisible()
     sb.angle_spin.setValue(90)
     assert tab.engine.stamps[0][-1].rotation == 90.0
+
+
+def test_draw_color_and_width_apply_to_selected_stamp_and_shape(qtbot, monkeypatch):
+    from PySide6.QtGui import QColor
+    from PySide6.QtWidgets import QColorDialog
+    from app.core.models import ShapeItem
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.load_sample_pdf()
+    pw0 = tab.page_widgets[0]
+
+    # Placing a Stamp auto-selects it; clicking Draw -> Color recolors the selected Stamp with Undo
+    win.set_mode("annotate")
+    combos = win.ribbon.context_bar.findChildren(QComboBox)
+    stamp_cb, width_cb = combos[0], combos[1]
+    stamp_cb.setCurrentText("APPROVED")
+    stp = tab.engine.stamps[0][0]
+    assert pw0.selected_item is stp
+
+    monkeypatch.setattr(QColorDialog, "getColor", lambda *a, **kw: QColor("#059669"))
+    win.ribbon._color_btn.click()
+    assert stp.color_hex == "#059669"
+    assert win.ribbon.selection_bar.btn_color.text() == "#059669"
+    assert win._ink_color == "#ef4444"
+    win.undo()
+    assert stp.color_hex == "#dc2626"
+
+    # Selecting a Shape and picking Draw Color & Width updates the selected Shape directly
+    sh = ShapeItem(page_idx=0, shape_type="rect", rect=(60.0, 220.0, 160.0, 280.0), color_hex="#ef4444", stroke_width=2.0)
+    tab.engine.shapes[0] = [sh]
+    QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, QPoint(int(100 * pw0.zoom), int(220 * pw0.zoom)))
+    assert pw0.selected_item is sh
+
+    monkeypatch.setattr(QColorDialog, "getColor", lambda *a, **kw: QColor("#7c3aed"))
+    win.ribbon._color_btn.click()
+    assert sh.color_hex == "#7c3aed"
+    width_cb.setCurrentIndex(width_cb.findText("8 pt"))
+    assert sh.stroke_width == 8.0
+    assert win.ribbon.selection_bar.stroke_spin.value() == 8
+    win.undo()
+    assert sh.stroke_width == 2.0
+    win.undo()
+    assert sh.color_hex == "#ef4444"
