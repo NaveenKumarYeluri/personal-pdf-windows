@@ -71,6 +71,32 @@ def build_stylesheet(dark: bool = False, accent: str = "#ea2e3f", accent_hover: 
         background-color: {bg_rail};
         border-bottom: 1px solid {border};
     }}
+    QFrame#RibbonGroup {{
+        background-color: transparent;
+        border: none;
+    }}
+    QLabel#RibbonGroupTitle {{
+        color: {text_secondary};
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.4px;
+        padding: 0px 2px;
+    }}
+    QFrame#RibbonGroupSep {{
+        background-color: {border};
+        min-width: 1px;
+        max-width: 1px;
+        margin: 4px 2px;
+    }}
+    QFrame#ContextBar QPushButton#PillBtn,
+    QFrame#ContextBar QPushButton#DangerBtn {{
+        padding: 3px 8px;
+        min-height: 20px;
+    }}
+    QFrame#ContextBar QComboBox {{
+        padding: 2px 22px 2px 7px;
+        min-height: 22px;
+    }}
     QFrame#LeftToolsRail {{
         background-color: {bg_rail};
         border-right: 1px solid {border};

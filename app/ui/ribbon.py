@@ -24,11 +24,36 @@ from app.ui.icons import make_icon
 from app.ui.theme import ACCENT_PRESETS
 
 
+class RibbonGroup(QFrame):
+    """Labeled tool group inside the contextual ribbon bar."""
+
+    def __init__(self, title: str, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.title = title
+        self.setObjectName("RibbonGroup")
+        v = QVBoxLayout(self)
+        v.setContentsMargins(6, 2, 6, 3)
+        v.setSpacing(1)
+
+        self.lbl_title = QLabel(title)
+        self.lbl_title.setObjectName("RibbonGroupTitle")
+        self.lbl_title.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        v.addWidget(self.lbl_title)
+
+        self.row = QHBoxLayout()
+        self.row.setContentsMargins(0, 0, 0, 0)
+        self.row.setSpacing(4)
+        v.addLayout(self.row)
+
+    def addWidget(self, widget: QWidget) -> None:
+        self.row.addWidget(widget)
+
+
 class RibbonHeader(QWidget):
     """
     Space-saving Acrobat-style top bar:
     - Single 44px Unified Top Bar containing Menu, quick icons, inline document tabs, page nav, zoom, and search.
-    - Slim 34px Contextual Bar shown only when active mode has sub-tools (hidden in View mode).
+    - Labeled 50px Contextual Bar shown only when active mode has sub-tools (hidden in View mode).
     """
 
     newClicked = Signal()
@@ -68,6 +93,7 @@ class RibbonHeader(QWidget):
         self._tool_buttons: list[tuple[QPushButton, str]] = []
         self._mode_tool_group: QButtonGroup | None = None
         self._mode_tool_buttons: dict[str, QPushButton] = {}
+        self._context_groups: list[RibbonGroup] = []
         self._width_combo: QComboBox | None = None
         self._active_width_pt: float = 3.0
         self._color_btn: QPushButton | None = None
@@ -178,13 +204,13 @@ class RibbonHeader(QWidget):
 
         root.addWidget(self.top_bar)
 
-        # 2. Slim 36px Contextual Bar (only visible when sub-tools are active)
+        # 2. Labeled 50px Contextual Bar (only visible when sub-tools are active)
         self.context_bar = QFrame()
         self.context_bar.setObjectName("ContextBar")
-        self.context_bar.setFixedHeight(36)
+        self.context_bar.setFixedHeight(50)
         self.dynamic_layout = QHBoxLayout(self.context_bar)
-        self.dynamic_layout.setContentsMargins(10, 3, 10, 3)
-        self.dynamic_layout.setSpacing(5)
+        self.dynamic_layout.setContentsMargins(8, 2, 8, 3)
+        self.dynamic_layout.setSpacing(4)
         root.addWidget(self.context_bar)
         self.context_bar.hide()
 
@@ -402,6 +428,7 @@ class RibbonHeader(QWidget):
         self._color_btn = None
         self._mode_tool_group = None
         self._mode_tool_buttons.clear()
+        self._context_groups.clear()
         while self.dynamic_layout.count():
             item = self.dynamic_layout.takeAt(0)
             w = item.widget()
@@ -409,6 +436,20 @@ class RibbonHeader(QWidget):
                 w.hide()
                 w.setParent(None)
                 w.deleteLater()
+
+    def context_groups(self) -> list[RibbonGroup]:
+        return list(self._context_groups)
+
+    def _add_group(self, title: str) -> RibbonGroup:
+        if self._context_groups:
+            sep = QFrame(self.context_bar)
+            sep.setObjectName("RibbonGroupSep")
+            sep.setFixedSize(1, 34)
+            self.dynamic_layout.addWidget(sep)
+        grp_box = RibbonGroup(title, self.context_bar)
+        self._context_groups.append(grp_box)
+        self.dynamic_layout.addWidget(grp_box)
+        return grp_box
 
     def set_active_tool_indicator(self, tool: str) -> None:
         grp = self._mode_tool_group
@@ -431,6 +472,8 @@ class RibbonHeader(QWidget):
         checked: bool = False,
         danger: bool = False,
         extra: dict | None = None,
+        group: RibbonGroup | None = None,
+        tooltip: str = "",
     ) -> QPushButton:
         btn = QPushButton(text)
         if checkable:
@@ -442,8 +485,13 @@ class RibbonHeader(QWidget):
             btn.setObjectName("DangerBtn")
         else:
             btn.setObjectName("PillBtn")
+        if tooltip:
+            btn.setToolTip(tooltip)
         btn.clicked.connect(lambda _=False, a=action_name, ex=extra or {}: self.toolAction.emit(a, ex))
-        self.dynamic_layout.addWidget(btn)
+        if group is not None:
+            group.addWidget(btn)
+        else:
+            self.dynamic_layout.addWidget(btn)
         return btn
 
     def _build_dynamic_tools(self, mode: str) -> None:
@@ -458,40 +506,51 @@ class RibbonHeader(QWidget):
             grp = QButtonGroup(self.context_bar)
             grp.setExclusive(True)
             self._mode_tool_group = grp
-            b_in = self._add_tool_btn("Edit Text", "tool:edit_text", checkable=True, checked=True)
-            b_add = self._add_tool_btn("Add Text", "tool:add_text", checkable=True)
-            b_wo = self._add_tool_btn("Whiteout", "tool:whiteout", checkable=True)
+            g_text = self._add_group("TEXT")
+            b_in = self._add_tool_btn("Edit Text", "tool:edit_text", checkable=True, checked=True, group=g_text)
+            b_add = self._add_tool_btn("Add Text", "tool:add_text", checkable=True, group=g_text)
+            g_mask = self._add_group("MASK")
+            b_wo = self._add_tool_btn("Whiteout", "tool:whiteout", checkable=True, group=g_mask)
             grp.addButton(b_in)
             grp.addButton(b_add)
             grp.addButton(b_wo)
-            self._add_tool_btn("Insert Image", "insert_image")
-            self._add_tool_btn("Word-Flow Editor", "open_word_flow")
-            self._add_tool_btn("Watermark", "open_watermark")
-            self._add_tool_btn("Bates Numbers", "open_bates")
+            g_ins = self._add_group("INSERT & FLOW")
+            self._add_tool_btn("Insert Image", "insert_image", group=g_ins)
+            self._add_tool_btn("Word-Flow Editor", "open_word_flow", group=g_ins)
+            g_ovl = self._add_group("PAGE OVERLAYS")
+            self._add_tool_btn("Watermark", "open_watermark", group=g_ovl)
+            self._add_tool_btn("Bates Numbers", "open_bates", group=g_ovl)
 
         elif mode == "annotate":
             grp = QButtonGroup(self.context_bar)
             grp.setExclusive(True)
             self._mode_tool_group = grp
-            for label, tname, chk in [
-                ("Select", "tool:select", False),
-                ("Pen", "tool:pen", True),
-                ("Highlight", "tool:highlighter", False),
-                ("Underline", "tool:underline", False),
-                ("Strike", "tool:strikethrough", False),
-                ("Note", "tool:note", False),
-                ("Rect", "tool:rect", False),
-                ("Circle", "tool:ellipse", False),
-                ("Line", "tool:line", False),
-                ("Arrow", "tool:arrow", False),
-                ("Eraser", "tool:eraser", False),
+            g_cur = self._add_group("CURSOR")
+            g_free = self._add_group("FREEHAND")
+            g_mk = self._add_group("TEXT MARKUP")
+            g_sh = self._add_group("SHAPES")
+            g_er = self._add_group("ERASE")
+            for label, tname, chk, target_grp in [
+                ("Select", "tool:select", False, g_cur),
+                ("Pen", "tool:pen", True, g_free),
+                ("Highlight", "tool:highlighter", False, g_free),
+                ("Underline", "tool:underline", False, g_mk),
+                ("Strike", "tool:strikethrough", False, g_mk),
+                ("Note", "tool:note", False, g_mk),
+                ("Rect", "tool:rect", False, g_sh),
+                ("Circle", "tool:ellipse", False, g_sh),
+                ("Line", "tool:line", False, g_sh),
+                ("Arrow", "tool:arrow", False, g_sh),
+                ("Eraser", "tool:eraser", False, g_er),
             ]:
-                b = self._add_tool_btn(label, tname, checkable=True, checked=chk)
+                b = self._add_tool_btn(label, tname, checkable=True, checked=chk, group=target_grp)
                 grp.addButton(b)
-            self._color_btn = self._add_tool_btn("Color", "pick_color")
-            self.set_color_indicator(self._active_color_hex)
+
+            g_stp = self._add_group("STAMPS")
             stamp_combo = QComboBox()
+            stamp_combo.setToolTip("Insert Stamp on Current Page")
             stamp_combo.addItems(["Stamp...", "APPROVED", "REJECTED", "CONFIDENTIAL", "DRAFT", "FINAL", "PAID", "Custom..."])
+
             def _on_stamp_picked(val: str, cb: QComboBox = stamp_combo) -> None:
                 if val == "Stamp...":
                     return
@@ -501,12 +560,21 @@ class RibbonHeader(QWidget):
                 cb.blockSignals(False)
 
             stamp_combo.currentTextChanged.connect(_on_stamp_picked)
-            self.dynamic_layout.addWidget(stamp_combo)
+            g_stp.addWidget(stamp_combo)
+
+            g_style = self._add_group("TOOL STYLE")
+            self._color_btn = self._add_tool_btn(
+                "Color",
+                "pick_color",
+                group=g_style,
+                tooltip="Active Pen / Highlighter / Shape Color (or recolor selected item)",
+            )
+            self.set_color_indicator(self._active_color_hex)
 
             width_combo = QComboBox()
             for lbl, pt_val in [("1 pt", 1.0), ("2 pt", 2.0), ("3 pt", 3.0), ("5 pt", 5.0), ("8 pt", 8.0), ("14 pt", 14.0)]:
                 width_combo.addItem(lbl, pt_val)
-            width_combo.setToolTip("Stroke / Highlighter Thickness")
+            width_combo.setToolTip("Stroke / Highlighter Thickness (or resize selected stroke/shape)")
             width_combo.currentIndexChanged.connect(
                 lambda idx, cb=width_combo: self.toolAction.emit(
                     "set_width", {"width": float(cb.itemData(idx) or 3.0)}
@@ -514,31 +582,40 @@ class RibbonHeader(QWidget):
             )
             self._width_combo = width_combo
             self.set_width_indicator(self._active_width_pt)
-            self.dynamic_layout.addWidget(width_combo)
+            g_style.addWidget(width_combo)
 
         elif mode == "organize":
-            self._add_tool_btn("Visual Page Grid", "open_organizer")
-            self._add_tool_btn("+ Blank Page", "insert_blank")
-            self._add_tool_btn("Rotate 90° CW", "rotate_cw")
-            self._add_tool_btn("Combine PDFs", "open_merge")
-            self._add_tool_btn("Split PDF", "open_split")
+            g_pv = self._add_group("PAGE VIEW")
+            self._add_tool_btn("Visual Page Grid", "open_organizer", group=g_pv)
+            g_cp = self._add_group("CURRENT PAGE")
+            self._add_tool_btn("+ Blank Page", "insert_blank", group=g_cp)
+            self._add_tool_btn("Rotate 90° CW", "rotate_cw", group=g_cp)
+            g_doc = self._add_group("DOCUMENT")
+            self._add_tool_btn("Combine PDFs", "open_merge", group=g_doc)
+            self._add_tool_btn("Split PDF", "open_split", group=g_doc)
 
         elif mode == "forms":
-            self._add_tool_btn("Place Signature", "open_signature")
-            self._add_tool_btn("Flatten Forms", "flatten_forms")
+            g_sig = self._add_group("SIGNATURE")
+            self._add_tool_btn("Place Signature", "open_signature", group=g_sig)
+            g_frm = self._add_group("FORM DATA")
+            self._add_tool_btn("Flatten Forms", "flatten_forms", group=g_frm)
 
         elif mode == "protect":
-            self._add_tool_btn("Encrypt (AES-256)", "open_protect")
-            b_red = self._add_tool_btn("Redact Area", "tool:redact", checkable=True, danger=True)
+            g_sec = self._add_group("SECURITY")
+            self._add_tool_btn("Encrypt (AES-256)", "open_protect", group=g_sec)
+            g_red = self._add_group("REDACTION")
+            b_red = self._add_tool_btn("Redact Area", "tool:redact", checkable=True, danger=True, group=g_red)
             grp = QButtonGroup(self.context_bar)
             grp.setExclusive(False)
             grp.addButton(b_red)
             self._mode_tool_group = grp
 
         elif mode == "export":
-            self._add_tool_btn("Export Page (PNG)", "export_png")
-            self._add_tool_btn("Export All Pages", "export_all_png")
-            self._add_tool_btn("Extract Text (TXT)", "export_text")
+            g_img = self._add_group("IMAGES")
+            self._add_tool_btn("Export Page (PNG)", "export_png", group=g_img)
+            self._add_tool_btn("Export All Pages", "export_all_png", group=g_img)
+            g_txt = self._add_group("TEXT")
+            self._add_tool_btn("Extract Text (TXT)", "export_text", group=g_txt)
 
         self.dynamic_layout.addStretch()
 

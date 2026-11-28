@@ -1570,3 +1570,57 @@ def test_add_text_defaults_to_black_and_draw_color_button_shows_swatch(qtbot, mo
     monkeypatch.setattr(QColorDialog, "getColor", lambda *a, **kw: QColor("#10b981"))
     win._on_tool_action("pick_color", {})
     assert c_btn.icon().pixmap(12, 12).toImage().pixelColor(6, 6).name().lower() == "#10b981"
+
+
+def test_grouped_ribbon_menus_across_modes(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+
+    expected_groups = {
+        "edit": [
+            ("TEXT", ["Edit Text", "Add Text"]),
+            ("MASK", ["Whiteout"]),
+            ("INSERT & FLOW", ["Insert Image", "Word-Flow Editor"]),
+            ("PAGE OVERLAYS", ["Watermark", "Bates Numbers"]),
+        ],
+        "annotate": [
+            ("CURSOR", ["Select"]),
+            ("FREEHAND", ["Pen", "Highlight"]),
+            ("TEXT MARKUP", ["Underline", "Strike", "Note"]),
+            ("SHAPES", ["Rect", "Circle", "Line", "Arrow"]),
+            ("ERASE", ["Eraser"]),
+            ("STAMPS", []),
+            ("TOOL STYLE", ["Color"]),
+        ],
+        "organize": [
+            ("PAGE VIEW", ["Visual Page Grid"]),
+            ("CURRENT PAGE", ["+ Blank Page", "Rotate 90° CW"]),
+            ("DOCUMENT", ["Combine PDFs", "Split PDF"]),
+        ],
+        "forms": [
+            ("SIGNATURE", ["Place Signature"]),
+            ("FORM DATA", ["Flatten Forms"]),
+        ],
+        "protect": [
+            ("SECURITY", ["Encrypt (AES-256)"]),
+            ("REDACTION", ["Redact Area"]),
+        ],
+        "export": [
+            ("IMAGES", ["Export Page (PNG)", "Export All Pages"]),
+            ("TEXT", ["Extract Text (TXT)"]),
+        ],
+    }
+
+    for mode, spec in expected_groups.items():
+        win.set_mode(mode)
+        qtbot.wait(10)
+        groups = win.ribbon.context_groups()
+        assert [(g.title, [b.text() for b in g.findChildren(QPushButton)]) for g in groups] == spec
+        assert win.ribbon.context_bar.sizeHint().width() <= win.width()
+        for g in groups:
+            assert g.isVisible() and g.width() > 20 and g.height() > 25
+
+    win.set_mode("view")
+    assert win.ribbon.context_groups() == []
+    assert not win.ribbon.context_bar.isVisible()
