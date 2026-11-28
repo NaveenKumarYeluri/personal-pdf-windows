@@ -1791,3 +1791,67 @@ def test_draw_color_and_width_apply_to_selected_stamp_and_shape(qtbot, monkeypat
     assert sh.stroke_width == 2.0
     win.undo()
     assert sh.color_hex == "#ef4444"
+
+
+def test_canvas_rotation_handle_rotates_stamp_syncs_bar_and_undoes(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.load_sample_pdf()
+    pw0 = tab.page_widgets[0]
+
+    win.set_mode("annotate")
+    win.ribbon.context_bar.findChild(QComboBox).setCurrentText("CONFIDENTIAL")
+    stp = tab.engine.stamps[0][0]
+    assert pw0.selected_item is stp
+    orig_rot = stp.rotation
+
+    hx, hy = pw0._rotation_handle_pdf_pos(stp)
+    assert pw0._hit_overlay_item(hx, hy) == (stp, "rotate")
+
+    # Drag top-center handle around center toward the right (~+90 deg CW delta)
+    cx = (stp.rect[0] + stp.rect[2]) / 2.0
+    cy = (stp.rect[1] + stp.rect[3]) / 2.0
+    p_handle = QPoint(int(round(hx * pw0.zoom)), int(round(hy * pw0.zoom)))
+    p_right = QPoint(int(round((cx + 60.0) * pw0.zoom)), int(round(cy * pw0.zoom)))
+    QTest.mousePress(pw0, Qt.LeftButton, Qt.NoModifier, p_handle)
+    QTest.mouseMove(pw0, p_right)
+    QTest.mouseRelease(pw0, Qt.LeftButton, Qt.NoModifier, p_right)
+
+    assert abs(stp.rotation - 82.0) < 4.0
+    assert abs(win.ribbon.selection_bar.angle_spin.value() - round(stp.rotation)) <= 1
+
+    # Shift-drag snaps to 15-degree increments
+    from PySide6.QtGui import QMouseEvent
+
+    hx2, hy2 = pw0._rotation_handle_pdf_pos(stp)
+    p_handle2 = QPoint(int(round(hx2 * pw0.zoom)), int(round(hy2 * pw0.zoom)))
+    p_bottom = QPoint(int(round(cx * pw0.zoom)), int(round((cy + 60.0) * pw0.zoom)))
+    QTest.mousePress(pw0, Qt.LeftButton, Qt.ShiftModifier, p_handle2)
+    ev_move = QMouseEvent(
+        QEvent.MouseMove,
+        QPointF(p_bottom),
+        pw0.mapToGlobal(p_bottom),
+        Qt.NoButton,
+        Qt.LeftButton,
+        Qt.ShiftModifier,
+    )
+    QApplication.sendEvent(pw0, ev_move)
+    QTest.mouseRelease(pw0, Qt.LeftButton, Qt.ShiftModifier, p_bottom)
+    assert abs(stp.rotation % 15.0) < 1e-4
+
+    # Locked stamp disables rotation handle hit-testing
+    win.ribbon.selection_bar.btn_lock.click()
+    assert pw0._hit_overlay_item(hx2, hy2)[1] != "rotate"
+    win.ribbon.selection_bar.btn_lock.click()
+
+    # Undo reverts lock toggles and both rotation drags back to original angle
+    win.undo()
+    win.undo()
+    win.undo()
+    assert abs(stp.rotation - 82.0) < 4.0
+    win.undo()
+    assert stp.rotation == orig_rot
+    assert win.ribbon.selection_bar.angle_spin.value() == round(orig_rot)
+    win.redo()
+    assert abs(stp.rotation - 82.0) < 4.0

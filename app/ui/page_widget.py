@@ -123,11 +123,13 @@ class PDFPageWidget(QWidget):
 
         # Selected overlay object (stamp, whiteout, redaction, floating textbox)
         self.selected_item: object | None = None
-        self._drag_mode: str = ""  # "move", "resize", "move_note", or "move_shape"
+        self._drag_mode: str = ""  # "move", "resize", "rotate", "move_note", or "move_shape"
         self._drag_start_pt: tuple[float, float] = (0.0, 0.0)
         self._drag_orig_rect: tuple[float, float, float, float] = (0, 0, 0, 0)
         self._drag_orig_pos: tuple[float, float] = (0.0, 0.0)
         self._drag_orig_font_size: float = 18.0
+        self._drag_orig_rotation: float = 0.0
+        self._drag_start_angle: float = 0.0
         self._drag_orig_state: dict | None = None
         self._panning: bool = False
         self._pan_last_global: QPointF | None = None
@@ -311,8 +313,23 @@ class PDFPageWidget(QWidget):
             (r[3] - r[1]) * self.zoom,
         )
 
+    def _rotation_handle_pdf_pos(self, item: StampItem) -> tuple[float, float]:
+        x0, y0, x1, _y1 = item.rect
+        cx = (x0 + x1) / 2.0
+        hy = max(8.0 / max(0.25, self.zoom), y0 - 20.0 / max(0.25, self.zoom))
+        return cx, hy
+
     def _hit_overlay_item(self, px: float, py: float) -> tuple[object | None, str]:
         """Return (item, handle_mode) if (px, py) hits a stamp, watermark, textbox, whiteout, or redaction."""
+        if (
+            isinstance(self.selected_item, StampItem)
+            and not getattr(self.selected_item, "locked", False)
+            and self.selected_item in self.engine.stamps.get(self.page_idx, [])
+        ):
+            hx, hy = self._rotation_handle_pdf_pos(self.selected_item)
+            if math.hypot(px - hx, py - hy) <= 9.0 / max(0.25, self.zoom):
+                return self.selected_item, "rotate"
+
         candidates = (
             list(self.engine.stamps.get(self.page_idx, []))
             + list(self.engine.text_boxes.get(self.page_idx, []))
@@ -582,6 +599,10 @@ class PDFPageWidget(QWidget):
                     self._drag_orig_rect = hit.rect
                     if isinstance(hit, StampItem):
                         self._drag_orig_font_size = float(hit.font_size)
+                        self._drag_orig_rotation = float(hit.rotation)
+                        cx = (hit.rect[0] + hit.rect[2]) / 2.0
+                        cy = (hit.rect[1] + hit.rect[3]) / 2.0
+                        self._drag_start_angle = math.degrees(math.atan2(py - cy, px - cx))
                         self._drag_orig_state = self._stamp_state_snapshot(hit)
                     else:
                         self._drag_orig_state = None
@@ -702,6 +723,20 @@ class PDFPageWidget(QWidget):
                     ox1 + dx_clamped,
                     oy1 + dy_clamped,
                 )
+            elif self._drag_mode == "rotate" and isinstance(self.selected_item, StampItem):
+                cx = (ox0 + ox1) / 2.0
+                cy = (oy0 + oy1) / 2.0
+                cur_angle = math.degrees(math.atan2(py - cy, px - cx))
+                raw = self._drag_orig_rotation + (cur_angle - self._drag_start_angle)
+                norm = ((raw + 180.0) % 360.0) - 180.0
+                if event.modifiers() & Qt.ShiftModifier:
+                    new_rot = float(round(norm / 15.0) * 15.0)
+                else:
+                    new_rot = float(round(norm, 1))
+                self.selected_item.rotation = new_rot
+                self.itemSelected.emit(self, self.selected_item)
+                self.update()
+                return
             elif self._drag_mode == "resize":
                 nx1 = max(ox0 + 20.0, min(self._page_w_pt, ox1 + dx))
                 ny1 = max(oy0 + 16.0, min(self._page_h_pt, oy1 + dy))
@@ -743,8 +778,16 @@ class PDFPageWidget(QWidget):
                 if self._hover_block is not None:
                     self._hover_block = None
                     self.update()
-                self.setCursor(Qt.SizeFDiagCursor if mode == "resize" else Qt.SizeAllCursor)
-                QToolTip.hideText()
+                if mode == "rotate":
+                    self.setCursor(Qt.PointingHandCursor)
+                    QToolTip.showText(
+                        event.globalPosition().toPoint(),
+                        f"Drag to rotate ({int(round(getattr(hit, 'rotation', 0.0)))}°)",
+                        self,
+                    )
+                else:
+                    self.setCursor(Qt.SizeFDiagCursor if mode == "resize" else Qt.SizeAllCursor)
+                    QToolTip.hideText()
                 return
 
         if self.active_tool == "edit_text" and (self.rotation % 360) == 0:
@@ -809,6 +852,11 @@ class PDFPageWidget(QWidget):
             self._drag_orig_state = None
             if drag_mode == "move_note" and isinstance(item, StickyNote) and item.pos != orig_pos:
                 self.annotationModified.emit(self.page_idx, "note", item, "pos", orig_pos, item.pos)
+            elif drag_mode == "rotate" and isinstance(item, StampItem):
+                if abs(float(item.rotation) - self._drag_orig_rotation) > 1e-4:
+                    self.annotationModified.emit(
+                        self.page_idx, "stamp", item, "rotation", self._drag_orig_rotation, item.rotation
+                    )
             elif (
                 drag_mode == "resize"
                 and isinstance(item, StampItem)
@@ -1686,7 +1734,7 @@ class PDFPageWidget(QWidget):
             painter.drawRoundedRect(marker, 4, 4)
             painter.drawText(marker, Qt.AlignCenter, "💬")
 
-        # 10. Selection frame (and resize grip for resizable overlay rects)
+        # 10. Selection frame (and resize/rotate handles for resizable overlays)
         if self.selected_item is not None:
             bounds = self._annotation_bounds(self.selected_item)
             if bounds is not None:
@@ -1697,6 +1745,17 @@ class PDFPageWidget(QWidget):
                 if isinstance(self.selected_item, (StampItem, FloatingTextBox, WhiteoutBox, RedactionBox)):
                     grip = QRectF(wr.right() - 5, wr.bottom() - 5, 10, 10)
                     painter.fillRect(grip, QColor("#2563eb"))
+                if isinstance(self.selected_item, StampItem) and not getattr(self.selected_item, "locked", False):
+                    hx, hy = self._rotation_handle_pdf_pos(self.selected_item)
+                    hp = QPointF(hx * self.zoom, hy * self.zoom)
+                    painter.setPen(QPen(QColor("#2563eb"), 1.2, Qt.DashLine))
+                    painter.drawLine(QPointF(wr.center().x(), wr.top()), hp)
+                    painter.setPen(QPen(QColor("#2563eb"), 1.8))
+                    painter.setBrush(QColor("#ffffff"))
+                    painter.drawEllipse(hp, 5.5, 5.5)
+                    painter.setBrush(QColor("#2563eb"))
+                    painter.setPen(Qt.NoPen)
+                    painter.drawEllipse(hp, 2.0, 2.0)
 
         painter.end()
 

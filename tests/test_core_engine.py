@@ -270,3 +270,37 @@ def test_split_every_n_and_typed_signature_styles():
         png = render_typed_signature_png("Jane Doe", "#b91c1c", font_style=style)
         im = Image.open(io.BytesIO(png)).convert("RGBA")
         assert im.width > 30 and im.height > 15
+
+
+def test_arbitrary_image_rotation_and_opacity_export():
+    from app.core.models import StampItem
+    from app.core.pdf_engine import create_blank_pdf_bytes
+
+    im = Image.new("RGBA", (180, 40), (220, 0, 0, 255))
+    buf = io.BytesIO()
+    im.save(buf, format="PNG")
+
+    eng = PDFDocumentEngine(create_blank_pdf_bytes(), "arb_rot.pdf")
+    eng.stamps[0] = [
+        StampItem(
+            page_idx=0,
+            kind="image",
+            rect=(110.0, 280.0, 290.0, 320.0),
+            opacity=0.4,
+            rotation=45.0,
+            image_bytes=buf.getvalue(),
+        )
+    ]
+    out_bytes = eng.build_final_pdf_bytes()
+    doc = pymupdf.open(stream=out_bytes, filetype="pdf")
+    pix = doc[0].get_pixmap(dpi=72, alpha=False)
+    # Center (200, 300) should reflect ~40% red over white (R>220, G/B around 130..180)
+    rc, gc, bc = pix.pixel(200, 300)
+    assert rc > 215 and 120 <= gc <= 185 and 120 <= bc <= 185
+    # Point along 45-degree rotated axis (200 + 45, 300 + 45) = (245, 345) should be tinted red,
+    # whereas orthogonal point (245, 255) outside the rotated bar should remain pure white
+    rt, gt, _bt = pix.pixel(245, 345)
+    rw, gw, bw = pix.pixel(245, 255)
+    assert rt > gt + 35
+    assert (rw, gw, bw) == (255, 255, 255)
+    doc.close()

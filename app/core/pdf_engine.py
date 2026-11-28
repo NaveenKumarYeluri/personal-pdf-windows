@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import html as html_lib
+import io
 import math
 import re
 import uuid
@@ -1648,18 +1649,25 @@ class PDFDocumentEngine:
             for stp in self.stamps.get(page_idx, []):
                 r = pymupdf.Rect(stp.rect)
                 if stp.kind == "image" and stp.image_bytes:
-                    # Qt rotates clockwise whereas MuPDF insert_image(rotate=...) rotates counter-clockwise
-                    mupdf_rot = (-int(round(stp.rotation / 90.0) * 90)) % 360
-                    target_r = r
-                    if mupdf_rot in (90, 270):
-                        cx, cy = (r.x0 + r.x1) / 2.0, (r.y0 + r.y1) / 2.0
-                        target_r = pymupdf.Rect(
-                            cx - r.height / 2.0,
-                            cy - r.width / 2.0,
-                            cx + r.height / 2.0,
-                            cy + r.width / 2.0,
-                        )
-                    page.insert_image(target_r, stream=stp.image_bytes, rotate=mupdf_rot, keep_proportion=True)
+                    rot_deg = float(getattr(stp, "rotation", 0.0) or 0.0)
+                    opac = max(0.05, min(1.0, float(getattr(stp, "opacity", 1.0))))
+                    rem90 = abs(rot_deg % 90.0)
+                    if (rem90 <= 1e-3 or abs(rem90 - 90.0) <= 1e-3) and opac >= 0.999:
+                        # Qt rotates clockwise whereas MuPDF insert_image(rotate=...) rotates counter-clockwise
+                        mupdf_rot = (-int(round(rot_deg / 90.0) * 90)) % 360
+                        target_r = r
+                        if mupdf_rot in (90, 270):
+                            cx, cy = (r.x0 + r.x1) / 2.0, (r.y0 + r.y1) / 2.0
+                            target_r = pymupdf.Rect(
+                                cx - r.height / 2.0,
+                                cy - r.width / 2.0,
+                                cx + r.height / 2.0,
+                                cy + r.width / 2.0,
+                            )
+                        page.insert_image(target_r, stream=stp.image_bytes, rotate=mupdf_rot, keep_proportion=True)
+                    else:
+                        img_stream, target_r = _transform_image_overlay(stp.image_bytes, r, rot_deg, opac)
+                        page.insert_image(target_r, stream=img_stream, keep_proportion=False)
                 elif stp.kind in ("stamp", "watermark") and stp.text:
                     col = _hex_to_rgb01(stp.color_hex)
                     cx = (r.x0 + r.x1) / 2.0
@@ -1717,6 +1725,33 @@ class PDFDocumentEngine:
         out = doc.tobytes(deflate=True, garbage=3)
         doc.close()
         return out
+
+
+def _transform_image_overlay(
+    raw_bytes: bytes, rect: pymupdf.Rect, rot_deg: float, opacity: float
+) -> tuple[bytes, pymupdf.Rect]:
+    """Render arbitrary CW rotation and opacity for an image/signature overlay."""
+    from PIL import Image
+
+    im = Image.open(io.BytesIO(raw_bytes)).convert("RGBA")
+    scale = min(4.0, max(2.0, 900.0 / max(rect.width, rect.height, 1.0)))
+    tw = max(4, int(round(rect.width * scale)))
+    th = max(4, int(round(rect.height * scale)))
+    im = im.resize((tw, th), Image.Resampling.LANCZOS)
+    if opacity < 0.999:
+        r_ch, g_ch, b_ch, a_ch = im.split()
+        a_ch = a_ch.point(lambda p: int(round(p * opacity)))
+        im = Image.merge("RGBA", (r_ch, g_ch, b_ch, a_ch))
+    if abs(rot_deg) > 1e-3:
+        im = im.rotate(-rot_deg, resample=Image.Resampling.BICUBIC, expand=True)
+    w_exp = im.width / scale
+    h_exp = im.height / scale
+    cx = (rect.x0 + rect.x1) / 2.0
+    cy = (rect.y0 + rect.y1) / 2.0
+    target_r = pymupdf.Rect(cx - w_exp / 2.0, cy - h_exp / 2.0, cx + w_exp / 2.0, cy + h_exp / 2.0)
+    buf = io.BytesIO()
+    im.save(buf, format="PNG")
+    return buf.getvalue(), target_r
 
 
 def build_pdf_from_word_flow_html(raw_html: str, page_size: tuple[float, float] = (595.28, 841.89)) -> bytes:
