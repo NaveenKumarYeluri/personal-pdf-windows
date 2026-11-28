@@ -180,8 +180,9 @@ class SelectionPropertiesBar(QFrame):
         lay.addStretch()
 
         self.btn_close = QPushButton("✕")
+        self.btn_close.setObjectName("SelectionCloseBtn")
         self.btn_close.setToolTip("Deselect Item (Esc)")
-        self.btn_close.setFixedSize(22, 22)
+        self.btn_close.setFixedSize(24, 24)
         self.btn_close.clicked.connect(self.clearSelectionRequested.emit)
         lay.addWidget(self.btn_close)
 

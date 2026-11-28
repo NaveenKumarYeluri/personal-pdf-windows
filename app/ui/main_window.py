@@ -1773,6 +1773,7 @@ class MainWindow(QMainWindow):
             if self.tool_state["tool"] not in ("select", "edit_text", "move"):
                 self._set_active_tool("select")
             pw.update()
+            tab.scroll_to_rect(tab.current_page, stp.rect)
             self._sync_selection_bar()
             self.status_bar.showMessage(
                 f"Placed '{label}' stamp — use the Selection bar above or drag handles to customize"
@@ -2047,6 +2048,7 @@ class MainWindow(QMainWindow):
         if self.tool_state["tool"] not in ("select", "edit_text", "move"):
             self._set_active_tool("select")
         pw.update()
+        tab.scroll_to_rect(tab.current_page, stp.rect)
         self._sync_selection_bar()
         return True
 

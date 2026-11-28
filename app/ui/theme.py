@@ -130,6 +130,18 @@ def build_stylesheet(dark: bool = False, accent: str = "#ea2e3f", accent_hover: 
         padding: 1px 16px 1px 5px;
         min-height: 20px;
     }}
+    QPushButton#SelectionCloseBtn {{
+        padding: 0px;
+        min-width: 24px;
+        min-height: 24px;
+        font-size: 12px;
+        font-weight: 700;
+        color: {text_secondary};
+    }}
+    QPushButton#SelectionCloseBtn:hover {{
+        color: {text_primary};
+        background-color: {bg_hover};
+    }}
     QFrame#LeftToolsRail {{
         background-color: {bg_rail};
         border-right: 1px solid {border};
