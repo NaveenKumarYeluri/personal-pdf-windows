@@ -92,10 +92,43 @@ def build_stylesheet(dark: bool = False, accent: str = "#ea2e3f", accent_hover: 
     QFrame#ContextBar QPushButton#DangerBtn {{
         padding: 3px 8px;
         min-height: 20px;
+        min-width: 0px;
     }}
     QFrame#ContextBar QComboBox {{
         padding: 2px 22px 2px 7px;
         min-height: 22px;
+    }}
+    QFrame#SelectionBar {{
+        background-color: {bg_bar};
+        border-bottom: 1px solid {border};
+    }}
+    QLabel#SelectionBadge {{
+        background-color: {accent};
+        color: #ffffff;
+        border-radius: 5px;
+        padding: 2px 7px;
+        font-size: 11px;
+        font-weight: 700;
+    }}
+    QLabel#SelectionFieldLbl {{
+        color: {text_secondary};
+        font-size: 11px;
+        font-weight: 600;
+        padding-left: 1px;
+    }}
+    QFrame#SelectionBar QPushButton#PillBtn,
+    QFrame#SelectionBar QPushButton#DangerBtn {{
+        padding: 2px 6px;
+        min-height: 20px;
+        min-width: 0px;
+    }}
+    QFrame#SelectionBar QComboBox {{
+        padding: 2px 20px 2px 6px;
+        min-height: 20px;
+    }}
+    QFrame#SelectionBar QSpinBox {{
+        padding: 1px 16px 1px 5px;
+        min-height: 20px;
     }}
     QFrame#LeftToolsRail {{
         background-color: {bg_rail};

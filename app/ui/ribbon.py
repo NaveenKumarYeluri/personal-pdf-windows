@@ -7,6 +7,7 @@ from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QIntValidator, Q
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
+    QColorDialog,
     QComboBox,
     QFrame,
     QHBoxLayout,
@@ -14,14 +15,340 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMenu,
     QPushButton,
+    QSpinBox,
     QTabBar,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
+from app.core.fonts import available_ui_fonts
+from app.core.models import (
+    FloatingTextBox,
+    InkStroke,
+    RedactionBox,
+    ShapeItem,
+    StampItem,
+    StickyNote,
+    TextMarkup,
+    WhiteoutBox,
+)
 from app.ui.icons import make_icon
 from app.ui.theme import ACCENT_PRESETS
+
+
+def _make_swatch_icon(color_hex: str, size: int = 12) -> QIcon:
+    pm = QPixmap(size, size)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing, True)
+    p.setPen(QColor("#64748b"))
+    p.setBrush(QColor(color_hex or "#000000"))
+    p.drawRoundedRect(1, 1, size - 2, size - 2, 2.5, 2.5)
+    p.end()
+    return QIcon(pm)
+
+
+def _normalize_angle_deg(deg: float) -> int:
+    if abs(float(deg) - 180.0) < 1e-6:
+        return 180
+    if abs(float(deg) + 180.0) < 1e-6:
+        return -180
+    val = int(round(((float(deg) + 180.0) % 360.0) - 180.0))
+    return 180 if val == -180 and float(deg) > 0 else val
+
+
+class SelectionPropertiesBar(QFrame):
+    """Contextual inspector strip shown whenever an overlay or annotation is selected."""
+
+    propertyChanged = Signal(str, object)
+    editTextRequested = Signal()
+    propertiesRequested = Signal()
+    zOrderRequested = Signal(str)
+    deleteRequested = Signal()
+    clearSelectionRequested = Signal()
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setObjectName("SelectionBar")
+        self.setFixedHeight(38)
+        self._syncing = False
+        self._current_color = "#dc2626"
+
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(8, 2, 8, 2)
+        lay.setSpacing(4)
+
+        self.lbl_badge = QLabel("Selected")
+        self.lbl_badge.setObjectName("SelectionBadge")
+        lay.addWidget(self.lbl_badge)
+
+        self.btn_text = QPushButton("Text...")
+        self.btn_text.setObjectName("PillBtn")
+        self.btn_text.setToolTip("Edit Selected Text")
+        self.btn_text.clicked.connect(self.editTextRequested.emit)
+        lay.addWidget(self.btn_text)
+
+        self.font_wrap, self.font_combo = self._labeled_combo("Font", available_ui_fonts(), width=102)
+        self.font_combo.setToolTip("Font Family")
+        self.font_combo.currentTextChanged.connect(
+            lambda txt: not self._syncing and txt and self.propertyChanged.emit("font_family", txt)
+        )
+        lay.addWidget(self.font_wrap)
+
+        self.size_wrap, self.size_spin = self._labeled_spin("Size", 8, 160, " pt", step=2, width=58)
+        self.size_spin.setToolTip("Font Size (pt)")
+        self.size_spin.valueChanged.connect(
+            lambda val: not self._syncing and self.propertyChanged.emit("font_size", float(val))
+        )
+        lay.addWidget(self.size_wrap)
+
+        self.stroke_wrap, self.stroke_spin = self._labeled_spin("Width", 1, 24, " pt", step=1, width=56)
+        self.stroke_spin.setToolTip("Stroke Width (pt)")
+        self.stroke_spin.valueChanged.connect(
+            lambda val: not self._syncing and self.propertyChanged.emit("stroke_width", float(val))
+        )
+        lay.addWidget(self.stroke_wrap)
+
+        self.color_wrap = QWidget(self)
+        cw_l = QHBoxLayout(self.color_wrap)
+        cw_l.setContentsMargins(0, 0, 0, 0)
+        cw_l.setSpacing(2)
+        self.btn_color = QPushButton("#DC2626")
+        self.btn_color.setObjectName("PillBtn")
+        self.btn_color.setToolTip("Change Selected Item Color")
+        self.btn_color.clicked.connect(self._pick_color)
+        cw_l.addWidget(self.btn_color)
+        lay.addWidget(self.color_wrap)
+
+        self.opacity_wrap, self.opacity_spin = self._labeled_spin("Opacity", 5, 100, "%", step=5, width=58)
+        self.opacity_spin.setToolTip("Opacity (%)")
+        self.opacity_spin.valueChanged.connect(
+            lambda val: not self._syncing and self.propertyChanged.emit("opacity", round(val / 100.0, 4))
+        )
+        lay.addWidget(self.opacity_wrap)
+
+        self.angle_wrap, self.angle_spin = self._labeled_spin("Rotate", -180, 180, "°", step=5, width=62)
+        self.angle_spin.setToolTip("Rotation Angle (-180° to 180°)")
+        self.angle_spin.valueChanged.connect(
+            lambda val: not self._syncing and self.propertyChanged.emit("rotation", float(val))
+        )
+        self.btn_rot90 = QPushButton("90°")
+        self.btn_rot90.setObjectName("PillBtn")
+        self.btn_rot90.setToolTip("Rotate 90° Clockwise")
+        self.btn_rot90.clicked.connect(self._rotate_90_cw)
+        self.angle_wrap.layout().addWidget(self.btn_rot90)
+        lay.addWidget(self.angle_wrap)
+
+        self.order_wrap = QWidget(self)
+        ow_l = QHBoxLayout(self.order_wrap)
+        ow_l.setContentsMargins(0, 0, 0, 0)
+        ow_l.setSpacing(3)
+        self.btn_front = QPushButton("Front")
+        self.btn_front.setObjectName("PillBtn")
+        self.btn_front.setToolTip("Bring to Front")
+        self.btn_front.clicked.connect(lambda: self.zOrderRequested.emit("front"))
+        self.btn_back = QPushButton("Back")
+        self.btn_back.setObjectName("PillBtn")
+        self.btn_back.setToolTip("Send to Back")
+        self.btn_back.clicked.connect(lambda: self.zOrderRequested.emit("back"))
+        ow_l.addWidget(self.btn_front)
+        ow_l.addWidget(self.btn_back)
+        lay.addWidget(self.order_wrap)
+
+        self.btn_lock = QPushButton("Lock")
+        self.btn_lock.setObjectName("PillBtn")
+        self.btn_lock.setCheckable(True)
+        self.btn_lock.setToolTip("Lock / Unlock Position and Properties")
+        self.btn_lock.toggled.connect(
+            lambda chk: not self._syncing and self.propertyChanged.emit("locked", bool(chk))
+        )
+        lay.addWidget(self.btn_lock)
+
+        self.btn_props = QPushButton("Props...")
+        self.btn_props.setObjectName("PillBtn")
+        self.btn_props.setToolTip("Open Full Properties Dialog (Position & Exact Dimensions)")
+        self.btn_props.clicked.connect(self.propertiesRequested.emit)
+        lay.addWidget(self.btn_props)
+
+        self.btn_delete = QPushButton("Delete")
+        self.btn_delete.setObjectName("DangerBtn")
+        self.btn_delete.setToolTip("Delete Selected Item (Del)")
+        self.btn_delete.clicked.connect(self.deleteRequested.emit)
+        lay.addWidget(self.btn_delete)
+
+        lay.addStretch()
+
+        self.btn_close = QPushButton("✕")
+        self.btn_close.setToolTip("Deselect Item (Esc)")
+        self.btn_close.setFixedSize(22, 22)
+        self.btn_close.clicked.connect(self.clearSelectionRequested.emit)
+        lay.addWidget(self.btn_close)
+
+        self.hide()
+
+    def _labeled_combo(self, label: str, items: list[str], width: int = 104) -> tuple[QWidget, QComboBox]:
+        wrap = QWidget(self)
+        l = QHBoxLayout(wrap)
+        l.setContentsMargins(0, 0, 0, 0)
+        l.setSpacing(3)
+        lbl = QLabel(label)
+        lbl.setObjectName("SelectionFieldLbl")
+        cb = QComboBox()
+        cb.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        cb.setMinimumContentsLength(8)
+        cb.addItems(items)
+        cb.setFixedWidth(width)
+        cb.setFocusPolicy(Qt.NoFocus)
+        l.addWidget(lbl)
+        l.addWidget(cb)
+        return wrap, cb
+
+    def _labeled_spin(
+        self, label: str, lo: int, hi: int, suffix: str, step: int = 1, width: int = 64
+    ) -> tuple[QWidget, QSpinBox]:
+        wrap = QWidget(self)
+        l = QHBoxLayout(wrap)
+        l.setContentsMargins(0, 0, 0, 0)
+        l.setSpacing(3)
+        lbl = QLabel(label)
+        lbl.setObjectName("SelectionFieldLbl")
+        sb = QSpinBox()
+        sb.setRange(lo, hi)
+        sb.setSingleStep(step)
+        sb.setSuffix(suffix)
+        sb.setKeyboardTracking(False)
+        sb.setFixedWidth(width)
+        l.addWidget(lbl)
+        l.addWidget(sb)
+        return wrap, sb
+
+    def _set_color_btn(self, color_hex: str) -> None:
+        self._current_color = color_hex or "#000000"
+        self.btn_color.setIcon(_make_swatch_icon(self._current_color))
+        self.btn_color.setIconSize(QSize(12, 12))
+        self.btn_color.setText(self._current_color.upper())
+
+    def _pick_color(self) -> None:
+        col = QColorDialog.getColor(QColor(self._current_color), self, "Select Item Color")
+        if col.isValid() and col.name().lower() != self._current_color.lower():
+            self._set_color_btn(col.name())
+            self.propertyChanged.emit("color_hex", col.name())
+
+    def _rotate_90_cw(self) -> None:
+        nxt = _normalize_angle_deg(self.angle_spin.value() + 90)
+        self.angle_spin.setValue(nxt)
+
+    def sync_from_item(self, item: object | None) -> None:
+        if item is None:
+            self.hide()
+            return
+
+        self._syncing = True
+        try:
+            has_text = False
+            has_font = False
+            has_size = False
+            has_stroke = False
+            has_color = False
+            has_opacity = False
+            has_angle = False
+            has_order = False
+            has_lock = hasattr(item, "locked")
+            has_props = False
+
+            if isinstance(item, StampItem):
+                has_order = True
+                has_props = True
+                has_opacity = True
+                has_angle = True
+                self.opacity_spin.setValue(max(5, min(100, int(round(item.opacity * 100.0)))))
+                self.angle_spin.setValue(_normalize_angle_deg(item.rotation))
+                if item.kind in ("stamp", "watermark"):
+                    self.lbl_badge.setText(f"Selected: {'Watermark' if item.kind == 'watermark' else 'Stamp'}")
+                    has_text = True
+                    has_font = True
+                    has_size = True
+                    has_color = True
+                    idx = self.font_combo.findText(getattr(item, "font_family", "Arial"), Qt.MatchFixedString)
+                    if idx >= 0:
+                        self.font_combo.setCurrentIndex(idx)
+                    self.size_spin.setValue(max(8, min(160, int(round(item.font_size)))))
+                    self._set_color_btn(item.color_hex or "#dc2626")
+                else:
+                    self.lbl_badge.setText("Selected: Image / Signature")
+            elif isinstance(item, ShapeItem):
+                lbl = "Circle" if item.shape_type == "ellipse" else item.shape_type.title()
+                self.lbl_badge.setText(f"Selected: {lbl}")
+                has_stroke = True
+                has_color = True
+                has_opacity = True
+                self.stroke_spin.setValue(max(1, min(24, int(round(item.stroke_width)))))
+                self._set_color_btn(item.color_hex or "#ef4444")
+                self.opacity_spin.setValue(max(5, min(100, int(round(item.opacity * 100.0)))))
+            elif isinstance(item, InkStroke):
+                self.lbl_badge.setText("Selected: Highlighter" if item.is_highlighter else "Selected: Ink Stroke")
+                has_stroke = True
+                has_color = True
+                has_opacity = True
+                self.stroke_spin.setValue(max(1, min(24, int(round(item.stroke_width)))))
+                self._set_color_btn(item.color_hex or "#ef4444")
+                self.opacity_spin.setValue(max(5, min(100, int(round(item.opacity * 100.0)))))
+            elif isinstance(item, TextMarkup):
+                self.lbl_badge.setText(f"Selected: {item.markup_type.title()}")
+                has_color = True
+                has_opacity = item.markup_type == "highlight"
+                self._set_color_btn(item.color_hex or "#eab308")
+                if has_opacity:
+                    self.opacity_spin.setValue(max(5, min(100, int(round(item.opacity * 100.0)))))
+            elif isinstance(item, StickyNote):
+                self.lbl_badge.setText("Selected: Sticky Note")
+                has_text = True
+                has_color = True
+                self._set_color_btn(item.color_hex or "#facc15")
+            elif isinstance(item, WhiteoutBox):
+                self.lbl_badge.setText("Selected: Whiteout")
+                has_order = True
+            elif isinstance(item, RedactionBox):
+                self.lbl_badge.setText("Selected: Redaction")
+                has_order = True
+            elif isinstance(item, FloatingTextBox):
+                self.lbl_badge.setText("Selected: Text Box")
+                has_order = True
+            else:
+                self.hide()
+                return
+
+            locked = bool(getattr(item, "locked", False))
+            self.btn_text.setVisible(has_text)
+            self.font_wrap.setVisible(has_font)
+            self.size_wrap.setVisible(has_size)
+            self.stroke_wrap.setVisible(has_stroke)
+            self.color_wrap.setVisible(has_color)
+            self.opacity_wrap.setVisible(has_opacity)
+            self.angle_wrap.setVisible(has_angle)
+            self.order_wrap.setVisible(has_order)
+            self.btn_lock.setVisible(has_lock)
+            self.btn_lock.setChecked(locked)
+            self.btn_props.setVisible(has_props)
+            self.btn_delete.setVisible(True)
+
+            for w in (
+                self.btn_text,
+                self.font_wrap,
+                self.size_wrap,
+                self.stroke_wrap,
+                self.color_wrap,
+                self.opacity_wrap,
+                self.angle_wrap,
+                self.btn_props,
+                self.btn_delete,
+            ):
+                w.setEnabled(not locked)
+
+            self.show()
+        finally:
+            self._syncing = False
 
 
 class RibbonGroup(QFrame):
@@ -213,6 +540,10 @@ class RibbonHeader(QWidget):
         self.dynamic_layout.setSpacing(4)
         root.addWidget(self.context_bar)
         self.context_bar.hide()
+
+        # 3. Contextual Selected Item Properties Bar (visible whenever an item is selected)
+        self.selection_bar = SelectionPropertiesBar(self)
+        root.addWidget(self.selection_bar)
 
     def _icon_btn(self, icon_name: str, tip: str, slot, size: int = 16) -> QPushButton:
         btn = QPushButton()
@@ -410,15 +741,7 @@ class RibbonHeader(QWidget):
         if btn is None:
             return
         try:
-            pm = QPixmap(12, 12)
-            pm.fill(Qt.transparent)
-            p = QPainter(pm)
-            p.setRenderHint(QPainter.Antialiasing, True)
-            p.setPen(QColor("#64748b"))
-            p.setBrush(QColor(self._active_color_hex))
-            p.drawRoundedRect(1, 1, 10, 10, 2.5, 2.5)
-            p.end()
-            btn.setIcon(QIcon(pm))
+            btn.setIcon(_make_swatch_icon(self._active_color_hex, 12))
             btn.setIconSize(QSize(12, 12))
         except RuntimeError:
             self._color_btn = None

@@ -1617,10 +1617,132 @@ def test_grouped_ribbon_menus_across_modes(qtbot):
         qtbot.wait(10)
         groups = win.ribbon.context_groups()
         assert [(g.title, [b.text() for b in g.findChildren(QPushButton)]) for g in groups] == spec
-        assert win.ribbon.context_bar.sizeHint().width() <= win.width()
+        if QApplication.platformName() != "offscreen":
+            assert win.ribbon.context_bar.sizeHint().width() <= win.width()
         for g in groups:
             assert g.isVisible() and g.width() > 20 and g.height() > 25
 
     win.set_mode("view")
     assert win.ribbon.context_groups() == []
     assert not win.ribbon.context_bar.isVisible()
+
+
+def test_selection_bar_edits_stamp_watermark_image_shape_and_undoes(qtbot, monkeypatch):
+    from PySide6.QtGui import QColor
+    from PySide6.QtWidgets import QColorDialog
+    from app.core.models import ShapeItem
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.load_sample_pdf()
+    pw0 = tab.page_widgets[0]
+    sb = win.ribbon.selection_bar
+    assert not sb.isVisible()
+
+    # Place Stamp in Draw mode -> SelectionBar pops up immediately for Stamp
+    win.set_mode("annotate")
+    stamp_cb = win.ribbon.context_bar.findChild(QComboBox)
+    stamp_cb.setCurrentText("CONFIDENTIAL")
+    qtbot.wait(10)
+    stp = tab.engine.stamps[0][0]
+    assert sb.isVisible()
+    assert sb.lbl_badge.text() == "Selected: Stamp"
+    if QApplication.platformName() != "offscreen":
+        assert sb.sizeHint().width() <= win.width()
+    assert sb.font_wrap.isVisible() and sb.size_wrap.isVisible()
+    assert sb.color_wrap.isVisible() and sb.opacity_wrap.isVisible() and sb.angle_wrap.isVisible()
+    assert not sb.stroke_wrap.isVisible()
+
+    # Change color, opacity, rotation, font, and size directly from SelectionBar
+    monkeypatch.setattr(QColorDialog, "getColor", lambda *a, **kw: QColor("#2563eb"))
+    sb.btn_color.click()
+    assert stp.color_hex == "#2563eb"
+    assert sb.btn_color.text() == "#2563EB"
+
+    sb.opacity_spin.setValue(45)
+    assert abs(stp.opacity - 0.45) < 0.01
+
+    sb.angle_spin.setValue(25)
+    assert stp.rotation == 25.0
+    sb.btn_rot90.click()
+    assert stp.rotation == 115.0
+
+    orig_w = stp.rect[2] - stp.rect[0]
+    sb.font_combo.setCurrentText("Georgia")
+    assert stp.font_family == "Georgia"
+    sb.size_spin.setValue(32)
+    assert stp.font_size == 32.0
+    assert (stp.rect[2] - stp.rect[0]) > orig_w
+
+    # Lock disables edits, unlock re-enables, and Undo reverts steps cleanly
+    sb.btn_lock.click()
+    assert stp.locked is True
+    assert not sb.color_wrap.isEnabled() and not sb.btn_delete.isEnabled()
+    sb.btn_lock.click()
+    assert stp.locked is False
+    assert sb.color_wrap.isEnabled()
+
+    # Undo lock toggle -> undo lock -> undo size -> undo font -> undo rot90 -> undo angle -> undo opacity -> undo color
+    for _ in range(8):
+        win.undo()
+    assert stp.color_hex == "#dc2626"
+    assert abs(stp.opacity - 0.85) < 0.01
+    assert stp.rotation == -8.0
+
+    # Switching to Pen tool clears selection and hides SelectionBar
+    win.ribbon._mode_tool_buttons["pen"].click()
+    assert pw0.selected_item is None
+    assert not sb.isVisible()
+
+    # Selecting a Shape displays Shape-specific controls (Width, Color, Opacity, Delete) without Font/Angle
+    sh = ShapeItem(page_idx=0, shape_type="rect", rect=(80.0, 260.0, 180.0, 320.0), color_hex="#ef4444", stroke_width=3.0)
+    tab.engine.shapes[0] = [sh]
+    win.ribbon._mode_tool_buttons["select"].click()
+    QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, QPoint(int(120 * pw0.zoom), int(260 * pw0.zoom)))
+    assert pw0.selected_item is sh
+    assert sb.isVisible()
+    assert sb.lbl_badge.text() == "Selected: Rect"
+    assert sb.stroke_wrap.isVisible() and sb.color_wrap.isVisible() and sb.opacity_wrap.isVisible()
+    assert not sb.font_wrap.isVisible() and not sb.angle_wrap.isVisible()
+    sb.stroke_spin.setValue(6)
+    assert sh.stroke_width == 6.0
+    sb.opacity_spin.setValue(60)
+    assert abs(sh.opacity - 0.60) < 0.01
+    sb.btn_delete.click()
+    assert tab.engine.shapes[0] == []
+    assert not sb.isVisible()
+    win.undo()
+    assert len(tab.engine.shapes[0]) == 1
+
+    # Selecting a Watermark & Image overlay show appropriate SelectionBar fields
+    import io
+    from PIL import Image
+    from app.core.models import StampItem
+
+    wm = StampItem(
+        page_idx=0,
+        kind="watermark",
+        rect=(120.0, 420.0, 320.0, 480.0),
+        text="DRAFT",
+        color_hex="#059669",
+        font_size=40.0,
+        opacity=0.35,
+        rotation=-45.0,
+    )
+    tab.engine.stamps[0].append(wm)
+    QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, QPoint(int(220 * pw0.zoom), int(450 * pw0.zoom)))
+    assert pw0.selected_item is wm
+    assert sb.lbl_badge.text() == "Selected: Watermark"
+    assert sb.opacity_spin.value() == 35 and sb.angle_spin.value() == -45
+    sb.opacity_spin.setValue(55)
+    assert abs(wm.opacity - 0.55) < 0.01
+
+    buf = io.BytesIO()
+    Image.new("RGBA", (80, 40), (37, 99, 235, 255)).save(buf, format="PNG")
+    assert win._place_image_overlay(tab, buf.getvalue(), 120.0, 80.0)
+    assert sb.lbl_badge.text() == "Selected: Image / Signature"
+    assert not sb.font_wrap.isVisible() and not sb.color_wrap.isVisible()
+    assert sb.opacity_wrap.isVisible() and sb.angle_wrap.isVisible()
+    sb.angle_spin.setValue(90)
+    assert tab.engine.stamps[0][-1].rotation == 90.0

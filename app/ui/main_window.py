@@ -56,7 +56,7 @@ from app.core.document_ops import (
     write_bytes_atomic,
 )
 from app.core.ligatures import heal_pdf_text
-from app.core.models import SearchHit, StampItem, TextEditOp
+from app.core.models import SearchHit, StampItem, StickyNote, TextEditOp
 from app.core.pdf_engine import (
     PDFDocumentEngine,
     build_pdf_from_word_flow_html,
@@ -188,6 +188,7 @@ class DocumentTab(QScrollArea):
             pw.annotationAdded.connect(callbacks["annot_added"])
             pw.annotationRemoved.connect(callbacks["annot_removed"])
             pw.annotationModified.connect(callbacks["annot_modified"])
+            pw.itemSelected.connect(callbacks["item_selected"])
             pw.linkClicked.connect(callbacks["link_clicked"])
             pw.formFieldEdited.connect(callbacks["form_edited"])
             pw.pageInteracted.connect(callbacks["page_interacted"])
@@ -467,6 +468,12 @@ class MainWindow(QMainWindow):
         self.ribbon.searchCleared.connect(self._clear_search)
         self.ribbon.modeChanged.connect(self._on_mode_changed)
         self.ribbon.toolAction.connect(self._on_tool_action)
+        self.ribbon.selection_bar.propertyChanged.connect(self._on_selection_property_changed)
+        self.ribbon.selection_bar.editTextRequested.connect(self._on_selection_edit_text)
+        self.ribbon.selection_bar.propertiesRequested.connect(self._on_selection_properties_dialog)
+        self.ribbon.selection_bar.zOrderRequested.connect(self._on_selection_z_order)
+        self.ribbon.selection_bar.deleteRequested.connect(self._on_selection_delete)
+        self.ribbon.selection_bar.clearSelectionRequested.connect(lambda: self._clear_selected_items())
 
         self.sidebar.pageSelected.connect(self.go_to_page)
         self.sidebar.bookmarkAdded.connect(self._on_bookmark_added)
@@ -917,6 +924,7 @@ class MainWindow(QMainWindow):
                 return
         self._set_tab_dirty(tab, tab.base_modified or bool(tab.undo_stack))
         self.sidebar.refresh_annotations()
+        self._sync_selection_bar()
         self.status_bar.showMessage(f"Removed item from Page {page_idx + 1}")
 
     def _callbacks_for(self, tab: DocumentTab) -> dict:
@@ -929,6 +937,7 @@ class MainWindow(QMainWindow):
             "annot_modified": lambda pno, kind, item, prop, old_v, new_v: self._on_annot_modified(
                 tab, pno, kind, item, prop, old_v, new_v
             ),
+            "item_selected": lambda pw, item: self._on_item_selected(tab, pw, item),
             "link_clicked": lambda lnk: self._on_link_clicked(tab, lnk),
             "form_edited": lambda pno, w_idx, old_v, new_v: self._on_form_field_edited(
                 tab, pno, w_idx, old_v, new_v
@@ -939,6 +948,8 @@ class MainWindow(QMainWindow):
     def _rebuild_tab_pages(self, tab: DocumentTab) -> None:
         tab.rebuild_pages(self.tool_state, self._callbacks_for(tab))
         self.ribbon.update_page_info(tab.current_page, tab.engine.page_count)
+        if tab is self.current_tab():
+            self._sync_selection_bar()
 
     def _on_tab_moved(self, from_idx: int, to_idx: int) -> None:
         w = self.doc_stack.widget(from_idx)
@@ -963,6 +974,7 @@ class MainWindow(QMainWindow):
             self.sidebar.set_engine(None)
             self.ribbon.update_page_info(0, 0)
             self.ribbon.lbl_search_count.setText("0/0")
+            self.ribbon.selection_bar.sync_from_item(None)
             self.doc_stack.hide()
             self.welcome_widget.show()
             return
@@ -979,6 +991,7 @@ class MainWindow(QMainWindow):
             tab.zoom_mode if tab.zoom_mode in ("Fit Width", "Fit Page") else f"{int(round(tab.zoom * 100))}%"
         )
         self._update_search_label(tab)
+        self._sync_selection_bar()
 
     def _confirm_save_tab(self, tab: DocumentTab) -> bool:
         """Prompt to save unsaved changes in tab; return True if safe to close."""
@@ -1029,6 +1042,7 @@ class MainWindow(QMainWindow):
             self.sidebar.set_engine(None)
             self.ribbon.update_page_info(0, 0)
             self.ribbon.lbl_search_count.setText("0/0")
+            self.ribbon.selection_bar.sync_from_item(None)
             self.doc_stack.hide()
             self.welcome_widget.show()
 
@@ -1186,6 +1200,8 @@ class MainWindow(QMainWindow):
         tab.redo_stack.clear()
         self._set_tab_dirty(tab, True)
         self.sidebar.refresh_annotations()
+        if tab is self.current_tab():
+            self._sync_selection_bar()
 
     def _on_annot_modified(
         self,
@@ -1211,6 +1227,8 @@ class MainWindow(QMainWindow):
         tab.redo_stack.clear()
         self._set_tab_dirty(tab, True)
         self.sidebar.refresh_annotations()
+        if tab is self.current_tab():
+            self._sync_selection_bar()
 
     def _on_form_field_edited(
         self, tab: DocumentTab, page_idx: int, widget_idx: int, old_val: object, new_val: object
@@ -1341,6 +1359,7 @@ class MainWindow(QMainWindow):
                 tab.page_widgets[entry.page_idx].update()
         self._set_tab_dirty(tab, tab.base_modified or bool(tab.undo_stack))
         self.sidebar.refresh_annotations()
+        self._sync_selection_bar()
         self.status_bar.showMessage("Undone")
 
     def redo(self) -> None:
@@ -1430,7 +1449,170 @@ class MainWindow(QMainWindow):
                 tab.page_widgets[entry.page_idx].update()
         self._set_tab_dirty(tab, tab.base_modified or bool(tab.undo_stack))
         self.sidebar.refresh_annotations()
+        self._sync_selection_bar()
         self.status_bar.showMessage("Redone")
+
+    def _selected_item_context(
+        self, tab: DocumentTab | None = None
+    ) -> tuple[PDFPageWidget | None, object | None, str | None]:
+        t = tab or self.current_tab()
+        if t is None:
+            return None, None, None
+        for pw in t.page_widgets:
+            if not shiboken6.isValid(pw) or pw.selected_item is None:
+                continue
+            item = pw.selected_item
+            kind, _ = pw._store_for_overlay_item(item)
+            if kind is None:
+                pw.selected_item = None
+                pw.update()
+                continue
+            return pw, item, kind
+        return None, None, None
+
+    def _sync_selection_bar(self) -> None:
+        _pw, item, _kind = self._selected_item_context()
+        self.ribbon.selection_bar.sync_from_item(item)
+
+    def _clear_selected_items(self, tab: DocumentTab | None = None, except_pw: PDFPageWidget | None = None) -> None:
+        t = tab or self.current_tab()
+        if t is None:
+            self.ribbon.selection_bar.sync_from_item(None)
+            return
+        for pw in t.page_widgets:
+            if pw is not except_pw and shiboken6.isValid(pw) and pw.selected_item is not None:
+                pw.selected_item = None
+                pw.update()
+        if t is self.current_tab():
+            self._sync_selection_bar()
+
+    def _on_item_selected(self, tab: DocumentTab, page_widget: PDFPageWidget, item: object | None) -> None:
+        if item is not None:
+            self._clear_selected_items(tab, except_pw=page_widget)
+        if tab is self.current_tab():
+            self._sync_selection_bar()
+
+    def _on_selection_property_changed(self, prop_name: str, value: object) -> None:
+        tab = self.current_tab()
+        if tab is None:
+            return
+        pw, item, kind = self._selected_item_context(tab)
+        if pw is None or item is None or kind is None:
+            self._sync_selection_bar()
+            return
+        if prop_name != "locked" and getattr(item, "locked", False):
+            self._sync_selection_bar()
+            return
+
+        if prop_name == "locked":
+            old_val = bool(getattr(item, "locked", False))
+            new_val = bool(value)
+            if old_val == new_val:
+                return
+            item.locked = new_val
+            self._on_annot_modified(tab, pw.page_idx, kind, item, "locked", old_val, new_val)
+            pw.update()
+            return
+
+        if isinstance(item, StampItem) and item.kind in ("stamp", "watermark") and prop_name in (
+            "font_family",
+            "font_size",
+            "text",
+        ):
+            old_state = pw._stamp_state_snapshot(item)
+            cx = (item.rect[0] + item.rect[2]) / 2.0
+            cy = (item.rect[1] + item.rect[3]) / 2.0
+            old_w = max(40.0, item.rect[2] - item.rect[0])
+            old_h = max(20.0, item.rect[3] - item.rect[1])
+            old_size = max(6.0, float(item.font_size))
+            setattr(item, prop_name, value)
+            comp_r = PDFPageWidget.compute_text_overlay_rect(
+                item.text, getattr(item, "font_family", "Arial"), item.font_size, cx, cy, kind=item.kind
+            )
+            comp_w = comp_r[2] - comp_r[0]
+            comp_h = comp_r[3] - comp_r[1]
+            if prop_name == "font_size":
+                ratio = float(value) / old_size
+                new_w = max(comp_w, old_w * ratio)
+                new_h = max(comp_h, old_h * ratio)
+            else:
+                new_w = max(40.0, comp_w)
+                new_h = max(20.0, comp_h)
+            item.rect = (cx - new_w / 2.0, cy - new_h / 2.0, cx + new_w / 2.0, cy + new_h / 2.0)
+            new_state = pw._stamp_state_snapshot(item)
+            if new_state != old_state:
+                self._on_annot_modified(tab, pw.page_idx, kind, item, "overlay_state", old_state, new_state)
+                pw.update()
+            return
+
+        if not hasattr(item, prop_name):
+            return
+        old_val = getattr(item, prop_name)
+        if old_val == value:
+            return
+        setattr(item, prop_name, value)
+        self._on_annot_modified(tab, pw.page_idx, kind, item, prop_name, old_val, value)
+        pw.update()
+
+    def _on_selection_edit_text(self) -> None:
+        tab = self.current_tab()
+        pw, item, kind = self._selected_item_context(tab)
+        if tab is None or pw is None or item is None or kind is None or getattr(item, "locked", False):
+            return
+        if isinstance(item, StampItem) and item.kind in ("stamp", "watermark"):
+            title = "Edit Stamp Text" if item.kind == "stamp" else "Edit Watermark Text"
+            txt, ok = QInputDialog.getText(self, title, "Text:", text=item.text)
+            if ok and txt.strip():
+                val = txt.strip().upper() if item.kind == "stamp" else txt.strip()
+                if val != item.text:
+                    self._on_selection_property_changed("text", val)
+        elif isinstance(item, StickyNote):
+            txt, ok = QInputDialog.getMultiLineText(self, "Edit Sticky Note", "Comment:", item.text)
+            if ok and txt.strip() and txt.strip() != item.text:
+                old_txt = item.text
+                item.text = txt.strip()
+                self._on_annot_modified(tab, pw.page_idx, kind, item, "text", old_txt, item.text)
+                pw.update()
+
+    def _on_selection_properties_dialog(self) -> None:
+        tab = self.current_tab()
+        pw, item, _kind = self._selected_item_context(tab)
+        if pw is None or not isinstance(item, StampItem) or getattr(item, "locked", False):
+            return
+        if item.kind == "stamp":
+            pw._edit_stamp_properties(item)
+        elif item.kind == "watermark":
+            pw._edit_watermark_properties(item)
+        elif item.kind == "image":
+            pw._edit_image_properties(item)
+        self._sync_selection_bar()
+
+    def _on_selection_z_order(self, direction: str) -> None:
+        tab = self.current_tab()
+        pw, item, kind = self._selected_item_context(tab)
+        if tab is None or pw is None or item is None or kind is None:
+            return
+        _, lst = pw._store_for_overlay_item(item)
+        if lst is None or item not in lst:
+            return
+        old_idx = lst.index(item)
+        if direction == "front" and old_idx != len(lst) - 1:
+            lst.remove(item)
+            lst.append(item)
+            self._on_annot_modified(tab, pw.page_idx, kind, item, "z_order", old_idx, len(lst) - 1)
+            pw.update()
+        elif direction == "back" and old_idx != 0:
+            lst.remove(item)
+            lst.insert(0, item)
+            self._on_annot_modified(tab, pw.page_idx, kind, item, "z_order", old_idx, 0)
+            pw.update()
+
+    def _on_selection_delete(self) -> None:
+        tab = self.current_tab()
+        pw, item, _kind = self._selected_item_context(tab)
+        if pw is None or item is None or getattr(item, "locked", False):
+            return
+        pw._remove_overlay_item(item)
 
     def _store_for_kind(self, eng: PDFDocumentEngine, kind: str) -> dict:
         return {
@@ -1484,8 +1666,11 @@ class MainWindow(QMainWindow):
         )
         self.ribbon.set_active_tool_indicator(tool)
         if tab:
+            if tool not in ("select", "edit_text", "move", "whiteout", "redact"):
+                self._clear_selected_items(tab)
             for pw in tab.page_widgets:
                 pw.set_tool_state(**self.tool_state)
+            self._sync_selection_bar()
 
     def _on_tool_action(self, action: str, extra: dict) -> None:
         tab = self.current_tab()
@@ -1555,12 +1740,14 @@ class MainWindow(QMainWindow):
             tab.engine.stamps.setdefault(tab.current_page, []).append(stp)
             self._on_annot_added(tab, tab.current_page, "stamp", stp)
             pw = tab.page_widgets[tab.current_page]
+            self._clear_selected_items(tab, except_pw=pw)
             pw.selected_item = stp
             if self.tool_state["tool"] not in ("select", "edit_text", "move"):
                 self._set_active_tool("select")
             pw.update()
+            self._sync_selection_bar()
             self.status_bar.showMessage(
-                f"Placed '{label}' stamp — drag to move, drag corner to resize, or double-click for properties"
+                f"Placed '{label}' stamp — use the Selection bar above or drag handles to customize"
             )
 
         elif action == "insert_image":
@@ -1667,6 +1854,7 @@ class MainWindow(QMainWindow):
                     list(range(tab.engine.page_count)) if all_pages else [tab.current_page]
                 )
                 created: list[tuple[int, StampItem]] = []
+                self._clear_selected_items(tab)
                 for pno in target_pages:
                     pw_pt, ph_pt = tab.engine.get_page_size(pno)
                     rect = PDFPageWidget.compute_text_overlay_rect(
@@ -1694,8 +1882,9 @@ class MainWindow(QMainWindow):
                     tab.redo_stack.clear()
                     self._set_tab_dirty(tab, True)
                     self.sidebar.refresh_annotations()
+                    self._sync_selection_bar()
                     self.status_bar.showMessage(
-                        f"Added editable watermark to {len(created)} page(s) — drag, double-click, or right-click to edit"
+                        f"Added editable watermark to {len(created)} page(s) — drag or use the Selection bar to edit"
                     )
 
         elif action == "open_bates":
@@ -1825,10 +2014,12 @@ class MainWindow(QMainWindow):
         tab.engine.stamps.setdefault(tab.current_page, []).append(stp)
         self._on_annot_added(tab, tab.current_page, "stamp", stp)
         pw = tab.page_widgets[tab.current_page]
+        self._clear_selected_items(tab, except_pw=pw)
         pw.selected_item = stp
         if self.tool_state["tool"] not in ("select", "edit_text", "move"):
             self._set_active_tool("select")
         pw.update()
+        self._sync_selection_bar()
         return True
 
     def _refresh_tab_search_after_doc_change(self, tab: DocumentTab) -> None:

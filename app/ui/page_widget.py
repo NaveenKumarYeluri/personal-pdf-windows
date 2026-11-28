@@ -854,11 +854,13 @@ class PDFPageWidget(QWidget):
                     self.engine.whiteouts.setdefault(self.page_idx, []).append(box)
                     self.selected_item = box
                     self.annotationAdded.emit(self.page_idx, "whiteout", box)
+                    self.itemSelected.emit(self, box)
                 elif self.active_tool == "redact":
                     box = RedactionBox(page_idx=self.page_idx, rect=norm_rect)
                     self.engine.redactions.setdefault(self.page_idx, []).append(box)
                     self.selected_item = box
                     self.annotationAdded.emit(self.page_idx, "redact", box)
+                    self.itemSelected.emit(self, box)
                 else:
                     rect = (sx, sy, ex, ey) if self.active_tool in ("line", "arrow") else norm_rect
                     shape = ShapeItem(
@@ -1119,6 +1121,7 @@ class PDFPageWidget(QWidget):
         hit, _ = self._hit_overlay_item(px, py)
         if hit is not None:
             self.selected_item = hit
+            self.itemSelected.emit(self, hit)
             self.update()
             kind, _ = self._store_for_overlay_item(hit)
             if isinstance(hit, StampItem):
@@ -1222,9 +1225,13 @@ class PDFPageWidget(QWidget):
                 act_lock.setCheckable(True)
                 act_lock.setChecked(bool(hit.locked))
 
-                def _toggle_lock(chk: bool, item: object = hit, del_act=act_del) -> None:
+                def _toggle_lock(chk: bool, item: object = hit, k: str | None = kind, del_act=act_del) -> None:
+                    old_locked = bool(item.locked)
                     item.locked = bool(chk)
                     del_act.setEnabled(not bool(chk))
+                    if k is not None and old_locked != item.locked:
+                        self.annotationModified.emit(self.page_idx, k, item, "locked", old_locked, item.locked)
+                    self.update()
 
                 act_lock.toggled.connect(_toggle_lock)
             menu.addSeparator()
@@ -1248,11 +1255,7 @@ class PDFPageWidget(QWidget):
                     self.update()
 
             def _del_note(nt: StickyNote = note) -> None:
-                notes = self.engine.sticky_notes.get(self.page_idx, [])
-                if nt in notes:
-                    notes.remove(nt)
-                    self.annotationRemoved.emit(self.page_idx, "note", nt)
-                    self.update()
+                self._remove_overlay_item(nt)
 
             menu.addAction("Edit Sticky Note...", _edit_note)
             menu.addAction("Note Color...", _note_color)
@@ -1263,6 +1266,7 @@ class PDFPageWidget(QWidget):
             vhit, _ = self._hit_vector_annotation(px, py)
             if vhit is not None:
                 self.selected_item = vhit
+                self.itemSelected.emit(self, vhit)
                 self.update()
                 vkind, _ = self._store_for_overlay_item(vhit)
                 if vkind is not None and hasattr(vhit, "color_hex"):
@@ -1455,6 +1459,7 @@ class PDFPageWidget(QWidget):
             lst.remove(item)
             if self.selected_item is item:
                 self.selected_item = None
+                self.itemSelected.emit(self, None)
             self.annotationRemoved.emit(self.page_idx, kind, item)
             self.update()
 
@@ -1464,6 +1469,9 @@ class PDFPageWidget(QWidget):
         for st in list(strokes):
             if any(math.hypot(x - px, y - py) <= tol + st.stroke_width for x, y in st.points):
                 strokes.remove(st)
+                if self.selected_item is st:
+                    self.selected_item = None
+                    self.itemSelected.emit(self, None)
                 self.annotationRemoved.emit(self.page_idx, "ink", st)
                 self.update()
                 return
@@ -1472,6 +1480,9 @@ class PDFPageWidget(QWidget):
             x0, y0, x1, y1 = min(sh.rect[0], sh.rect[2]), min(sh.rect[1], sh.rect[3]), max(sh.rect[0], sh.rect[2]), max(sh.rect[1], sh.rect[3])
             if (x0 - tol) <= px <= (x1 + tol) and (y0 - tol) <= py <= (y1 + tol):
                 shapes.remove(sh)
+                if self.selected_item is sh:
+                    self.selected_item = None
+                    self.itemSelected.emit(self, None)
                 self.annotationRemoved.emit(self.page_idx, "shape", sh)
                 self.update()
                 return
@@ -1479,6 +1490,9 @@ class PDFPageWidget(QWidget):
         for mk in list(markups):
             if any((r[0] - tol) <= px <= (r[2] + tol) and (r[1] - tol) <= py <= (r[3] + tol) for r in mk.rects):
                 markups.remove(mk)
+                if self.selected_item is mk:
+                    self.selected_item = None
+                    self.itemSelected.emit(self, None)
                 self.annotationRemoved.emit(self.page_idx, "markup", mk)
                 self.update()
                 return
@@ -1486,6 +1500,9 @@ class PDFPageWidget(QWidget):
         for nt in list(notes):
             if math.hypot(nt.x - px, nt.y - py) <= 16:
                 notes.remove(nt)
+                if self.selected_item is nt:
+                    self.selected_item = None
+                    self.itemSelected.emit(self, None)
                 self.annotationRemoved.emit(self.page_idx, "note", nt)
                 self.update()
                 return
