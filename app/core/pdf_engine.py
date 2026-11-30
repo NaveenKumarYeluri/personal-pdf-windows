@@ -1671,7 +1671,7 @@ class PDFDocumentEngine:
                                 cx + r.height / 2.0,
                                 cy + r.width / 2.0,
                             )
-                        page.insert_image(target_r, stream=stp.image_bytes, rotate=mupdf_rot, keep_proportion=True)
+                        page.insert_image(target_r, stream=stp.image_bytes, rotate=mupdf_rot, keep_proportion=False)
                     else:
                         img_stream, target_r = _transform_image_overlay(stp.image_bytes, r, rot_deg, opac)
                         page.insert_image(target_r, stream=img_stream, keep_proportion=False)

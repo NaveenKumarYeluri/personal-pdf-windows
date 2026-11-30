@@ -1932,3 +1932,80 @@ def test_bold_heading_format_sync_mixed_zoom_and_find_replace_mode_switch(qtbot)
     win.undo()
     assert len(tab_fr.search_hits) == 3
     fr.close()
+
+
+def test_draw_style_sync_rotation_normalization_eraser_and_paint_order(qtbot):
+    from app.core.models import InkStroke, ShapeItem, StampItem, WhiteoutBox
+    from app.ui.dialogs import StampPropertiesDialog
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.load_sample_pdf()
+    pw0 = tab.page_widgets[0]
+
+    # 1. Draw Color/Width indicators sync with selected Shape and restore active tool on deselect
+    win.set_mode("annotate")
+    combos = win.ribbon.context_bar.findChildren(QComboBox)
+    width_cb = combos[1]
+    assert width_cb.currentText() == "3 pt"
+
+    sh = ShapeItem(
+        page_idx=0,
+        shape_type="rect",
+        rect=(80.0, 260.0, 220.0, 360.0),
+        color_hex="#2563eb",
+        stroke_width=8.0,
+    )
+    tab.engine.shapes[0] = [sh]
+    win.ribbon._mode_tool_buttons["select"].click()
+    QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, QPoint(int(120 * pw0.zoom), int(260 * pw0.zoom)))
+    assert pw0.selected_item is sh
+    assert width_cb.currentText() == "8 pt"
+    assert win.ribbon._color_btn.icon().pixmap(12, 12).toImage().pixelColor(6, 6).name().lower() == "#2563eb"
+
+    # Changing width back to 3 pt works because combo synced to 8 pt first
+    width_cb.setCurrentIndex(width_cb.findText("3 pt"))
+    assert sh.stroke_width == 3.0
+    # Deselect restores active tool's color
+    win.ribbon.selection_bar.btn_close.click()
+    assert pw0.selected_item is None
+    assert win.ribbon._color_btn.icon().pixmap(12, 12).toImage().pixelColor(6, 6).name().lower() == "#ef4444"
+
+    # 2. Eraser hits mid-segment of 2-point ink stroke and ignores hollow interior of rect
+    st = InkStroke(page_idx=0, points=[(100.0, 400.0), (260.0, 400.0)], color_hex="#000000", stroke_width=3.0)
+    tab.engine.ink_strokes[0] = [st]
+    win.ribbon._mode_tool_buttons["eraser"].click()
+    QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, QPoint(int(180 * pw0.zoom), int(400 * pw0.zoom)))
+    assert tab.engine.ink_strokes[0] == []
+    # Clicking hollow interior of rect must NOT delete it; clicking its border DOES delete it
+    QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, QPoint(int(150 * pw0.zoom), int(310 * pw0.zoom)))
+    assert len(tab.engine.shapes[0]) == 1
+    QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, QPoint(int(80 * pw0.zoom), int(310 * pw0.zoom)))
+    assert tab.engine.shapes[0] == []
+
+    # 3. Paint-order hit testing prefers Stamp over underlying WhiteoutBox
+    wb = WhiteoutBox(page_idx=0, rect=(100.0, 120.0, 260.0, 190.0))
+    stp = StampItem(page_idx=0, kind="stamp", rect=(110.0, 130.0, 250.0, 180.0), text="OVER", rotation=172.0)
+    tab.engine.whiteouts[0] = [wb]
+    tab.engine.stamps[0] = [stp]
+    hit, _mode = pw0._hit_overlay_item(180.0, 155.0)
+    assert hit is stp
+
+    # 4. Context menu 90° rotation normalizes >180 into (-180, 180] and respects lock state
+    menu = pw0.build_context_menu(QPointF(180.0 * pw0.zoom, 155.0 * pw0.zoom))
+    next(a for a in menu.actions() if a.text() == "Rotate Overlay 90° CW").trigger()
+    assert stp.rotation == -98.0
+    dlg_props = StampPropertiesDialog(angle=int(round(stp.rotation)))
+    qtbot.addWidget(dlg_props)
+    assert dlg_props.angle.value() == -98
+
+    win.ribbon.selection_bar.btn_lock.click()
+    menu_locked = pw0.build_context_menu(QPointF(180.0 * pw0.zoom, 155.0 * pw0.zoom))
+    assert not next(a for a in menu_locked.actions() if a.text() == "Rotate Overlay 90° CW").isEnabled()
+    win.ribbon.selection_bar.btn_lock.click()
+
+    # 5. Delete key deletes selected item even when focus is on SelectionBar button
+    win.ribbon.selection_bar.btn_front.setFocus()
+    QTest.keyClick(win.ribbon.selection_bar.btn_front, Qt.Key_Delete)
+    assert tab.engine.stamps[0] == []

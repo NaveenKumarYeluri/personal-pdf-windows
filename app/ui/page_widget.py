@@ -331,10 +331,10 @@ class PDFPageWidget(QWidget):
                 return self.selected_item, "rotate"
 
         candidates = (
-            list(self.engine.stamps.get(self.page_idx, []))
-            + list(self.engine.text_boxes.get(self.page_idx, []))
-            + list(self.engine.whiteouts.get(self.page_idx, []))
+            list(self.engine.whiteouts.get(self.page_idx, []))
             + list(self.engine.redactions.get(self.page_idx, []))
+            + list(self.engine.stamps.get(self.page_idx, []))
+            + list(self.engine.text_boxes.get(self.page_idx, []))
         )
         for item in reversed(candidates):
             x0, y0, x1, y1 = item.rect
@@ -363,29 +363,42 @@ class PDFPageWidget(QWidget):
         t = max(0.0, min(1.0, ((px - x0) * dx + (py - y0) * dy) / seg_len_sq))
         return math.hypot(px - (x0 + t * dx), py - (y0 + t * dy))
 
+    @classmethod
+    def _hits_shape(cls, sh: ShapeItem, px: float, py: float, tol: float) -> bool:
+        r = sh.rect
+        if sh.shape_type in ("line", "arrow"):
+            return cls._dist_to_segment(px, py, r[0], r[1], r[2], r[3]) <= tol
+        x0, y0 = min(r[0], r[2]), min(r[1], r[3])
+        x1, y1 = max(r[0], r[2]), max(r[1], r[3])
+        if not ((x0 - tol) <= px <= (x1 + tol) and (y0 - tol) <= py <= (y1 + tol)):
+            return False
+        on_h_edge = abs(px - x0) <= tol or abs(px - x1) <= tol
+        on_v_edge = abs(py - y0) <= tol or abs(py - y1) <= tol
+        return sh.shape_type == "ellipse" or on_h_edge or on_v_edge
+
+    @classmethod
+    def _hits_ink_stroke(cls, st: InkStroke, px: float, py: float, tol: float) -> bool:
+        pts = st.points
+        if not pts:
+            return False
+        if len(pts) == 1:
+            return math.hypot(pts[0][0] - px, pts[0][1] - py) <= tol
+        return any(
+            cls._dist_to_segment(px, py, pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]) <= tol
+            for i in range(1, len(pts))
+        )
+
     def _hit_vector_annotation(self, px: float, py: float) -> tuple[object | None, str]:
         """Return (annotation, mode) for shapes, ink strokes, or text markups."""
         for sh in reversed(self.engine.shapes.get(self.page_idx, [])):
             tol = max(6.0 / max(0.25, self.zoom), sh.stroke_width + 4.0)
-            r = sh.rect
-            if sh.shape_type in ("line", "arrow"):
-                if self._dist_to_segment(px, py, r[0], r[1], r[2], r[3]) <= tol:
-                    return sh, "move_shape"
-            else:
-                x0, y0 = min(r[0], r[2]), min(r[1], r[3])
-                x1, y1 = max(r[0], r[2]), max(r[1], r[3])
-                if (x0 - tol) <= px <= (x1 + tol) and (y0 - tol) <= py <= (y1 + tol):
-                    on_h_edge = abs(px - x0) <= tol or abs(px - x1) <= tol
-                    on_v_edge = abs(py - y0) <= tol or abs(py - y1) <= tol
-                    if sh.shape_type == "ellipse" or on_h_edge or on_v_edge:
-                        return sh, "move_shape"
+            if self._hits_shape(sh, px, py, tol):
+                return sh, "move_shape"
 
         for st in reversed(self.engine.ink_strokes.get(self.page_idx, [])):
             tol = max(6.0 / max(0.25, self.zoom), st.stroke_width + 4.0)
-            pts = st.points
-            for i in range(1, len(pts)):
-                if self._dist_to_segment(px, py, pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]) <= tol:
-                    return st, "select_only"
+            if self._hits_ink_stroke(st, px, py, tol):
+                return st, "select_only"
 
         for mk in reversed(self.engine.markups.get(self.page_idx, [])):
             if any(r[0] <= px <= r[2] and r[1] <= py <= r[3] for r in mk.rects):
@@ -824,7 +837,11 @@ class PDFPageWidget(QWidget):
                     elif lnk.get("uri"):
                         QToolTip.showText(event.globalPosition().toPoint(), str(lnk["uri"]), self)
                     return
-                self.setCursor(Qt.IBeamCursor)
+                vhit, vmode = self._hit_vector_annotation(px, py)
+                if vhit is not None:
+                    self.setCursor(Qt.SizeAllCursor if vmode == "move_shape" else Qt.PointingHandCursor)
+                else:
+                    self.setCursor(Qt.IBeamCursor)
 
         note = self._find_sticky_note_at(px, py)
         if note is not None:
@@ -1175,11 +1192,15 @@ class PDFPageWidget(QWidget):
             if isinstance(hit, StampItem):
                 def _rot_stamp(_chk: bool = False, item: StampItem = hit) -> None:
                     old_rot = item.rotation
-                    new_rot = (item.rotation + 90.0) % 360.0
+                    raw_rot = item.rotation + 90.0
+                    norm = ((raw_rot + 180.0) % 360.0) - 180.0
+                    new_rot = 180.0 if abs(norm + 180.0) < 1e-6 and raw_rot > 0 else round(norm, 2)
                     item.rotation = new_rot
                     self.annotationModified.emit(self.page_idx, "stamp", item, "rotation", old_rot, new_rot)
                     self.update()
-                menu.addAction("Rotate Overlay 90° CW", _rot_stamp)
+
+                act_rot = menu.addAction("Rotate Overlay 90° CW", _rot_stamp)
+                act_rot.setEnabled(not getattr(hit, "locked", False))
                 if hit.kind == "watermark":
                     act_wm_props = menu.addAction(
                         "Edit Watermark Properties...",
@@ -1513,46 +1534,21 @@ class PDFPageWidget(QWidget):
 
     def _erase_at(self, px: float, py: float) -> None:
         tol = 10.0
-        strokes = self.engine.ink_strokes.get(self.page_idx, [])
-        for st in list(strokes):
-            if any(math.hypot(x - px, y - py) <= tol + st.stroke_width for x, y in st.points):
-                strokes.remove(st)
-                if self.selected_item is st:
-                    self.selected_item = None
-                    self.itemSelected.emit(self, None)
-                self.annotationRemoved.emit(self.page_idx, "ink", st)
-                self.update()
+        for st in reversed(self.engine.ink_strokes.get(self.page_idx, [])):
+            if self._hits_ink_stroke(st, px, py, tol + st.stroke_width):
+                self._remove_overlay_item(st)
                 return
-        shapes = self.engine.shapes.get(self.page_idx, [])
-        for sh in list(shapes):
-            x0, y0, x1, y1 = min(sh.rect[0], sh.rect[2]), min(sh.rect[1], sh.rect[3]), max(sh.rect[0], sh.rect[2]), max(sh.rect[1], sh.rect[3])
-            if (x0 - tol) <= px <= (x1 + tol) and (y0 - tol) <= py <= (y1 + tol):
-                shapes.remove(sh)
-                if self.selected_item is sh:
-                    self.selected_item = None
-                    self.itemSelected.emit(self, None)
-                self.annotationRemoved.emit(self.page_idx, "shape", sh)
-                self.update()
+        for sh in reversed(self.engine.shapes.get(self.page_idx, [])):
+            if self._hits_shape(sh, px, py, tol + sh.stroke_width * 0.5):
+                self._remove_overlay_item(sh)
                 return
-        markups = self.engine.markups.get(self.page_idx, [])
-        for mk in list(markups):
+        for mk in reversed(self.engine.markups.get(self.page_idx, [])):
             if any((r[0] - tol) <= px <= (r[2] + tol) and (r[1] - tol) <= py <= (r[3] + tol) for r in mk.rects):
-                markups.remove(mk)
-                if self.selected_item is mk:
-                    self.selected_item = None
-                    self.itemSelected.emit(self, None)
-                self.annotationRemoved.emit(self.page_idx, "markup", mk)
-                self.update()
+                self._remove_overlay_item(mk)
                 return
-        notes = self.engine.sticky_notes.get(self.page_idx, [])
-        for nt in list(notes):
+        for nt in reversed(self.engine.sticky_notes.get(self.page_idx, [])):
             if math.hypot(nt.x - px, nt.y - py) <= 16:
-                notes.remove(nt)
-                if self.selected_item is nt:
-                    self.selected_item = None
-                    self.itemSelected.emit(self, None)
-                self.annotationRemoved.emit(self.page_idx, "note", nt)
-                self.update()
+                self._remove_overlay_item(nt)
                 return
         hit, _ = self._hit_overlay_item(px, py)
         if hit is not None and not getattr(hit, "locked", False):

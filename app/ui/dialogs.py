@@ -497,6 +497,12 @@ def _style_color_swatch_btn(btn: QPushButton, color_hex: str) -> None:
     )
 
 
+def _norm_dialog_angle(angle: float) -> int:
+    norm = ((float(angle) + 180.0) % 360.0) - 180.0
+    val = int(round(norm))
+    return 180 if val == -180 and float(angle) > 0 else val
+
+
 class WatermarkDialog(QDialog):
     def __init__(
         self,
@@ -533,7 +539,7 @@ class WatermarkDialog(QDialog):
 
         self.angle = QSpinBox()
         self.angle.setRange(-180, 180)
-        self.angle.setValue(int(round(angle)))
+        self.angle.setValue(_norm_dialog_angle(angle))
         self.angle.setSuffix("°")
 
         self.opacity = QSpinBox()
@@ -622,7 +628,7 @@ class StampPropertiesDialog(QDialog):
 
         self.angle = QSpinBox()
         self.angle.setRange(-180, 180)
-        self.angle.setValue(int(round(angle)))
+        self.angle.setValue(_norm_dialog_angle(angle))
         self.angle.setSuffix("°")
 
         self.opacity = QSpinBox()
@@ -703,7 +709,7 @@ class OverlayTransformDialog(QDialog):
 
         self.angle = QSpinBox()
         self.angle.setRange(-180, 180)
-        self.angle.setValue(int(round(angle)))
+        self.angle.setValue(_norm_dialog_angle(angle))
         self.angle.setSuffix("°")
 
         self.opacity = QSpinBox()

@@ -1479,6 +1479,16 @@ class MainWindow(QMainWindow):
     def _sync_selection_bar(self) -> None:
         _pw, item, _kind = self._selected_item_context()
         self.ribbon.selection_bar.sync_from_item(item)
+        if item is not None:
+            if hasattr(item, "stroke_width"):
+                self.ribbon.set_width_indicator(float(item.stroke_width))
+            if hasattr(item, "color_hex") and not (isinstance(item, StampItem) and item.kind == "image"):
+                self.ribbon.set_color_indicator(item.color_hex or self.tool_state["color"])
+        else:
+            self.ribbon.set_width_indicator(self.tool_state["width"])
+            self.ribbon.set_color_indicator(
+                self._hl_color if self.tool_state["tool"] == "highlighter" else self._ink_color
+            )
 
     def _clear_selected_items(self, tab: DocumentTab | None = None, except_pw: PDFPageWidget | None = None) -> None:
         t = tab or self.current_tab()
@@ -2437,6 +2447,21 @@ class MainWindow(QMainWindow):
                     event.ignore()
                     return
         super().closeEvent(event)
+
+    def keyPressEvent(self, event) -> None:
+        if event.key() in (Qt.Key_Delete, Qt.Key_Backspace) and self._focused_text_input() is None:
+            _pw, item, _kind = self._selected_item_context()
+            if item is not None and not getattr(item, "locked", False):
+                self._on_selection_delete()
+                event.accept()
+                return
+        elif event.key() == Qt.Key_Escape and self._focused_text_input() is None:
+            _pw, item, _kind = self._selected_item_context()
+            if item is not None:
+                self._clear_selected_items()
+                event.accept()
+                return
+        super().keyPressEvent(event)
 
     def _flush_deferred_fit_render(self) -> None:
         tab = self.current_tab()

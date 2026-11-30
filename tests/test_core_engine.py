@@ -304,3 +304,30 @@ def test_arbitrary_image_rotation_and_opacity_export():
     assert rt > gt + 35
     assert (rw, gw, bw) == (255, 255, 255)
     doc.close()
+
+
+def test_non_proportional_image_overlay_export_fills_resized_rect():
+    from app.core.models import StampItem
+    from app.core.pdf_engine import create_blank_pdf_bytes
+
+    im = Image.new("RGB", (100, 100), (220, 0, 0))
+    buf = io.BytesIO()
+    im.save(buf, format="PNG")
+
+    eng = PDFDocumentEngine(create_blank_pdf_bytes(), "stretched.pdf")
+    eng.stamps[0] = [
+        StampItem(
+            page_idx=0,
+            kind="image",
+            rect=(100.0, 200.0, 300.0, 250.0),
+            opacity=1.0,
+            rotation=0.0,
+            image_bytes=buf.getvalue(),
+        )
+    ]
+    out = eng.build_final_pdf_bytes()
+    doc = pymupdf.open(stream=out, filetype="pdf")
+    pix = doc[0].get_pixmap(dpi=72, alpha=False)
+    assert pix.pixel(110, 225)[0] > 200 and pix.pixel(110, 225)[1] < 30
+    assert pix.pixel(290, 225)[0] > 200 and pix.pixel(290, 225)[1] < 30
+    doc.close()
