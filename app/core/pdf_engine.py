@@ -110,6 +110,19 @@ def _replace_in_html_text(
     return "".join(out_tokens), len(matches)
 
 
+def _html_to_plain_text(html_str: str) -> str:
+    """Extract space-separated plain text from HTML while preserving paragraph boundaries."""
+    tokens = re.split(r"(<[^>]+>)", html_str or "")
+    parts: list[str] = []
+    for idx, tok in enumerate(tokens):
+        if idx % 2 == 1:
+            if re.match(r"^<\s*(?:/(?:p|div|li|h[1-6]|tr)|br\b)", tok, re.I):
+                parts.append(" ")
+        elif tok:
+            parts.append(html_lib.unescape(tok))
+    return re.sub(r"\s+", " ", "".join(parts)).strip()
+
+
 def qt_html_to_clean_html(
     raw_html: str,
     default_font: str = "Calibri",
@@ -581,7 +594,7 @@ class PDFDocumentEngine:
             rects = page.search_for(q)
             for r in rects:
                 if pat is not None:
-                    clip = pymupdf.Rect(r.x0 - 2.0, r.y0 - 1.0, r.x1 + 2.0, r.y1 + 1.0)
+                    clip = pymupdf.Rect(r.x0 - 12.0, r.y0 - 1.0, r.x1 + 12.0, r.y1 + 1.0)
                     txt = heal_pdf_text(page.get_textbox(clip) or "")
                     if not pat.search(txt):
                         continue
@@ -947,13 +960,7 @@ class PDFDocumentEngine:
                 if n_hits <= 0:
                     continue
                 seen_keys.add((target_page_idx, target_block_id))
-                # Recompute clean plain text from modified HTML text nodes
-                plain_tokens = [
-                    html_lib.unescape(tok)
-                    for idx, tok in enumerate(re.split(r"(<[^>]+>)", new_html))
-                    if idx % 2 == 0
-                ]
-                new_plain = re.sub(r"\s+", " ", "".join(plain_tokens)).strip()
+                new_plain = _html_to_plain_text(new_html)
                 target_base_rect = blk.base_rect or blk.rect
                 prev_op = self.in_place_edits.get(target_page_idx, {}).get(target_block_id)
                 is_new = bool(

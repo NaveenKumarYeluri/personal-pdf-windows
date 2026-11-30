@@ -75,6 +75,7 @@ class InPlaceTextEditor(QTextEdit):
         # Populate rich HTML scaled cleanly for screen display
         self.setHtml(self._scale_html_for_display(block.html, zoom))
         self._apply_compact_block_format()
+        self._sync_initial_cursor_format()
 
         self.document().setModified(False)
         self._format_modified = False
@@ -84,6 +85,16 @@ class InPlaceTextEditor(QTextEdit):
         self.document().contentsChanged.connect(self._on_contents_changed)
         self.cursorPositionChanged.connect(self.formatStateChanged.emit)
         self.selectionChanged.connect(self.formatStateChanged.emit)
+
+    def _sync_initial_cursor_format(self) -> None:
+        """Align initial cursor format with the first character so bold/italic headings stay active."""
+        cur = self.textCursor()
+        cur.setPosition(0)
+        probe = QTextCursor(self.document())
+        probe.setPosition(0)
+        if probe.movePosition(QTextCursor.Right):
+            cur.setCharFormat(probe.charFormat())
+        self.setTextCursor(cur)
 
     def has_user_changes(self) -> bool:
         """Return True only when text content or formatting was actually modified."""
@@ -120,12 +131,47 @@ class InPlaceTextEditor(QTextEdit):
         was_modified = self.document().isModified()
         ratio = new_zoom / max(0.1, self.zoom)
         self.zoom = new_zoom
-        cur = self.textCursor()
-        cur.select(QTextCursor.Document)
-        fmt = cur.charFormat()
-        if fmt.fontPointSize() > 0:
-            fmt.setFontPointSize(fmt.fontPointSize() * ratio)
-            cur.mergeCharFormat(fmt)
+
+        saved_anchor = self.textCursor().anchor()
+        saved_pos = self.textCursor().position()
+
+        base_font = self.font()
+        base_font.setPointSizeF(max(6.0, self.pdf_block.font_size * new_zoom))
+        self.setFont(base_font)
+
+        doc = self.document()
+        scaled_runs: list[tuple[int, int, float]] = []
+        blk = doc.begin()
+        while blk.isValid():
+            it = blk.begin()
+            while not it.atEnd():
+                frag = it.fragment()
+                if frag.isValid():
+                    pt = frag.charFormat().fontPointSize()
+                    if pt > 0:
+                        scaled_runs.append((frag.position(), frag.length(), max(2.0, pt * ratio)))
+                it += 1
+            blk = blk.next()
+
+        if scaled_runs:
+            edit_cur = QTextCursor(doc)
+            edit_cur.beginEditBlock()
+            for pos, length, new_pt in scaled_runs:
+                cf_upd = QTextCharFormat()
+                cf_upd.setFontPointSize(new_pt)
+                edit_cur.setPosition(pos)
+                edit_cur.setPosition(pos + length, QTextCursor.KeepAnchor)
+                edit_cur.mergeCharFormat(cf_upd)
+            edit_cur.endEditBlock()
+
+        restored = QTextCursor(doc)
+        restored.setPosition(saved_anchor)
+        restored.setPosition(
+            saved_pos,
+            QTextCursor.KeepAnchor if saved_pos != saved_anchor else QTextCursor.MoveAnchor,
+        )
+        self.setTextCursor(restored)
+
         x0, y0, x1, y1 = self.pdf_block.rect
         self.setGeometry(
             int(x0 * new_zoom) - 2,
@@ -269,6 +315,10 @@ class InPlaceTextEditor(QTextEdit):
     def current_format_state(self) -> dict:
         cur = self.textCursor()
         fmt = cur.charFormat()
+        if not cur.hasSelection() and cur.atBlockStart() and not cur.atBlockEnd():
+            probe = QTextCursor(cur)
+            if probe.movePosition(QTextCursor.NextCharacter):
+                fmt = probe.charFormat()
         fams = fmt.fontFamilies()
         fam = fams[0] if fams else (fmt.font().family() or self.pdf_block.font_family)
         screen_pt = fmt.fontPointSize() or (self.pdf_block.font_size * self.zoom)

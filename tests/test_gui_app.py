@@ -1855,3 +1855,80 @@ def test_canvas_rotation_handle_rotates_stamp_syncs_bar_and_undoes(qtbot):
     assert win.ribbon.selection_bar.angle_spin.value() == round(orig_rot)
     win.redo()
     assert abs(stp.rotation - 82.0) < 4.0
+
+
+def test_bold_heading_format_sync_mixed_zoom_and_find_replace_mode_switch(qtbot):
+    from app.core.models import TextBlock
+    from app.ui.text_editor import InPlaceTextEditor
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.open_pdf_path(str(SQL_PDF))
+    assert tab is not None
+    pw0 = tab.page_widgets[0]
+
+    # 1. Opening a bold heading immediately reflects bold=True on FloatingFormatBar and types bold at pos 0
+    win.set_mode("edit")
+    heading = next(b for b in tab.engine.extract_text_blocks(0) if "Physical Implementation:" in b.plain_text)
+    ed = pw0.open_editor_for_block(heading)
+    assert win.floating_bar.btn_bold.isChecked() is True
+    assert ed.current_format_state()["bold"] is True
+    QTest.keyClicks(ed, "Key ")
+    assert "font-weight:700" in ed.export_unscaled_html()
+    assert "NEW" not in ed.toPlainText()
+    assert "Key Physical Implementation:" in ed.toPlainText()
+    # Revert without keeping changes
+    QTest.keyClick(ed, Qt.Key_Escape)
+    QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    assert tab.dirty is False
+
+    # 2. Mixed font sizes survive zoom changes cleanly without losing per-span sizing or dirtying document
+    mixed_blk = TextBlock(
+        block_id="mix1",
+        page_idx=0,
+        rect=(50.0, 50.0, 320.0, 100.0),
+        plain_text="Small Big",
+        html='<div style="font-family:Calibri;font-size:12pt;color:#000000;"><p>Small <span style="font-size:20pt;">Big</span></p></div>',
+        font_family="Calibri",
+        font_size=12.0,
+        is_bold=False,
+        is_italic=False,
+        color_hex="#000000",
+    )
+    ed_mix = InPlaceTextEditor(mixed_blk, zoom=1.0)
+    qtbot.addWidget(ed_mix)
+    ed_mix.sync_zoom(2.0)
+    assert ed_mix.document().isModified() is False
+    unscaled = ed_mix.export_unscaled_html()
+    assert "font-size:12.0pt" in unscaled
+    assert "font-size:20.0pt" in unscaled
+
+    # 3. Find & Replace Enter key, flag-change re-search, and search-highlight sync on Undo
+    doc = pymupdf.open()
+    p = doc.new_page(width=500, height=400)
+    p.insert_text((40, 60), "catalog cat catch", fontsize=12)
+    tab_fr = win.open_pdf_bytes(doc.tobytes(), "fr_flags.pdf")
+    doc.close()
+
+    fr = win.open_find_replace_dialog()
+    assert fr is not None
+    fr.find_input.setText("cat")
+    fr.chk_word.setChecked(True)
+    QTest.keyClick(fr.find_input, Qt.Key_Return)
+    assert len(tab_fr.search_hits) == 1
+    assert fr.lbl_status.text() == "Match 1 of 1"
+
+    # Unchecking Whole words with the same query re-runs search cleanly instead of reusing stale whole-word hits
+    fr.chk_word.setChecked(False)
+    fr.btn_find.click()
+    assert len(tab_fr.search_hits) == 3
+    assert fr.lbl_status.text() == "Match 1 of 3"
+
+    # Replace All updates search highlights, and Undo restores original search hits
+    fr.replace_input.setText("dog")
+    fr.btn_replace_all.click()
+    assert len(tab_fr.search_hits) == 0
+    win.undo()
+    assert len(tab_fr.search_hits) == 3
+    fr.close()

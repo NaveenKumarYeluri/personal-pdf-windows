@@ -447,3 +447,38 @@ def test_watermark_overlay_exports_with_custom_font_rotation_and_color():
     assert any("INTERNAL" in sp["text"] and f"#{sp['color']:06x}".lower() == "#2563eb" for sp in spans)
     assert any("times" in sp["font"].lower() for sp in spans)
     doc.close()
+
+
+def test_replace_text_preserves_paragraph_spacing_and_whole_word_search():
+    from app.core.pdf_engine import create_blank_pdf_bytes
+
+    eng = PDFDocumentEngine(create_blank_pdf_bytes(), "multi.pdf")
+    eng.set_in_place_edit(
+        TextEditOp(
+            edit_id="m1",
+            page_idx=0,
+            orig_rect=(50.0, 50.0, 300.0, 140.0),
+            target_rect=(50.0, 50.0, 300.0, 140.0),
+            original_text="",
+            original_html="",
+            new_text="Alpha\nBeta",
+            new_html='<div style="font-family:Calibri;font-size:12pt;"><p>Alpha</p><p>Beta</p></div>',
+            font_family="Calibri",
+            font_size=12.0,
+            color_hex="#000000",
+            is_new_block=True,
+            block_id="new_multi",
+        )
+    )
+    changes, cnt = eng.replace_text_in_blocks("Alpha", "Omega")
+    assert cnt == 1 and len(changes) == 1
+    assert changes[0][0].new_text == "Omega Beta"
+
+    doc = pymupdf.open()
+    pg = doc.new_page(width=500, height=300)
+    pg.insert_text((40, 100), "catalog concatenate cat", fontsize=32)
+    eng_ww = PDFDocumentEngine(doc.tobytes(), "ww.pdf")
+    doc.close()
+    hits = eng_ww.search_text("cat", whole_word=True)
+    assert len(hits) == 1
+    assert hits[0].rect[0] > 200.0

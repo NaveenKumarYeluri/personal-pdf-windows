@@ -979,7 +979,7 @@ class PDFPageWidget(QWidget):
             page_idx=self.page_idx,
             rect=(px, py, px + w_pt, py + 28.0),
             plain_text="",
-            html=f'<div style="font-family:{self.tool_font};font-size:{self.tool_font_size}pt;color:{self.tool_color};"><p>Type text here</p></div>',
+            html=f'<div style="font-family:\'{self.tool_font}\';font-size:{self.tool_font_size}pt;color:{self.tool_color};"><p>Type text here</p></div>',
             font_family=self.tool_font,
             font_size=float(self.tool_font_size),
             is_bold=False,

@@ -1438,3 +1438,4 @@ class FindReplaceDialog(QDialog):
             )
         )
         self.btn_close.clicked.connect(self.close)
+        self.find_input.returnPressed.connect(self.btn_find.click)

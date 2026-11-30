@@ -115,6 +115,7 @@ class DocumentTab(QScrollArea):
         self.redo_stack: list[_UndoEntry] = []
         self.search_hits: list[SearchHit] = []
         self.search_idx: int = -1
+        self.search_spec: tuple[str, bool, bool] | None = None
 
         self.pages_container = QWidget()
         self.pages_container.setStyleSheet("background: transparent;")
@@ -1187,6 +1188,7 @@ class MainWindow(QMainWindow):
         if tab is self.current_tab():
             self.sidebar.refresh_annotations()
             self.sidebar.refresh_thumbnails()
+            self._refresh_tab_search_after_doc_change(tab)
             self.status_bar.showMessage(f"Vector text edit applied on Page {page_idx + 1}")
 
     def _on_annot_added(self, tab: DocumentTab, page_idx: int, kind: str, item: object) -> None:
@@ -1292,6 +1294,7 @@ class MainWindow(QMainWindow):
             tab.engine.invalidate_cache()
             self._rebuild_tab_pages(tab)
             self.sidebar.refresh_thumbnails()
+            self._refresh_tab_search_after_doc_change(tab)
         elif entry.kind == "in_place_edit":
             op: TextEditOp = entry.payload
             if entry.previous_payload is not None:
@@ -1300,6 +1303,7 @@ class MainWindow(QMainWindow):
                 tab.engine.remove_in_place_edit(entry.page_idx, op.block_id)
             self._rebuild_tab_pages(tab)
             self.sidebar.refresh_thumbnails()
+            self._refresh_tab_search_after_doc_change(tab)
         elif entry.kind == "ink_group":
             lst = tab.engine.ink_strokes.setdefault(entry.page_idx, [])
             for st in entry.payload:
@@ -1389,10 +1393,12 @@ class MainWindow(QMainWindow):
             tab.engine.invalidate_cache()
             self._rebuild_tab_pages(tab)
             self.sidebar.refresh_thumbnails()
+            self._refresh_tab_search_after_doc_change(tab)
         elif entry.kind == "in_place_edit":
             tab.engine.set_in_place_edit(entry.payload)
             self._rebuild_tab_pages(tab)
             self.sidebar.refresh_thumbnails()
+            self._refresh_tab_search_after_doc_change(tab)
         elif entry.kind == "ink_group":
             lst = tab.engine.ink_strokes.setdefault(entry.page_idx, [])
             for st in entry.payload:
@@ -2055,12 +2061,23 @@ class MainWindow(QMainWindow):
     def _refresh_tab_search_after_doc_change(self, tab: DocumentTab) -> None:
         if tab is not self.current_tab():
             return
+        if tab.search_spec is not None and tab.search_spec[0]:
+            q, cs, ww = tab.search_spec
+            tab.search_hits = tab.engine.search_text(q, case_sensitive=cs, whole_word=ww)
+            if not tab.search_hits:
+                tab.search_idx = -1
+            elif tab.search_idx < 0 or tab.search_idx >= len(tab.search_hits):
+                tab.search_idx = 0
+            tab._apply_search_highlights()
+            self._update_search_label(tab)
+            return
         query = self.ribbon.search_input.text().strip()
         if query:
             self.run_search(query)
         else:
             tab.search_hits = []
             tab.search_idx = -1
+            tab.search_spec = None
             tab._apply_search_highlights()
             self._update_search_label(tab)
 
@@ -2199,19 +2216,24 @@ class MainWindow(QMainWindow):
         tab = self.current_tab()
         if not tab or not query:
             return
-        if case_sensitive or whole_word:
+        spec = (query.strip(), bool(case_sensitive), bool(whole_word))
+        if tab.search_spec == spec and tab.search_hits:
+            self.step_search(1)
+        elif case_sensitive or whole_word:
             tab.search_hits = tab.engine.search_text(
                 query, case_sensitive=case_sensitive, whole_word=whole_word
             )
-            tab.search_idx = (tab.search_idx + 1) % len(tab.search_hits) if tab.search_hits else -1
+            tab.search_idx = 0 if tab.search_hits else -1
+            tab.search_spec = spec if spec[0] else None
             tab._apply_search_highlights()
             self._update_search_label(tab)
-            if tab.search_hits and tab.search_idx >= 0:
-                self._scroll_to_search_hit(tab, tab.search_hits[tab.search_idx])
-        elif self.ribbon.search_input.text() != query:
-            self.ribbon.search_input.setText(query)
+            if tab.search_hits:
+                self._scroll_to_search_hit(tab, tab.search_hits[0])
         else:
-            self.step_search(1)
+            self.ribbon.search_input.blockSignals(True)
+            self.ribbon.search_input.setText(query)
+            self.ribbon.search_input.blockSignals(False)
+            self.run_search(query)
         if self._find_replace_dlg is not None and shiboken6.isValid(self._find_replace_dlg):
             total = len(tab.search_hits)
             cur = (tab.search_idx + 1) if total > 0 and tab.search_idx >= 0 else 0
@@ -2374,6 +2396,8 @@ class MainWindow(QMainWindow):
         tab = self.current_tab()
         if not tab:
             return
+        clean_q = (query or "").strip()
+        tab.search_spec = (clean_q, False, False) if clean_q else None
         tab.search_hits = tab.engine.search_text(query)
         tab.search_idx = 0 if tab.search_hits else -1
         tab._apply_search_highlights()
@@ -2396,6 +2420,7 @@ class MainWindow(QMainWindow):
             return
         tab.search_hits = []
         tab.search_idx = -1
+        tab.search_spec = None
         tab._apply_search_highlights()
         self._update_search_label(tab)
 
