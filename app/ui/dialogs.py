@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import io
 import sys
 import pymupdf
 from PySide6.QtCore import QPoint, QSize, Qt, Signal
@@ -228,41 +227,50 @@ class _SignaturePad(QWidget):
             self._cur = []
             self.update()
 
+    def _paint_strokes(self, p: QPainter, strokes: list[list[QPoint]], width: float) -> None:
+        p.setRenderHint(QPainter.Antialiasing, True)
+        p.setPen(QPen(self.pen_color, width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        for st in strokes:
+            if len(st) == 1:
+                p.drawPoint(st[0])
+            elif len(st) >= 2:
+                path = QPainterPath(st[0])
+                for pt in st[1:]:
+                    path.lineTo(pt)
+                p.drawPath(path)
+
     def paintEvent(self, event) -> None:
         p = QPainter(self)
         p.fillRect(self.rect(), Qt.white)
         p.setPen(QPen(QColor("#cbd5e1"), 1))
         p.drawRect(0, 0, self.width() - 1, self.height() - 1)
-        p.setRenderHint(QPainter.Antialiasing, True)
-        p.setPen(QPen(self.pen_color, 2.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-        for st in self._strokes + ([self._cur] if self._cur else []):
-            if len(st) >= 2:
-                path = QPainterPath(st[0])
-                for pt in st[1:]:
-                    path.lineTo(pt)
-                p.drawPath(path)
+        self._paint_strokes(p, self._strokes + ([self._cur] if self._cur else []), 2.8)
 
     def to_png_bytes(self) -> bytes | None:
         if not self._strokes:
             return None
+        xs = [pt.x() for st in self._strokes for pt in st]
+        ys = [pt.y() for st in self._strokes for pt in st]
+        if not xs or not ys:
+            return None
         img = QImage(self.size(), QImage.Format_RGBA8888)
         img.fill(Qt.transparent)
         p = QPainter(img)
-        p.setRenderHint(QPainter.Antialiasing, True)
-        p.setPen(QPen(self.pen_color, 3.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-        for st in self._strokes:
-            if len(st) >= 2:
-                path = QPainterPath(st[0])
-                for pt in st[1:]:
-                    path.lineTo(pt)
-                p.drawPath(path)
+        self._paint_strokes(p, self._strokes, 3.0)
         p.end()
-        buf = io.BytesIO()
+
+        pad = 12
+        x0 = max(0, min(xs) - pad)
+        y0 = max(0, min(ys) - pad)
+        x1 = min(self.width(), max(xs) + pad + 1)
+        y1 = min(self.height(), max(ys) + pad + 1)
+        cropped = img.copy(x0, y0, max(1, x1 - x0), max(1, y1 - y0))
+
         from PySide6.QtCore import QBuffer, QIODevice
 
         qbuf = QBuffer()
         qbuf.open(QIODevice.WriteOnly)
-        img.save(qbuf, "PNG")
+        cropped.save(qbuf, "PNG")
         return bytes(qbuf.data())
 
 

@@ -118,6 +118,10 @@ class InPlaceTextEditor(QTextEdit):
         bfmt.setLineHeight(self.pdf_block.line_height_ratio * 100.0, QTextBlockFormat.ProportionalHeight.value)
         cur.mergeBlockFormat(bfmt)
 
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._on_contents_changed()
+
     def _on_contents_changed(self) -> None:
         doc_h = int(self.document().size().height()) + 6
         min_h = max(24, int((self.pdf_block.rect[3] - self.pdf_block.rect[1]) * self.zoom) + 6)

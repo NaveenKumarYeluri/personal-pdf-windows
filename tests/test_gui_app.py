@@ -2009,3 +2009,66 @@ def test_draw_style_sync_rotation_normalization_eraser_and_paint_order(qtbot):
     win.ribbon.selection_bar.btn_front.setFocus()
     QTest.keyClick(win.ribbon.selection_bar.btn_front, Qt.Key_Delete)
     assert tab.engine.stamps[0] == []
+
+
+def test_signature_pad_dot_crop_fit_zoom_tab_switch_and_sidebar_cleared_edit(qtbot):
+    from PySide6.QtGui import QImage
+    from app.core.models import InkStroke, TextEditOp
+    from app.ui.dialogs import SignatureDialog
+
+    # 1. Drawn signature with single-click dot + stroke crops tightly around ink
+    sig = SignatureDialog()
+    qtbot.addWidget(sig)
+    sig.pad._strokes = [
+        [QPoint(100, 70), QPoint(140, 85)],
+        [QPoint(155, 65)],
+    ]
+    png = sig.pad.to_png_bytes()
+    assert png is not None
+    qimg = QImage.fromData(png, "PNG")
+    assert 60 <= qimg.width() <= 100
+    assert 30 <= qimg.height() <= 60
+
+    # 2. Fit-Width zoom updates automatically when switching back to a tab after resize
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.resize(1100, 800)
+    win.show()
+    tab0 = win.load_sample_pdf()
+    tab1 = win.new_blank_pdf()
+    assert tab0 is not None and tab1 is not None
+    z0_before = tab0.zoom
+    win.resize(1460, 800)
+    qtbot.wait(20)
+    win.tabs.setCurrentIndex(0)
+    assert tab0.zoom > z0_before + 0.1
+
+    # 3. Sidebar ink_group deletion clears selected_item & hides SelectionBar; cleared edit shows (cleared)
+    pw0 = tab0.page_widgets[0]
+    st = InkStroke(page_idx=0, points=[(80.0, 200.0), (160.0, 200.0)], color_hex="#ef4444")
+    tab0.engine.ink_strokes[0] = [st]
+    pw0.selected_item = st
+    pw0.itemSelected.emit(pw0, st)
+    assert win.ribbon.selection_bar.isVisible()
+    win._on_sidebar_annot_delete(0, "ink_group", [st])
+    assert pw0.selected_item is None
+    assert not win.ribbon.selection_bar.isVisible()
+
+    tab0.engine.in_place_edits[0] = {
+        "b_clr": TextEditOp(
+            edit_id="clr",
+            page_idx=0,
+            orig_rect=(40.0, 40.0, 200.0, 70.0),
+            target_rect=(40.0, 40.0, 200.0, 70.0),
+            original_text="Old",
+            original_html="<p>Old</p>",
+            new_text="",
+            new_html="<p></p>",
+            font_family="Calibri",
+            font_size=12.0,
+            color_hex="#000000",
+            block_id="b_clr",
+        )
+    }
+    win.sidebar.refresh_annotations()
+    assert any("(cleared)" in win.sidebar.annot_list.item(i).text() for i in range(win.sidebar.annot_list.count()))

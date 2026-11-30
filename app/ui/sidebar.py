@@ -249,8 +249,9 @@ class SidebarPanel(QFrame):
             return
         for pno, ops in sorted(self._engine.in_place_edits.items()):
             for op in ops.values():
+                preview = op.new_text[:32] if op.new_text.strip() else "(cleared)"
                 self._add_annot_item(
-                    f"✏️ Text Edit p.{pno + 1}: {op.new_text[:32]}",
+                    f"✏️ Text Edit p.{pno + 1}: {preview}",
                     pno,
                     "in_place_edit",
                     op,

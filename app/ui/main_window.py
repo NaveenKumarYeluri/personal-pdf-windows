@@ -889,7 +889,11 @@ class MainWindow(QMainWindow):
                     _UndoEntry(kind="ink_group", page_idx=page_idx, payload=removed_strokes, action="remove")
                 )
                 tab.redo_stack.clear()
-                tab.page_widgets[page_idx].update()
+                if 0 <= page_idx < len(tab.page_widgets):
+                    pw = tab.page_widgets[page_idx]
+                    if pw.selected_item in removed_strokes:
+                        pw.selected_item = None
+                    pw.update()
         elif kind == "form_value" and isinstance(payload, int):
             old_val = tab.engine.form_values.get((page_idx, payload))
             tab.engine.remove_form_value(page_idx, payload)
@@ -908,17 +912,19 @@ class MainWindow(QMainWindow):
                 )
             )
             tab.redo_stack.clear()
-            tab.page_widgets[page_idx].refresh_render()
+            if 0 <= page_idx < len(tab.page_widgets):
+                tab.page_widgets[page_idx].refresh_render()
             self.sidebar.refresh_thumbnails()
         else:
             store = self._store_for_kind(tab.engine, kind)
             lst = store.get(page_idx, [])
             if payload in lst:
                 lst.remove(payload)
-                pw = tab.page_widgets[page_idx]
-                if pw.selected_item is payload:
-                    pw.selected_item = None
-                pw.update()
+                if 0 <= page_idx < len(tab.page_widgets):
+                    pw = tab.page_widgets[page_idx]
+                    if pw.selected_item is payload:
+                        pw.selected_item = None
+                    pw.update()
                 tab.undo_stack.append(_UndoEntry(kind=kind, page_idx=page_idx, payload=payload, action="remove"))
                 tab.redo_stack.clear()
             else:
@@ -986,6 +992,10 @@ class MainWindow(QMainWindow):
         if tab is None:
             return
         self.doc_stack.setCurrentWidget(tab)
+        if tab.zoom_mode in ("Fit Width", "Fit Page"):
+            fit_z = tab.calculate_fit_zoom()
+            if abs(fit_z - tab.zoom) > 1e-3:
+                tab.refresh_all_pages(defer_render=False)
         self.sidebar.set_engine(tab.engine, tab.current_page)
         self.ribbon.update_page_info(tab.current_page, tab.engine.page_count)
         self.ribbon.set_zoom_label(
