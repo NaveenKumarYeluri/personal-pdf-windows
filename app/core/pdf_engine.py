@@ -383,6 +383,7 @@ class PDFDocumentEngine:
         self._working_doc: pymupdf.Document | None = None
         self._text_blocks_cache: dict[int, list[TextBlock]] = {}
         self._preview_flow_blocks: dict[int, list[TextBlock]] = {}
+        self._base_revision: int = 0
         self._edit_revision: int = 0
         self._modified_pages: set[int] = set()
 
@@ -413,6 +414,7 @@ class PDFDocumentEngine:
             self.base_pdf_bytes = doc.tobytes(deflate=True)
             self._password = password
             self.needs_password = False
+            self._base_revision += 1
             self.invalidate_cache()
         doc.close()
         return ok
@@ -459,15 +461,17 @@ class PDFDocumentEngine:
         self.custom_bookmarks = list(snap["custom_bookmarks"])
         self.form_values = dict(snap["form_values"])
         self.needs_password = False
+        self._base_revision += 1
         self.invalidate_cache()
 
     def get_page_render_revision(self, page_idx: int) -> int:
-        """Return 0 for untouched base pages, or current edit revision for modified/overflowed pages."""
+        """Return page render revision combining base snapshots and page-level edits."""
         has_text_edits = any(v for v in self.in_place_edits.values())
         if not has_text_edits and not self.form_values:
-            return 0
+            return self._base_revision * 1_000_000
         self._get_preview_doc()
-        return self._edit_revision if page_idx in self._modified_pages else 0
+        edit_rev = self._edit_revision if page_idx in self._modified_pages else 0
+        return self._base_revision * 1_000_000 + edit_rev
 
     def has_pending_edits_or_annotations(self) -> bool:
         return any(

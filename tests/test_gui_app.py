@@ -2440,6 +2440,74 @@ def test_gui_canvas_parented_dialogs_follow_theme_not_black(qtbot):
     assert 15 < results[True][0][0] < 60 and 10 < results[True][1][0] < 50
 
 
+def test_gui_doc_snapshot_undo_refreshes_active_and_other_pages(qtbot, tmp_path):
+    from app.core.document_ops import apply_bates_numbering
+
+    doc = pymupdf.open()
+    for _ in range(3):
+        doc.new_page(width=595, height=842)
+    pdf_path = tmp_path / "snap_undo.pdf"
+    pdf_path.write_bytes(doc.tobytes())
+    doc.close()
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.open_pdf_path(str(pdf_path))
+    assert tab is not None
+    pw0 = tab.page_widgets[0]
+    pw1 = tab.page_widgets[1]
+    pw1.refresh_render()
+    qtbot.wait(15)
+
+    def _has_bottom_bates_ink(pw) -> bool:
+        img = pw.grab().toImage()
+        w, h = img.width(), img.height()
+        y_start = max(0, h - int(55 * tab.zoom))
+        y_end = max(0, h - int(8 * tab.zoom))
+        x_start = int(w * 0.25)
+        x_end = int(w * 0.75)
+        return any(
+            img.pixelColor(x, y).red() < 160
+            for y in range(y_start, y_end)
+            for x in range(x_start, x_end)
+        )
+
+    assert not _has_bottom_bates_ink(pw0)
+    assert not _has_bottom_bates_ink(pw1)
+
+    bates_bytes = apply_bates_numbering(
+        tab.engine.build_final_pdf_bytes(),
+        fmt="Page {page} of {total}",
+        position="bottom-center",
+        start_number=1,
+        prefix="SNAP-",
+    )
+    win._replace_tab_document(tab, bates_bytes)
+    qtbot.wait(15)
+    assert not pw0.needs_render()
+    assert _has_bottom_bates_ink(pw0)
+    pw1.refresh_render()
+    assert _has_bottom_bates_ink(pw1)
+
+    # Undo snapshot: active page 0 MUST re-render automatically (no stale Bates pixels!)
+    win.undo()
+    qtbot.wait(20)
+    assert not pw0.needs_render()
+    assert not _has_bottom_bates_ink(pw0)
+    pw1.refresh_render()
+    assert not _has_bottom_bates_ink(pw1)
+
+    # Redo snapshot: active page 0 and other pages restore the rendered snapshot
+    win.redo()
+    qtbot.wait(20)
+    assert not pw0.needs_render()
+    assert _has_bottom_bates_ink(pw0)
+    pw1.refresh_render()
+    assert _has_bottom_bates_ink(pw1)
+
+
+
 
 
 
