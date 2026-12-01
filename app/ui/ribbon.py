@@ -89,7 +89,8 @@ class SelectionPropertiesBar(QFrame):
         self.btn_text.clicked.connect(self.editTextRequested.emit)
         lay.addWidget(self.btn_text)
 
-        self.font_wrap, self.font_combo = self._labeled_combo("Font", available_ui_fonts(), width=102)
+        self.font_wrap, self.font_combo = self._labeled_combo("Font", available_ui_fonts(), width=124)
+        self.font_combo.setMaxVisibleItems(16)
         self.font_combo.setToolTip("Font Family")
         self.font_combo.currentTextChanged.connect(
             lambda txt: not self._syncing and txt and self.propertyChanged.emit("font_family", txt)

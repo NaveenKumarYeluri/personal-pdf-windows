@@ -816,8 +816,8 @@ class PDFDocumentEngine:
             if not ln_len:
                 continue
             total_chars += ln_len
-            fam, is_b, is_i = resolve_pdf_font_name(sp.get("font", ""))
             flags = int(sp.get("flags", 0))
+            fam, is_b, is_i = resolve_pdf_font_name(sp.get("font", ""), flags)
             if flags & 16:
                 is_b = True
             if flags & 2:
@@ -859,8 +859,8 @@ class PDFDocumentEngine:
                 sp_txt = sp.get("text", "")
                 if not sp_txt:
                     continue
-                _fam, is_b, is_i = resolve_pdf_font_name(sp.get("font", ""))
                 flags = int(sp.get("flags", 0))
+                _fam, is_b, is_i = resolve_pdf_font_name(sp.get("font", ""), flags)
                 is_b = is_b or bool(flags & 16)
                 is_i = is_i or bool(flags & 2)
                 c_hex = f"#{int(sp.get('color', 0)):06x}".lower()

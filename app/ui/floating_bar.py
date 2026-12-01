@@ -46,7 +46,8 @@ class FloatingFormatBar(QFrame):
 
         self.font_combo = QComboBox()
         self.font_combo.addItems(available_ui_fonts())
-        self.font_combo.setMinimumWidth(120)
+        self.font_combo.setMaxVisibleItems(16)
+        self.font_combo.setMinimumWidth(140)
         self.font_combo.setFocusPolicy(Qt.NoFocus)
         self.font_combo.currentTextChanged.connect(self._on_font)
         layout.addWidget(self.font_combo)

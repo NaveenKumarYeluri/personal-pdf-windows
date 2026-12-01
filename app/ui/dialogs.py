@@ -556,6 +556,7 @@ class WatermarkDialog(QDialog):
         self.font_combo = QComboBox()
         fonts = available_ui_fonts()
         self.font_combo.addItems(fonts)
+        self.font_combo.setMaxVisibleItems(16)
         f_idx = self.font_combo.findText(font_family, Qt.MatchFixedString)
         if f_idx >= 0:
             self.font_combo.setCurrentIndex(f_idx)
@@ -642,6 +643,7 @@ class StampPropertiesDialog(QDialog):
         self.txt = QLineEdit(text)
         self.font_combo = QComboBox()
         self.font_combo.addItems(available_ui_fonts())
+        self.font_combo.setMaxVisibleItems(16)
         f_idx = self.font_combo.findText(font_family, Qt.MatchFixedString)
         if f_idx >= 0:
             self.font_combo.setCurrentIndex(f_idx)
@@ -1036,6 +1038,7 @@ class _RichFormatToolbar(QWidget):
 
         self.font_combo = QComboBox()
         self.font_combo.addItems(available_ui_fonts())
+        self.font_combo.setMaxVisibleItems(16)
         self.font_combo.setFocusPolicy(Qt.NoFocus)
         self.font_combo.currentTextChanged.connect(self._set_font_family)
 
