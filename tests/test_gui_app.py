@@ -2507,6 +2507,121 @@ def test_gui_doc_snapshot_undo_refreshes_active_and_other_pages(qtbot, tmp_path)
     assert _has_bottom_bates_ink(pw1)
 
 
+def test_gui_bates_modify_no_overlap_remove_and_undo(qtbot, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QDialog
+    from app.core.document_ops import extract_clean_text
+    from app.ui.dialogs import BatesDialog
+
+    doc = pymupdf.open()
+    for i in range(3):
+        p = doc.new_page(width=595, height=842)
+        p.insert_text((72, 220), f"Body paragraph page {i + 1}", fontsize=14)
+    pdf_path = tmp_path / "bates_edit.pdf"
+    pdf_path.write_bytes(doc.tobytes())
+    doc.close()
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.open_pdf_path(str(pdf_path))
+    assert tab is not None
+    pw0 = tab.page_widgets[0]
+    pw1 = tab.page_widgets[1]
+    pw1.refresh_render()
+    qtbot.wait(15)
+
+    def _has_band_ink(pw, band: str) -> bool:
+        img = pw.grab().toImage()
+        w, h = img.width(), img.height()
+        if band == "bottom-center":
+            ys = range(max(0, h - int(55 * tab.zoom)), max(0, h - int(8 * tab.zoom)))
+            xs = range(int(w * 0.25), int(w * 0.75))
+        else:
+            ys = range(int(10 * tab.zoom), int(50 * tab.zoom))
+            xs = range(int(w * 0.55), max(0, w - int(15 * tab.zoom)))
+        return any(img.pixelColor(x, y).red() < 160 for y in ys for x in xs)
+
+    # 1. Apply Bates for the first time
+    def _mock_first(self_dlg):
+        assert self_dlg.btn_remove is None
+        self_dlg.prefix.setText("CONF-")
+        self_dlg.start.setValue(10)
+        self_dlg.pos.setCurrentText("bottom-center")
+        return QDialog.Accepted
+
+    monkeypatch.setattr(BatesDialog, "exec", _mock_first)
+    win._on_tool_action("open_bates", {})
+    qtbot.wait(15)
+    assert tab.engine.bates_config is not None
+    assert _has_band_ink(pw0, "bottom-center")
+    pw1.refresh_render()
+    assert _has_band_ink(pw1, "bottom-center")
+    out1 = extract_clean_text(tab.engine.build_final_pdf_bytes())
+    assert "CONF- Page 10 of 12" in out1 and "CONF- Page 11 of 12" in out1
+    # Bates label stays excluded from editable body text blocks
+    assert all("CONF-" not in blk.plain_text for blk in tab.engine.extract_text_blocks(0))
+
+    # 2. Re-open Bates: verify values are prefilled and modifying replaces without overlap
+    def _mock_modify(self_dlg):
+        assert self_dlg.btn_remove is not None
+        assert self_dlg.prefix.text() == "CONF-"
+        assert self_dlg.start.value() == 10
+        assert self_dlg.pos.currentText() == "bottom-center"
+        self_dlg.prefix.setText("FINAL-")
+        self_dlg.start.setValue(1)
+        self_dlg.fmt.setCurrentText("Page {page}")
+        self_dlg.pos.setCurrentText("top-right")
+        return QDialog.Accepted
+
+    monkeypatch.setattr(BatesDialog, "exec", _mock_modify)
+    win._on_tool_action("open_bates", {})
+    qtbot.wait(15)
+    assert not _has_band_ink(pw0, "bottom-center")
+    assert _has_band_ink(pw0, "top-right")
+    pw1.refresh_render()
+    assert not _has_band_ink(pw1, "bottom-center")
+    assert _has_band_ink(pw1, "top-right")
+    out2 = extract_clean_text(tab.engine.build_final_pdf_bytes())
+    assert "FINAL- Page 1" in out2 and "CONF-" not in out2
+
+    # 3. Undo & Redo update both active page 0 and other pages
+    win.undo()
+    qtbot.wait(15)
+    assert _has_band_ink(pw0, "bottom-center") and not _has_band_ink(pw0, "top-right")
+    pw1.refresh_render()
+    assert _has_band_ink(pw1, "bottom-center") and not _has_band_ink(pw1, "top-right")
+
+    win.redo()
+    qtbot.wait(15)
+    assert not _has_band_ink(pw0, "bottom-center") and _has_band_ink(pw0, "top-right")
+
+    # 4. Save -> Bates config remains modifiable without overlapping on saved file!
+    assert win.save_current_pdf() is True
+    assert tab.engine.bates_config is not None and tab.engine.bates_config["prefix"] == "FINAL-"
+
+    # 5. Re-open Bates and click Remove Bates -> clears all pages and supports Undo
+    def _mock_remove(self_dlg):
+        assert self_dlg.btn_remove is not None
+        assert self_dlg.prefix.text() == "FINAL-"
+        self_dlg.btn_remove.click()
+        return self_dlg.result()
+
+    monkeypatch.setattr(BatesDialog, "exec", _mock_remove)
+    win._on_tool_action("open_bates", {})
+    qtbot.wait(15)
+    assert tab.engine.bates_config is None
+    assert not _has_band_ink(pw0, "top-right")
+    pw1.refresh_render()
+    assert not _has_band_ink(pw1, "top-right")
+    out_cleared = extract_clean_text(tab.engine.build_final_pdf_bytes())
+    assert "FINAL-" not in out_cleared and "Body paragraph page 1" in out_cleared
+
+    win.undo()
+    qtbot.wait(15)
+    assert _has_band_ink(pw0, "top-right")
+
+
+
 
 
 

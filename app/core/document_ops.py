@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import os
 import re
@@ -204,6 +205,156 @@ def apply_watermark(
     return out
 
 
+BATES_OCG_NAME = "PersonalPDF_Bates"
+_BATES_CATALOG_KEY = "PersonalPDFBates"
+
+
+def normalize_bates_config(cfg: dict | None) -> dict | None:
+    """Return canonical Bates numbering configuration dict, or None."""
+    if not cfg:
+        return None
+    return {
+        "fmt": str(cfg.get("fmt") or "Page {page} of {total}"),
+        "position": str(cfg.get("position") or "bottom-center"),
+        "start_number": max(1, int(cfg.get("start_number", 1))),
+        "prefix": str(cfg.get("prefix") or "").strip(),
+        "font_size": max(7, min(36, int(cfg.get("font_size", 10)))),
+        "color_hex": str(cfg.get("color_hex") or "#333333"),
+    }
+
+
+def _pdf_ascii_string_literal(text: str) -> str:
+    escaped = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+    return f"({escaped})"
+
+
+def strip_bates_from_doc(doc: pymupdf.Document) -> dict | None:
+    """Remove any existing PersonalPDF Bates OCG markings from doc and return saved config if any."""
+    ocgs = doc.get_ocgs() or {}
+    oc_xrefs = {xref for xref, info in ocgs.items() if info.get("name") == BATES_OCG_NAME}
+    key_type, key_val = doc.xref_get_key(doc.pdf_catalog(), _BATES_CATALOG_KEY)
+    extracted: dict | None = None
+    if key_type == "string" and key_val:
+        try:
+            raw_obj = json.loads(key_val)
+            if isinstance(raw_obj, dict):
+                extracted = normalize_bates_config(raw_obj)
+        except Exception:
+            extracted = None
+
+    if not oc_xrefs and key_type == "null":
+        return None
+
+    if oc_xrefs:
+        oc_alt = "|".join(str(x) for x in sorted(oc_xrefs))
+        prop_re = re.compile(rf"/([A-Za-z0-9._-]+)\s+(?:{oc_alt})\s+0\s+R\b")
+        for page in doc:
+            _, props_raw = doc.xref_get_key(page.xref, "Resources/Properties")
+            mc_names = prop_re.findall(props_raw or "")
+            if not mc_names:
+                continue
+            mc_pat = b"|".join(re.escape(name.encode("ascii")) for name in mc_names)
+            oc_block_re = re.compile(rb"/OC\s+/(" + mc_pat + rb")\s+BDC\b[\s\S]*?\bEMC")
+            for c_xref in page.get_contents():
+                stream = doc.xref_stream(c_xref)
+                if not stream:
+                    continue
+                cleaned = oc_block_re.sub(b"", stream)
+                if cleaned != stream:
+                    doc.update_stream(c_xref, cleaned)
+
+        # Unlink our removed Bates OCG cleanly so repeated edits don't accumulate stale layers
+        for xref in oc_xrefs:
+            try:
+                doc.xref_set_key(xref, "Name", "(PersonalPDF_Bates_Old)")
+            except Exception:
+                pass
+        ocp_type, ocp_val = doc.xref_get_key(doc.pdf_catalog(), "OCProperties")
+        if ocp_type != "null":
+            remaining = {x for x in ocgs if x not in oc_xrefs and ocgs[x].get("name") != "PersonalPDF_Bates_Old"}
+            if not remaining:
+                doc.xref_set_key(doc.pdf_catalog(), "OCProperties", "null")
+            else:
+                for x in oc_xrefs:
+                    ref_tok = f"{x} 0 R"
+                    for subkey in ("OCProperties/OCGs", "OCProperties/D/ON", "OCProperties/D/OFF", "OCProperties/D/Order"):
+                        st, sv = doc.xref_get_key(doc.pdf_catalog(), subkey)
+                        if st == "array" and ref_tok in sv:
+                            updated_arr = re.sub(rf"\b{x}\s+0\s+R\s*", "", sv)
+                            doc.xref_set_key(doc.pdf_catalog(), subkey, updated_arr)
+
+    if key_type != "null":
+        doc.xref_set_key(doc.pdf_catalog(), _BATES_CATALOG_KEY, "null")
+    return extracted
+
+
+def apply_bates_to_doc(
+    doc: pymupdf.Document,
+    fmt: str = "Page {page} of {total}",
+    position: str = "bottom-center",
+    start_number: int = 1,
+    prefix: str = "",
+    font_size: int = 10,
+    color_hex: str = "#333333",
+) -> dict[int, tuple[str, tuple[float, float, float, float]]]:
+    """Strip prior PersonalPDF Bates numbers (if any) and draw crisp vector Bates text onto doc."""
+    strip_bates_from_doc(doc)
+    cfg = normalize_bates_config(
+        {
+            "fmt": fmt,
+            "position": position,
+            "start_number": start_number,
+            "prefix": prefix,
+            "font_size": font_size,
+            "color_hex": color_hex,
+        }
+    )
+    assert cfg is not None
+
+    total = len(doc)
+    start_num = cfg["start_number"]
+    fsize = cfg["font_size"]
+    rgb = _hex_to_rgb01(cfg["color_hex"])
+    pref = cfg["prefix"]
+    fmt_str = cfg["fmt"]
+    pos_str = cfg["position"]
+    font = pymupdf.Font("helv")
+
+    oc_xref = doc.add_ocg(BATES_OCG_NAME, on=True)
+    doc.xref_set_key(
+        doc.pdf_catalog(),
+        _BATES_CATALOG_KEY,
+        _pdf_ascii_string_literal(json.dumps(cfg, ensure_ascii=True)),
+    )
+
+    placed: dict[int, tuple[str, tuple[float, float, float, float]]] = {}
+    for idx, page in enumerate(doc):
+        num = start_num + idx
+        last_num = start_num + total - 1
+        label = fmt_str.replace("{page}", str(num)).replace("{total}", str(last_num))
+        if pref:
+            label = f"{pref} {label}"
+        tw = font.text_length(label, fontsize=fsize)
+        w, h = page.rect.width, page.rect.height
+
+        if pos_str == "bottom-left":
+            x, y = 35.0, h - 24.0
+        elif pos_str == "bottom-right":
+            x, y = max(20.0, w - tw - 35.0), h - 24.0
+        elif pos_str == "top-left":
+            x, y = 35.0, 28.0
+        elif pos_str == "top-center":
+            x, y = max(20.0, (w - tw) / 2.0), 28.0
+        elif pos_str == "top-right":
+            x, y = max(20.0, w - tw - 35.0), 28.0
+        else:  # bottom-center
+            x, y = max(20.0, (w - tw) / 2.0), h - 24.0
+
+        page.insert_text((x, y), label, fontname="helv", fontsize=fsize, color=rgb, oc=oc_xref)
+        placed[idx] = (label, (x - 4.0, y - fsize * 1.4, x + tw + 4.0, y + fsize * 0.6))
+    return placed
+
+
 def apply_bates_numbering(
     pdf_bytes: bytes,
     fmt: str = "Page {page} of {total}",
@@ -213,41 +364,17 @@ def apply_bates_numbering(
     font_size: int = 10,
     color_hex: str = "#333333",
 ) -> bytes:
-    """Apply dynamic header/footer page or Bates numbering to every page."""
+    """Apply dynamic header/footer page or Bates numbering to every page without overlapping prior Bates."""
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
-    total = len(doc)
-    start_num = max(1, int(start_number))
-    fsize = max(7, min(36, int(font_size)))
-    rgb = _hex_to_rgb01(color_hex)
-    pref = (prefix or "").strip()
-    font = pymupdf.Font("helv")
-
-    for idx, page in enumerate(doc):
-        num = start_num + idx
-        last_num = start_num + total - 1
-        label = (fmt or "Page {page} of {total}").replace("{page}", str(num)).replace(
-            "{total}", str(last_num)
-        )
-        if pref:
-            label = f"{pref} {label}"
-        tw = font.text_length(label, fontsize=fsize)
-        w, h = page.rect.width, page.rect.height
-
-        if position == "bottom-left":
-            x, y = 35.0, h - 24.0
-        elif position == "bottom-right":
-            x, y = max(20.0, w - tw - 35.0), h - 24.0
-        elif position == "top-left":
-            x, y = 35.0, 28.0
-        elif position == "top-center":
-            x, y = max(20.0, (w - tw) / 2.0), 28.0
-        elif position == "top-right":
-            x, y = max(20.0, w - tw - 35.0), 28.0
-        else:  # bottom-center
-            x, y = max(20.0, (w - tw) / 2.0), h - 24.0
-
-        page.insert_text((x, y), label, fontname="helv", fontsize=fsize, color=rgb)
-
+    apply_bates_to_doc(
+        doc,
+        fmt=fmt,
+        position=position,
+        start_number=start_number,
+        prefix=prefix,
+        font_size=font_size,
+        color_hex=color_hex,
+    )
     out = doc.tobytes(deflate=True, garbage=3)
     doc.close()
     return out

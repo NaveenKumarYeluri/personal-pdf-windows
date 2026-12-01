@@ -14,6 +14,11 @@ from functools import lru_cache
 
 import pymupdf
 
+from app.core.document_ops import (
+    apply_bates_to_doc,
+    normalize_bates_config,
+    strip_bates_from_doc,
+)
 from app.core.fonts import (
     build_mupdf_font_css,
     get_font_resources_for_html,
@@ -378,11 +383,13 @@ class PDFDocumentEngine:
         self.redactions: dict[int, list[RedactionBox]] = {}
         self.custom_bookmarks: list[tuple[str, int]] = []  # (title, page_idx)
         self.form_values: dict[tuple[int, int], object] = {}  # (page_idx, widget_idx) -> value
+        self.bates_config: dict | None = None
 
         self._working_bytes_cache: bytes | None = None
         self._working_doc: pymupdf.Document | None = None
         self._text_blocks_cache: dict[int, list[TextBlock]] = {}
         self._preview_flow_blocks: dict[int, list[TextBlock]] = {}
+        self._preview_bates_boxes: dict[int, tuple[str, tuple[float, float, float, float]]] = {}
         self._base_revision: int = 0
         self._edit_revision: int = 0
         self._modified_pages: set[int] = set()
@@ -390,12 +397,22 @@ class PDFDocumentEngine:
         if self.base_pdf_bytes:
             self._open_base_check()
 
+    def _lift_bates_from_doc(self, doc: pymupdf.Document) -> bool:
+        """Extract saved PersonalPDF Bates layer into self.bates_config so base stays Bates-free."""
+        extracted = strip_bates_from_doc(doc)
+        if extracted is not None:
+            self.bates_config = extracted
+            return True
+        return False
+
     def _open_base_check(self) -> None:
         doc = pymupdf.open(stream=self.base_pdf_bytes, filetype="pdf")
         try:
             if not doc.is_pdf:
                 raise ValueError("The selected file is not a valid PDF document.")
             self.needs_password = bool(doc.needs_pass)
+            if not self.needs_password and self._lift_bates_from_doc(doc):
+                self.base_pdf_bytes = doc.tobytes(deflate=True, garbage=3)
         finally:
             doc.close()
 
@@ -411,7 +428,8 @@ class PDFDocumentEngine:
         ok = bool(doc.authenticate(password))
         if ok:
             # Normalize to decrypted in-memory bytes so editing/saving works smoothly
-            self.base_pdf_bytes = doc.tobytes(deflate=True)
+            self._lift_bates_from_doc(doc)
+            self.base_pdf_bytes = doc.tobytes(deflate=True, garbage=3)
             self._password = password
             self.needs_password = False
             self._base_revision += 1
@@ -426,8 +444,15 @@ class PDFDocumentEngine:
             self._working_doc = None
         self._text_blocks_cache.clear()
         self._preview_flow_blocks.clear()
+        self._preview_bates_boxes.clear()
         self._modified_pages.clear()
         self._edit_revision += 1
+
+    def set_bates_config(self, cfg: dict | None) -> None:
+        """Set or remove non-destructive document Bates numbering configuration."""
+        self.bates_config = normalize_bates_config(cfg)
+        self._base_revision += 1
+        self.invalidate_cache()
 
     def export_snapshot(self) -> dict:
         """Capture base PDF bytes and all pending edits/annotations for undo/redo."""
@@ -444,6 +469,7 @@ class PDFDocumentEngine:
             "redactions": copy.deepcopy(self.redactions),
             "custom_bookmarks": list(self.custom_bookmarks),
             "form_values": dict(self.form_values),
+            "bates_config": copy.deepcopy(self.bates_config),
         }
 
     def restore_snapshot(self, snap: dict) -> None:
@@ -460,6 +486,7 @@ class PDFDocumentEngine:
         self.redactions = copy.deepcopy(snap["redactions"])
         self.custom_bookmarks = list(snap["custom_bookmarks"])
         self.form_values = dict(snap["form_values"])
+        self.bates_config = copy.deepcopy(snap.get("bates_config"))
         self.needs_password = False
         self._base_revision += 1
         self.invalidate_cache()
@@ -487,6 +514,7 @@ class PDFDocumentEngine:
                 any(v for v in self.redactions.values()),
                 bool(self.custom_bookmarks),
                 bool(self.form_values),
+                bool(self.bates_config),
             ]
         )
 
@@ -523,6 +551,8 @@ class PDFDocumentEngine:
         doc = pymupdf.open(stream=self._working_bytes_cache, filetype="pdf")
         if self.form_values:
             self._apply_form_values_to_doc(doc)
+        if self.bates_config:
+            self._preview_bates_boxes = apply_bates_to_doc(doc, **self.bates_config)
         self._working_doc = doc
         return self._working_doc
 
@@ -706,6 +736,12 @@ class PDFDocumentEngine:
             for s_idx, group_lines in enumerate(sub_groups):
                 tb = self._build_text_block(page_idx, f"p{page_idx}_b{b_idx}_{s_idx}", group_lines)
                 if tb is not None:
+                    if not use_base and page_idx in self._preview_bates_boxes:
+                        b_label, b_rect = self._preview_bates_boxes[page_idx]
+                        if tb.plain_text.strip() == b_label.strip() and pymupdf.Rect(tb.rect).intersects(
+                            pymupdf.Rect(b_rect)
+                        ):
+                            continue
                     blocks.append(tb)
 
         if not use_base:
@@ -1722,6 +1758,9 @@ class PDFDocumentEngine:
                 if getattr(note, "locked", False):
                     annot.set_flags(annot.flags | pymupdf.PDF_ANNOT_IS_LOCKED)
                 annot.update()
+
+        if self.bates_config:
+            apply_bates_to_doc(doc, **self.bates_config)
 
         # Append custom bookmarks to TOC
         if self.custom_bookmarks:

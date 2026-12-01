@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import os
 import weakref
 from dataclasses import dataclass
@@ -42,7 +43,6 @@ from PySide6.QtWidgets import (
 
 from app.core.document_ops import (
     PageOp,
-    apply_bates_numbering,
     encrypt_pdf_aes256,
     export_page_image,
     extract_clean_text,
@@ -1297,6 +1297,9 @@ class MainWindow(QMainWindow):
             self._rebuild_tab_pages(tab)
             self.sidebar.set_engine(tab.engine, tab.current_page)
             self._refresh_tab_search_after_doc_change(tab)
+        elif entry.kind == "bates_config":
+            tab.engine.set_bates_config(copy.deepcopy(entry.previous_payload))
+            self._refresh_after_bates_change(tab)
         elif entry.kind == "batch_in_place_edits":
             changes = entry.previous_payload if entry.action == "batch_in_place_edits" else entry.payload
             for new_op, prev_op in changes:
@@ -1396,6 +1399,9 @@ class MainWindow(QMainWindow):
             self._rebuild_tab_pages(tab)
             self.sidebar.set_engine(tab.engine, tab.current_page)
             self._refresh_tab_search_after_doc_change(tab)
+        elif entry.kind == "bates_config":
+            tab.engine.set_bates_config(copy.deepcopy(entry.payload))
+            self._refresh_after_bates_change(tab)
         elif entry.kind == "batch_in_place_edits":
             changes = entry.previous_payload if entry.action == "batch_in_place_edits" else entry.payload
             for new_op, prev_op in changes:
@@ -1951,17 +1957,30 @@ class MainWindow(QMainWindow):
                     )
 
         elif action == "open_bates":
-            dlg = BatesDialog(self)
+            prev_cfg = copy.deepcopy(tab.engine.bates_config)
+            dlg = BatesDialog(self, config=prev_cfg)
             if dlg.exec():
-                cur_bytes = tab.engine.build_final_pdf_bytes()
-                new_bytes = apply_bates_numbering(
-                    cur_bytes,
-                    fmt=dlg.fmt.currentText(),
-                    position=dlg.pos.currentText(),
-                    start_number=dlg.start.value(),
-                    prefix=dlg.prefix.text(),
-                )
-                self._replace_tab_document(tab, new_bytes)
+                new_cfg = None if dlg.remove_requested else dlg.get_config()
+                if new_cfg != prev_cfg:
+                    tab.engine.set_bates_config(new_cfg)
+                    tab.undo_stack.append(
+                        _UndoEntry(
+                            kind="bates_config",
+                            page_idx=tab.current_page,
+                            payload=copy.deepcopy(new_cfg),
+                            previous_payload=prev_cfg,
+                            action="bates_config",
+                        )
+                    )
+                    tab.redo_stack.clear()
+                    self._set_tab_dirty(tab, True)
+                    self._refresh_after_bates_change(tab)
+                    if new_cfg is None:
+                        self.status_bar.showMessage("Removed Bates numbering")
+                    else:
+                        self.status_bar.showMessage(
+                            "Updated Bates numbering" if prev_cfg else "Applied Bates numbering"
+                        )
 
         elif action == "open_protect":
             dlg = ProtectDialog(self)
@@ -2108,6 +2127,12 @@ class MainWindow(QMainWindow):
             tab.search_spec = None
             tab._apply_search_highlights()
             self._update_search_label(tab)
+
+    def _refresh_after_bates_change(self, tab: DocumentTab) -> None:
+        self._rebuild_tab_pages(tab)
+        if tab is self.current_tab():
+            self.sidebar.refresh_thumbnails()
+            self._refresh_tab_search_after_doc_change(tab)
 
     def _replace_tab_document(
         self,

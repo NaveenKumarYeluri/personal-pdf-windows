@@ -331,3 +331,38 @@ def test_non_proportional_image_overlay_export_fills_resized_rect():
     assert pix.pixel(110, 225)[0] > 200 and pix.pixel(110, 225)[1] < 30
     assert pix.pixel(290, 225)[0] > 200 and pix.pixel(290, 225)[1] < 30
     doc.close()
+
+
+def test_bates_update_replaces_without_overlap_and_strips_cleanly():
+    sample = create_sample_pdf_bytes()
+    first = apply_bates_numbering(
+        sample,
+        fmt="Page {page} of {total}",
+        position="bottom-center",
+        start_number=1,
+        prefix="OLD-",
+    )
+    second = apply_bates_numbering(
+        first,
+        fmt="Page {page}",
+        position="top-right",
+        start_number=50,
+        prefix="NEW-",
+    )
+    txt2 = extract_clean_text(second)
+    assert "NEW- Page 50" in txt2 and "NEW- Page 51" in txt2
+    assert "OLD-" not in txt2
+
+    eng = PDFDocumentEngine(second, "bates.pdf")
+    assert eng.bates_config is not None
+    assert eng.bates_config["prefix"] == "NEW-"
+    assert eng.bates_config["start_number"] == 50
+    assert eng.bates_config["position"] == "top-right"
+
+    eng.set_bates_config(None)
+    cleared = eng.build_final_pdf_bytes()
+    txt_cleared = extract_clean_text(cleared)
+    assert "NEW-" not in txt_cleared
+    assert "Page 50" not in txt_cleared
+    assert "SQL" in txt_cleared or len(txt_cleared.strip()) > 0
+

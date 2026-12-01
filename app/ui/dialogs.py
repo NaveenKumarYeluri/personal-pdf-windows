@@ -776,27 +776,78 @@ class OverlayTransformDialog(QDialog):
 
 
 class BatesDialog(QDialog):
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, parent: QWidget | None = None, config: dict | None = None):
         super().__init__(parent)
         self.setWindowTitle("Headers, Footers & Bates Numbering")
+        self.remove_requested: bool = False
+        cfg = config or {}
+        self.color_hex: str = str(cfg.get("color_hex") or "#333333")
         form = QFormLayout(self)
 
-        self.prefix = QLineEdit()
+        self.prefix = QLineEdit(str(cfg.get("prefix") or ""))
         self.prefix.setPlaceholderText("e.g. DOC- or CONF-")
         self.start = QSpinBox()
         self.start.setRange(1, 99999)
-        self.start.setValue(1)
+        self.start.setValue(max(1, int(cfg.get("start_number", 1))))
+
         self.fmt = QComboBox()
+        self.fmt.setEditable(True)
         self.fmt.addItems(["Page {page} of {total}", "{page}", "Page {page}"])
+        fmt_val = str(cfg.get("fmt") or "Page {page} of {total}")
+        if self.fmt.findText(fmt_val) < 0:
+            self.fmt.addItem(fmt_val)
+        self.fmt.setCurrentText(fmt_val)
+
         self.pos = QComboBox()
         self.pos.addItems(["bottom-center", "bottom-right", "bottom-left", "top-center", "top-right", "top-left"])
+        pos_idx = self.pos.findText(str(cfg.get("position") or "bottom-center"))
+        if pos_idx >= 0:
+            self.pos.setCurrentIndex(pos_idx)
+
+        self.font_size = QSpinBox()
+        self.font_size.setRange(7, 36)
+        self.font_size.setValue(max(7, min(36, int(cfg.get("font_size", 10)))))
+        self.font_size.setSuffix(" pt")
+
+        self.btn_col = QPushButton()
+        _style_color_swatch_btn(self.btn_col, self.color_hex)
+        self.btn_col.clicked.connect(self._pick_col)
 
         form.addRow("Prefix:", self.prefix)
         form.addRow("Start Number:", self.start)
         form.addRow("Format:", self.fmt)
         form.addRow("Position:", self.pos)
+        form.addRow("Font Size:", self.font_size)
+        form.addRow("Color:", self.btn_col)
 
-        form.addRow(_make_ok_cancel_buttons(self.accept, self.reject))
+        btns = _make_ok_cancel_buttons(self.accept, self.reject, ok_text="Update Bates" if config else None)
+        if config is not None:
+            self.btn_remove = QPushButton("Remove Bates")
+            self.btn_remove.clicked.connect(self._on_remove_clicked)
+            btns.addButton(self.btn_remove, QDialogButtonBox.DestructiveRole)
+        else:
+            self.btn_remove = None
+        form.addRow(btns)
+
+    def _pick_col(self) -> None:
+        c = QColorDialog.getColor(QColor(self.color_hex), self, "Bates Number Color")
+        if c.isValid():
+            self.color_hex = c.name()
+            _style_color_swatch_btn(self.btn_col, self.color_hex)
+
+    def _on_remove_clicked(self) -> None:
+        self.remove_requested = True
+        self.accept()
+
+    def get_config(self) -> dict:
+        return {
+            "prefix": self.prefix.text().strip(),
+            "start_number": self.start.value(),
+            "fmt": self.fmt.currentText().strip() or "Page {page} of {total}",
+            "position": self.pos.currentText(),
+            "font_size": self.font_size.value(),
+            "color_hex": self.color_hex,
+        }
 
 
 class SplitDialog(QDialog):
