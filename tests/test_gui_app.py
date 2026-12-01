@@ -2393,5 +2393,53 @@ def test_sticky_note_rich_text_dialog_theme_and_lock_controls(qtbot, monkeypatch
     assert nt.text == "Important bullet"
 
 
+def test_gui_canvas_parented_dialogs_follow_theme_not_black(qtbot):
+    from app.ui.dialogs import StampPropertiesDialog, StickyNoteDialog, WatermarkDialog
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.open_pdf_path(str(SQL_PDF))
+    assert tab is not None
+    assert tab.pages_container.objectName() == "PagesContainer"
+    pw0 = tab.page_widgets[0]
+    qtbot.wait(10)
+
+    def _px(w, x=2, y=2):
+        c = w.grab().toImage().pixelColor(x, y)
+        return (c.red(), c.green(), c.blue()), c.name().lower()
+
+    results: dict[bool, tuple] = {}
+    hints = QApplication.styleHints()
+    try:
+        hints.setColorScheme(Qt.ColorScheme.Dark)
+        for is_dark in (False, True):
+            if win.dark_theme != is_dark:
+                win.toggle_theme()
+            qtbot.wait(15)
+            for cls in (StampPropertiesDialog, WatermarkDialog, StickyNoteDialog):
+                dlg = cls(pw0)
+                qtbot.addWidget(dlg)
+                dlg.show()
+                qtbot.wait(15)
+                bg_rgb, bg_hex = _px(dlg, 2, 2)
+                assert bg_hex != "#000000", f"{cls.__name__} rendered black background (dark={is_dark})"
+                ok_btn = dlg.findChild(QPushButton, "PrimaryBtn")
+                assert ok_btn is not None
+                _, ok_hex = _px(ok_btn, 8, 8)
+                assert ok_hex == win.accent_color.lower()
+                if cls is StampPropertiesDialog:
+                    in_rgb, in_hex = _px(dlg.txt, 4, 4)
+                    assert in_hex != "#000000"
+                    results[is_dark] = (bg_rgb, in_rgb)
+                dlg.close()
+    finally:
+        hints.unsetColorScheme()
+
+    assert results[False][0][0] > 220 and results[False][1][0] > 240
+    assert 15 < results[True][0][0] < 60 and 10 < results[True][1][0] < 50
+
+
+
 
 

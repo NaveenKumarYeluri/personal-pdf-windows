@@ -118,7 +118,8 @@ class DocumentTab(QScrollArea):
         self.search_spec: tuple[str, bool, bool] | None = None
 
         self.pages_container = QWidget()
-        self.pages_container.setStyleSheet("background: transparent;")
+        self.pages_container.setObjectName("PagesContainer")
+        self.pages_container.setStyleSheet("QWidget#PagesContainer { background: transparent; }")
         self.pages_layout = QVBoxLayout(self.pages_container)
         self.pages_layout.setContentsMargins(20, 16, 20, 28)
         self.pages_layout.setSpacing(16)
