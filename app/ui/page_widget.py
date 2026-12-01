@@ -123,10 +123,12 @@ class PDFPageWidget(QWidget):
 
         # Selected overlay object (stamp, whiteout, redaction, floating textbox)
         self.selected_item: object | None = None
-        self._drag_mode: str = ""  # "move", "resize", "rotate", "move_note", or "move_shape"
+        self._drag_mode: str = ""  # "move", "resize", "rotate", "move_note", "move_shape", "resize_shape", "resize_line_p0", "resize_line_p1", "move_ink", or "resize_ink"
         self._drag_start_pt: tuple[float, float] = (0.0, 0.0)
         self._drag_orig_rect: tuple[float, float, float, float] = (0, 0, 0, 0)
         self._drag_orig_pos: tuple[float, float] = (0.0, 0.0)
+        self._drag_orig_points: list[tuple[float, float]] = []
+        self._drag_orig_bounds: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
         self._drag_orig_font_size: float = 18.0
         self._drag_orig_rotation: float = 0.0
         self._drag_start_angle: float = 0.0
@@ -246,6 +248,12 @@ class PDFPageWidget(QWidget):
         if tool != "select":
             self._hover_widget = None
             self.close_active_form_editor()
+        if tool not in ("select", "underline", "strikethrough", "highlight_sel"):
+            self._sel_start = None
+            self._sel_cur = None
+            self._sel_dragged = False
+            self._selected_quads = []
+            self._selected_text = ""
         self._panning = False
         self._pan_last_global = None
         if tool == "pan":
@@ -318,6 +326,42 @@ class PDFPageWidget(QWidget):
         cx = (x0 + x1) / 2.0
         hy = max(8.0 / max(0.25, self.zoom), y0 - 20.0 / max(0.25, self.zoom))
         return cx, hy
+
+    def _hit_selected_handle(self, px: float, py: float) -> tuple[object | None, str]:
+        """Return (selected_item, handle_mode) if (px, py) hits an active resize/rotate/endpoint handle."""
+        item = self.selected_item
+        if item is None or getattr(item, "locked", False):
+            return None, ""
+        kind, _ = self._store_for_overlay_item(item)
+        if kind is None:
+            return None, ""
+        tol = 9.0 / max(0.25, self.zoom)
+        if isinstance(item, StampItem):
+            hx, hy = self._rotation_handle_pdf_pos(item)
+            if math.hypot(px - hx, py - hy) <= tol:
+                return item, "rotate"
+        if isinstance(item, (StampItem, FloatingTextBox, WhiteoutBox, RedactionBox)):
+            _x0, _y0, x1, y1 = item.rect
+            if abs(px - x1) <= 10.0 / max(0.25, self.zoom) and abs(py - y1) <= 10.0 / max(0.25, self.zoom):
+                return item, "resize"
+            return None, ""
+        if isinstance(item, ShapeItem):
+            if item.shape_type in ("line", "arrow"):
+                x0, y0, x1, y1 = item.rect
+                if math.hypot(px - x1, py - y1) <= tol:
+                    return item, "resize_line_p1"
+                if math.hypot(px - x0, py - y0) <= tol:
+                    return item, "resize_line_p0"
+                return None, ""
+            bounds = self._annotation_bounds(item)
+            if bounds is not None and abs(px - bounds[2]) <= tol and abs(py - bounds[3]) <= tol:
+                return item, "resize_shape"
+            return None, ""
+        if isinstance(item, InkStroke) and item.points:
+            bounds = self._annotation_bounds(item)
+            if bounds is not None and abs(px - bounds[2]) <= tol and abs(py - bounds[3]) <= tol:
+                return item, "resize_ink"
+        return None, ""
 
     def _hit_overlay_item(self, px: float, py: float) -> tuple[object | None, str]:
         """Return (item, handle_mode) if (px, py) hits a stamp, watermark, textbox, whiteout, or redaction."""
@@ -398,7 +442,7 @@ class PDFPageWidget(QWidget):
         for st in reversed(self.engine.ink_strokes.get(self.page_idx, [])):
             tol = max(6.0 / max(0.25, self.zoom), st.stroke_width + 4.0)
             if self._hits_ink_stroke(st, px, py, tol):
-                return st, "select_only"
+                return st, "move_ink"
 
         for mk in reversed(self.engine.markups.get(self.page_idx, [])):
             if any(r[0] <= px <= r[2] and r[1] <= py <= r[3] for r in mk.rects):
@@ -570,6 +614,56 @@ class PDFPageWidget(QWidget):
     def get_selected_quads(self) -> list[tuple[float, float, float, float]]:
         return list(self._selected_quads)
 
+    def _begin_item_drag(self, item: object, mode: str, px: float, py: float) -> None:
+        self._selected_quads = []
+        self._selected_text = ""
+        self.selected_item = item
+        self.itemSelected.emit(self, item)
+        if getattr(item, "locked", False) or mode == "select_only":
+            self.update()
+            return
+        self._drag_mode = mode
+        self._drag_start_pt = (px, py)
+        if isinstance(item, StickyNote):
+            self._drag_orig_pos = item.pos
+        elif isinstance(item, InkStroke):
+            self._drag_orig_points = list(item.points)
+            self._drag_orig_bounds = self._annotation_bounds(item) or (0.0, 0.0, 0.0, 0.0)
+        else:
+            self._drag_orig_rect = item.rect
+            if isinstance(item, StampItem):
+                self._drag_orig_font_size = float(item.font_size)
+                self._drag_orig_rotation = float(item.rotation)
+                cx = (item.rect[0] + item.rect[2]) / 2.0
+                cy = (item.rect[1] + item.rect[3]) / 2.0
+                self._drag_start_angle = math.degrees(math.atan2(py - cy, px - cx))
+                self._drag_orig_state = self._stamp_state_snapshot(item)
+            else:
+                self._drag_orig_state = None
+        self.update()
+
+    def _select_topmost_item_in_rect(self, sel_rect: tuple[float, float, float, float]) -> bool:
+        rx0, ry0, rx1, ry1 = sel_rect
+        if (rx1 - rx0) < 4.0 and (ry1 - ry0) < 4.0:
+            return False
+        candidates = (
+            list(self.engine.markups.get(self.page_idx, []))
+            + list(self.engine.ink_strokes.get(self.page_idx, []))
+            + list(self.engine.shapes.get(self.page_idx, []))
+            + list(self.engine.sticky_notes.get(self.page_idx, []))
+            + list(self.engine.whiteouts.get(self.page_idx, []))
+            + list(self.engine.redactions.get(self.page_idx, []))
+            + list(self.engine.stamps.get(self.page_idx, []))
+            + list(self.engine.text_boxes.get(self.page_idx, []))
+        )
+        for item in reversed(candidates):
+            b = self._annotation_bounds(item)
+            if b is not None and b[0] <= rx1 and b[2] >= rx0 and b[1] <= ry1 and b[3] >= ry0:
+                self.selected_item = item
+                self.itemSelected.emit(self, item)
+                return True
+        return False
+
     def mousePressEvent(self, event: QMouseEvent) -> None:
         self.pageInteracted.emit(self.page_idx)
         if not shiboken6.isValid(self) or self.parent() is None:
@@ -600,37 +694,24 @@ class PDFPageWidget(QWidget):
                 win.statusBar().showMessage("Reset view rotation to 0° to edit or add text in-place")
             return
 
-        # Check overlay item drag/resize in interactive modes
+        # Check active selection handles & overlay item drag/resize in interactive modes
         if self.active_tool in ("select", "edit_text", "move", "stamp", "whiteout", "redact"):
+            h_item, h_mode = self._hit_selected_handle(px, py)
+            if h_item is not None and (
+                self.active_tool == "select"
+                or isinstance(h_item, (StampItem, FloatingTextBox, WhiteoutBox, RedactionBox))
+            ):
+                self._begin_item_drag(h_item, h_mode, px, py)
+                return
             hit, mode = self._hit_overlay_item(px, py)
             if hit is not None:
-                self.selected_item = hit
-                self.itemSelected.emit(self, hit)
-                if not getattr(hit, "locked", False):
-                    self._drag_mode = mode
-                    self._drag_start_pt = (px, py)
-                    self._drag_orig_rect = hit.rect
-                    if isinstance(hit, StampItem):
-                        self._drag_orig_font_size = float(hit.font_size)
-                        self._drag_orig_rotation = float(hit.rotation)
-                        cx = (hit.rect[0] + hit.rect[2]) / 2.0
-                        cy = (hit.rect[1] + hit.rect[3]) / 2.0
-                        self._drag_start_angle = math.degrees(math.atan2(py - cy, px - cx))
-                        self._drag_orig_state = self._stamp_state_snapshot(hit)
-                    else:
-                        self._drag_orig_state = None
-                self.update()
+                self._begin_item_drag(hit, mode, px, py)
                 return
 
         if self.active_tool in ("select", "note", "edit_text", "move"):
             note = self._find_sticky_note_at(px, py)
             if note is not None:
-                self.selected_item = note
-                self.itemSelected.emit(self, note)
-                self._drag_mode = "move_note"
-                self._drag_start_pt = (px, py)
-                self._drag_orig_pos = note.pos
-                self.update()
+                self._begin_item_drag(note, "move_note", px, py)
                 return
 
         if self.active_tool == "select":
@@ -638,17 +719,10 @@ class PDFPageWidget(QWidget):
             if fw is not None and not fw["is_readonly"]:
                 self._activate_form_widget(fw)
                 return
-            if self.engine.find_link_at(self.page_idx, px, py) is None:
-                vhit, vmode = self._hit_vector_annotation(px, py)
-                if vhit is not None:
-                    self.selected_item = vhit
-                    self.itemSelected.emit(self, vhit)
-                    if vmode == "move_shape":
-                        self._drag_mode = "move_shape"
-                        self._drag_start_pt = (px, py)
-                        self._drag_orig_rect = vhit.rect
-                    self.update()
-                    return
+            vhit, vmode = self._hit_vector_annotation(px, py)
+            if vhit is not None:
+                self._begin_item_drag(vhit, vmode, px, py)
+                return
 
         if self.selected_item is not None and self.active_tool in ("select", "edit_text", "move", "stamp", "whiteout", "redact", "note"):
             self.selected_item = None
@@ -724,6 +798,36 @@ class PDFPageWidget(QWidget):
                 self.selected_item.pos = (nx, ny)
                 self.update()
                 return
+            if self._drag_mode == "move_ink" and isinstance(self.selected_item, InkStroke):
+                orig_pts = self._drag_orig_points
+                if orig_pts:
+                    xs = [p[0] for p in orig_pts]
+                    ys = [p[1] for p in orig_pts]
+                    dx_c = max(-min(xs), min(self._page_w_pt - max(xs), dx))
+                    dy_c = max(-min(ys), min(self._page_h_pt - max(ys), dy))
+                    self.selected_item.points = [(x + dx_c, y + dy_c) for x, y in orig_pts]
+                self.update()
+                return
+            if self._drag_mode == "resize_ink" and isinstance(self.selected_item, InkStroke):
+                orig_pts = self._drag_orig_points
+                if orig_pts:
+                    px0 = min(p[0] for p in orig_pts)
+                    py0 = min(p[1] for p in orig_pts)
+                    px1 = max(p[0] for p in orig_pts)
+                    py1 = max(p[1] for p in orig_pts)
+                    pw_span = px1 - px0
+                    ph_span = py1 - py0
+                    sx = max(4.0, min(self._page_w_pt - px0, pw_span + dx)) / pw_span if pw_span >= 2.0 else 1.0
+                    sy = max(4.0, min(self._page_h_pt - py0, ph_span + dy)) / ph_span if ph_span >= 2.0 else 1.0
+                    self.selected_item.points = [
+                        (
+                            max(0.0, min(self._page_w_pt, px0 + (x - px0) * sx)),
+                            max(0.0, min(self._page_h_pt, py0 + (y - py0) * sy)),
+                        )
+                        for x, y in orig_pts
+                    ]
+                self.update()
+                return
             ox0, oy0, ox1, oy1 = self._drag_orig_rect
             if self._drag_mode in ("move", "move_shape"):
                 min_x, max_x = min(ox0, ox1), max(ox0, ox1)
@@ -736,6 +840,20 @@ class PDFPageWidget(QWidget):
                     ox1 + dx_clamped,
                     oy1 + dy_clamped,
                 )
+            elif self._drag_mode == "resize_shape" and isinstance(self.selected_item, ShapeItem):
+                nx0, ny0 = min(ox0, ox1), min(oy0, oy1)
+                nx1_orig, ny1_orig = max(ox0, ox1), max(oy0, oy1)
+                nx1 = max(nx0 + 10.0, min(self._page_w_pt, nx1_orig + dx))
+                ny1 = max(ny0 + 10.0, min(self._page_h_pt, ny1_orig + dy))
+                self.selected_item.rect = (nx0, ny0, nx1, ny1)
+            elif self._drag_mode == "resize_line_p0" and isinstance(self.selected_item, ShapeItem):
+                nx0 = max(0.0, min(self._page_w_pt, ox0 + dx))
+                ny0 = max(0.0, min(self._page_h_pt, oy0 + dy))
+                self.selected_item.rect = (nx0, ny0, ox1, oy1)
+            elif self._drag_mode == "resize_line_p1" and isinstance(self.selected_item, ShapeItem):
+                nx1 = max(0.0, min(self._page_w_pt, ox1 + dx))
+                ny1 = max(0.0, min(self._page_h_pt, oy1 + dy))
+                self.selected_item.rect = (ox0, oy0, nx1, ny1)
             elif self._drag_mode == "rotate" and isinstance(self.selected_item, StampItem):
                 cx = (ox0 + ox1) / 2.0
                 cy = (oy0 + oy1) / 2.0
@@ -785,7 +903,28 @@ class PDFPageWidget(QWidget):
             self._erase_at(px, py)
             return
 
-        if self.active_tool in ("select", "edit_text", "move", "stamp", "whiteout", "redact") and (self.rotation % 360) == 0:
+        if self.active_tool in ("select", "move", "stamp", "whiteout", "redact") or (
+            self.active_tool == "edit_text" and (self.rotation % 360) == 0
+        ):
+            h_item, h_mode = self._hit_selected_handle(px, py)
+            if h_item is not None and (
+                self.active_tool == "select"
+                or isinstance(h_item, (StampItem, FloatingTextBox, WhiteoutBox, RedactionBox))
+            ):
+                if h_mode == "rotate":
+                    self.setCursor(Qt.PointingHandCursor)
+                    QToolTip.showText(
+                        event.globalPosition().toPoint(),
+                        f"Drag to rotate ({int(round(getattr(h_item, 'rotation', 0.0)))}°)",
+                        self,
+                    )
+                elif h_mode in ("resize_line_p0", "resize_line_p1"):
+                    self.setCursor(Qt.CrossCursor)
+                    QToolTip.hideText()
+                else:
+                    self.setCursor(Qt.SizeFDiagCursor)
+                    QToolTip.hideText()
+                return
             hit, mode = self._hit_overlay_item(px, py)
             if hit is not None and not getattr(hit, "locked", False):
                 if self._hover_block is not None:
@@ -826,22 +965,22 @@ class PDFPageWidget(QWidget):
                 self.setCursor(
                     Qt.IBeamCursor if ft == pymupdf.PDF_WIDGET_TYPE_TEXT else Qt.PointingHandCursor
                 )
-            else:
-                lnk = self.engine.find_link_at(self.page_idx, px, py)
-                if lnk is not None:
-                    self.setCursor(Qt.PointingHandCursor)
-                    if "page" in lnk and lnk["page"] >= 0:
-                        QToolTip.showText(
-                            event.globalPosition().toPoint(), f"Go to Page {lnk['page'] + 1}", self
-                        )
-                    elif lnk.get("uri"):
-                        QToolTip.showText(event.globalPosition().toPoint(), str(lnk["uri"]), self)
-                    return
-                vhit, vmode = self._hit_vector_annotation(px, py)
-                if vhit is not None:
-                    self.setCursor(Qt.SizeAllCursor if vmode == "move_shape" else Qt.PointingHandCursor)
-                else:
-                    self.setCursor(Qt.IBeamCursor)
+                return
+            vhit, vmode = self._hit_vector_annotation(px, py)
+            if vhit is not None:
+                self.setCursor(Qt.SizeAllCursor if vmode in ("move_shape", "move_ink") else Qt.PointingHandCursor)
+                return
+            lnk = self.engine.find_link_at(self.page_idx, px, py)
+            if lnk is not None:
+                self.setCursor(Qt.PointingHandCursor)
+                if "page" in lnk and lnk["page"] >= 0:
+                    QToolTip.showText(
+                        event.globalPosition().toPoint(), f"Go to Page {lnk['page'] + 1}", self
+                    )
+                elif lnk.get("uri"):
+                    QToolTip.showText(event.globalPosition().toPoint(), str(lnk["uri"]), self)
+                return
+            self.setCursor(Qt.IBeamCursor)
 
         note = self._find_sticky_note_at(px, py)
         if note is not None:
@@ -864,11 +1003,16 @@ class PDFPageWidget(QWidget):
             drag_mode = self._drag_mode
             orig_rect = self._drag_orig_rect
             orig_pos = self._drag_orig_pos
+            orig_points = list(self._drag_orig_points)
             orig_state = self._drag_orig_state
             self._drag_mode = ""
+            self._drag_orig_points = []
             self._drag_orig_state = None
             if drag_mode == "move_note" and isinstance(item, StickyNote) and item.pos != orig_pos:
                 self.annotationModified.emit(self.page_idx, "note", item, "pos", orig_pos, item.pos)
+            elif drag_mode in ("move_ink", "resize_ink") and isinstance(item, InkStroke):
+                if item.points != orig_points:
+                    self.annotationModified.emit(self.page_idx, "ink", item, "points", orig_points, list(item.points))
             elif drag_mode == "rotate" and isinstance(item, StampItem):
                 if abs(float(item.rotation) - self._drag_orig_rotation) > 1e-4:
                     self.annotationModified.emit(
@@ -942,9 +1086,10 @@ class PDFPageWidget(QWidget):
             return
 
         if self._sel_start is not None:
+            sx, sy = self._sel_start
             px, py = self._to_pdf_pt(event.position())
             self._sel_cur = (px, py)
-            dragged = self._sel_dragged or math.hypot(px - self._sel_start[0], py - self._sel_start[1]) >= 3.0
+            dragged = self._sel_dragged or math.hypot(px - sx, py - sy) >= 3.0
             self._update_text_selection()
             self._sel_start = None
             self._sel_cur = None
@@ -957,6 +1102,9 @@ class PDFPageWidget(QWidget):
                     self.update()
                     self.linkClicked.emit(lnk)
                     return
+            if self.active_tool == "select" and dragged and not self._selected_quads:
+                sel_rect = (min(sx, px), min(sy, py), max(sx, px), max(sy, py))
+                self._select_topmost_item_in_rect(sel_rect)
             if self._selected_quads and self.active_tool in ("underline", "strikethrough", "highlight_sel"):
                 mtype = "highlight" if self.active_tool == "highlight_sel" else self.active_tool
                 self._create_markup_from_selection(mtype)
@@ -1615,11 +1763,18 @@ class PDFPageWidget(QWidget):
             col.setAlphaF(0.45)
             painter.fillRect(wr, col)
 
-        # 2. Text selection highlight
+        # 2. Text selection highlight & marquee feedback
         for qr in self._selected_quads:
             col = QColor("#3b82f6")
             col.setAlphaF(0.28)
             painter.fillRect(self._to_widget_rect(qr), col)
+        if self._sel_start is not None and self._sel_cur is not None and self._sel_dragged:
+            sx, sy = self._sel_start
+            cx, cy = self._sel_cur
+            mr = self._to_widget_rect((min(sx, cx), min(sy, cy), max(sx, cx), max(sy, cy)))
+            painter.setPen(QPen(QColor("#2563eb"), 1.0, Qt.DashLine))
+            painter.setBrush(QColor(59, 130, 246, 22) if not self._selected_quads else Qt.NoBrush)
+            painter.drawRect(mr)
 
         # 3. Hover frame for editable text blocks or interactive form fields
         if self._hover_block is not None and self.active_tool == "edit_text":
@@ -1730,7 +1885,7 @@ class PDFPageWidget(QWidget):
             painter.drawRoundedRect(marker, 4, 4)
             painter.drawText(marker, Qt.AlignCenter, "💬")
 
-        # 10. Selection frame (and resize/rotate handles for resizable overlays)
+        # 10. Selection frame (and resize/rotate handles for resizable overlays & vector annotations)
         if self.selected_item is not None:
             bounds = self._annotation_bounds(self.selected_item)
             if bounds is not None:
@@ -1738,7 +1893,17 @@ class PDFPageWidget(QWidget):
                 painter.setPen(QPen(QColor("#2563eb"), 1.5, Qt.DashLine))
                 painter.setBrush(Qt.NoBrush)
                 painter.drawRect(wr)
-                if isinstance(self.selected_item, (StampItem, FloatingTextBox, WhiteoutBox, RedactionBox)):
+                if isinstance(self.selected_item, ShapeItem) and self.selected_item.shape_type in ("line", "arrow"):
+                    r = self.selected_item.rect
+                    for ex, ey in ((r[0], r[1]), (r[2], r[3])):
+                        ep = QPointF(ex * self.zoom, ey * self.zoom)
+                        painter.setPen(QPen(QColor("#2563eb"), 1.8))
+                        painter.setBrush(QColor("#ffffff"))
+                        painter.drawEllipse(ep, 4.5, 4.5)
+                elif isinstance(
+                    self.selected_item,
+                    (StampItem, FloatingTextBox, WhiteoutBox, RedactionBox, ShapeItem, InkStroke),
+                ):
                     grip = QRectF(wr.right() - 5, wr.bottom() - 5, 10, 10)
                     painter.fillRect(grip, QColor("#2563eb"))
                 if isinstance(self.selected_item, StampItem) and not getattr(self.selected_item, "locked", False):

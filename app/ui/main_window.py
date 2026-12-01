@@ -1001,6 +1001,8 @@ class MainWindow(QMainWindow):
         self.ribbon.set_zoom_label(
             tab.zoom_mode if tab.zoom_mode in ("Fit Width", "Fit Page") else f"{int(round(tab.zoom * 100))}%"
         )
+        for pw in tab.page_widgets:
+            pw.set_tool_state(**self.tool_state)
         self._update_search_label(tab)
         self._sync_selection_bar()
 
@@ -1692,6 +1694,12 @@ class MainWindow(QMainWindow):
         )
         self.ribbon.set_active_tool_indicator(tool)
         if tab:
+            if tool in ("underline", "strikethrough", "highlight_sel"):
+                mtype = "highlight" if tool == "highlight_sel" else tool
+                for pw in tab.page_widgets:
+                    if pw.get_selected_quads():
+                        pw.set_tool_state(**self.tool_state)
+                        pw._create_markup_from_selection(mtype)
             if tool not in ("select", "edit_text", "move", "whiteout", "redact"):
                 self._clear_selected_items(tab)
             for pw in tab.page_widgets:

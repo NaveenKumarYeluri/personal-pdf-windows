@@ -2072,3 +2072,116 @@ def test_signature_pad_dot_crop_fit_zoom_tab_switch_and_sidebar_cleared_edit(qtb
     }
     win.sidebar.refresh_annotations()
     assert any("(cleared)" in win.sidebar.annot_list.item(i).text() for i in range(win.sidebar.annot_list.count()))
+
+
+def test_draw_select_moves_resizes_ink_and_shapes_marquee_links_and_tab_sync(qtbot):
+    from app.core.models import InkStroke, ShapeItem
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+
+    # Tab 0 has a hyperlink on page 0; Tab 1 is a sample PDF
+    doc = pymupdf.open()
+    p0 = doc.new_page(width=500, height=600)
+    p0.insert_text((40, 40), "Selectable target text", fontsize=12)
+    p0.insert_link({"kind": pymupdf.LINK_GOTO, "from": pymupdf.Rect(40, 80, 180, 120), "page": 0})
+    tab0 = win.open_pdf_bytes(doc.tobytes(), "link_draw.pdf")
+    doc.close()
+    tab1 = win.load_sample_pdf()
+    assert tab0 is not None and tab1 is not None
+
+    # Switch to Draw -> Select on Tab 1, then switch to Tab 0: Tab 0 must sync to Select!
+    win.set_mode("annotate")
+    win.ribbon._mode_tool_buttons["select"].click()
+    assert tab1.page_widgets[0].active_tool == "select"
+    win.tabs.setCurrentIndex(0)
+    pw0 = tab0.page_widgets[0]
+    assert pw0.active_tool == "select"
+
+    # 1. Pen InkStroke drawn over blank area & link: Select moves & resizes with Undo/Redo
+    st = InkStroke(
+        page_idx=0,
+        points=[(80.0, 90.0), (140.0, 90.0), (140.0, 130.0)],
+        color_hex="#ef4444",
+        stroke_width=3.0,
+    )
+    tab0.engine.ink_strokes[0] = [st]
+    orig_pts = list(st.points)
+
+    # Clicking ink stroke sitting over a link selects the ink stroke (does not jump link)
+    QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, QPoint(int(110 * pw0.zoom), int(90 * pw0.zoom)))
+    assert pw0.selected_item is st
+
+    # Drag ink stroke to move it
+    p_start = QPoint(int(110 * pw0.zoom), int(90 * pw0.zoom))
+    p_move = QPoint(int(150 * pw0.zoom), int(120 * pw0.zoom))
+    QTest.mousePress(pw0, Qt.LeftButton, Qt.NoModifier, p_start)
+    QTest.mouseMove(pw0, p_move)
+    QTest.mouseRelease(pw0, Qt.LeftButton, Qt.NoModifier, p_move)
+    moved_pts = list(st.points)
+    assert moved_pts[0][0] > orig_pts[0][0] + 15.0
+    assert moved_pts[0][1] > orig_pts[0][1] + 10.0
+
+    # Resize ink stroke via bottom-right handle
+    bounds = pw0._annotation_bounds(st)
+    assert bounds is not None
+    p_grip = QPoint(int(round(bounds[2] * pw0.zoom)), int(round(bounds[3] * pw0.zoom)))
+    p_grow = QPoint(int(round((bounds[2] + 40.0) * pw0.zoom)), int(round((bounds[3] + 25.0) * pw0.zoom)))
+    QTest.mousePress(pw0, Qt.LeftButton, Qt.NoModifier, p_grip)
+    QTest.mouseMove(pw0, p_grow)
+    QTest.mouseRelease(pw0, Qt.LeftButton, Qt.NoModifier, p_grow)
+    assert max(p[0] for p in st.points) > max(p[0] for p in moved_pts) + 15.0
+    assert max(p[1] for p in st.points) > max(p[1] for p in moved_pts) + 10.0
+
+    win.undo()
+    assert st.points == moved_pts
+    win.undo()
+    assert st.points == orig_pts
+    win.redo()
+    assert st.points == moved_pts
+
+    # 2. Rect and Arrow ShapeItem resize via bottom-right / endpoint handles with Undo
+    rect_sh = ShapeItem(page_idx=0, shape_type="rect", rect=(60.0, 220.0, 160.0, 280.0))
+    arr_sh = ShapeItem(page_idx=0, shape_type="arrow", rect=(220.0, 240.0, 300.0, 240.0))
+    tab0.engine.shapes[0] = [rect_sh, arr_sh]
+
+    QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, QPoint(int(100 * pw0.zoom), int(220 * pw0.zoom)))
+    assert pw0.selected_item is rect_sh
+    r_grip = QPoint(int(round(160.0 * pw0.zoom)), int(round(280.0 * pw0.zoom)))
+    r_grow = QPoint(int(round(210.0 * pw0.zoom)), int(round(320.0 * pw0.zoom)))
+    QTest.mousePress(pw0, Qt.LeftButton, Qt.NoModifier, r_grip)
+    QTest.mouseMove(pw0, r_grow)
+    QTest.mouseRelease(pw0, Qt.LeftButton, Qt.NoModifier, r_grow)
+    assert rect_sh.rect[2] > 190.0 and rect_sh.rect[3] > 300.0
+    win.undo()
+    assert rect_sh.rect == (60.0, 220.0, 160.0, 280.0)
+
+    QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, QPoint(int(260 * pw0.zoom), int(240 * pw0.zoom)))
+    assert pw0.selected_item is arr_sh
+    a_end = QPoint(int(round(300.0 * pw0.zoom)), int(round(240.0 * pw0.zoom)))
+    a_new = QPoint(int(round(340.0 * pw0.zoom)), int(round(290.0 * pw0.zoom)))
+    QTest.mousePress(pw0, Qt.LeftButton, Qt.NoModifier, a_end)
+    QTest.mouseMove(pw0, a_new)
+    QTest.mouseRelease(pw0, Qt.LeftButton, Qt.NoModifier, a_new)
+    assert arr_sh.rect[2] > 320.0 and arr_sh.rect[3] > 270.0
+    win.undo()
+    assert arr_sh.rect == (220.0, 240.0, 300.0, 240.0)
+
+    # 3. Marquee drag over empty area encloses & selects annotation
+    pw0.selected_item = None
+    QTest.mousePress(pw0, Qt.LeftButton, Qt.NoModifier, QPoint(int(45 * pw0.zoom), int(205 * pw0.zoom)))
+    QTest.mouseMove(pw0, QPoint(int(175 * pw0.zoom), int(295 * pw0.zoom)))
+    QTest.mouseRelease(pw0, Qt.LeftButton, Qt.NoModifier, QPoint(int(175 * pw0.zoom), int(295 * pw0.zoom)))
+    assert pw0.selected_item is rect_sh
+
+    # 4. Selecting text in Draw -> Select then clicking Underline applies markup immediately
+    QTest.mousePress(pw0, Qt.LeftButton, Qt.NoModifier, QPoint(int(35 * pw0.zoom), int(25 * pw0.zoom)))
+    QTest.mouseMove(pw0, QPoint(int(200 * pw0.zoom), int(55 * pw0.zoom)))
+    QTest.mouseRelease(pw0, Qt.LeftButton, Qt.NoModifier, QPoint(int(200 * pw0.zoom), int(55 * pw0.zoom)))
+    assert pw0.get_selected_text().strip() != ""
+    win.ribbon._mode_tool_buttons["underline"].click()
+    assert len(tab0.engine.markups.get(0, [])) == 1
+    assert tab0.engine.markups[0][0].markup_type == "underline"
+    assert pw0.get_selected_quads() == []
+
