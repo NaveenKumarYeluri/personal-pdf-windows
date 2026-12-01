@@ -2245,3 +2245,45 @@ def test_dialog_tabs_use_accent_and_dialogs_preserve_dark_mode_contrast(qtbot):
     wf.close()
 
 
+def test_plaintextedit_follows_app_theme_regardless_of_os_color_scheme(qtbot):
+    from PySide6.QtWidgets import QInputDialog, QPlainTextEdit
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+
+    hints = QApplication.styleHints()
+    try:
+        hints.setColorScheme(Qt.ColorScheme.Dark)
+        win.dark_theme = False
+        win._apply_theme()
+
+        dlg = QInputDialog(win)
+        dlg.setOption(QInputDialog.UsePlainTextEditForTextInput, True)
+        dlg.setTextValue("Visible Light Text")
+        dlg.show()
+        qtbot.wait(10)
+        pte = dlg.findChild(QPlainTextEdit)
+        assert pte is not None
+        bg_light = pte.viewport().grab().toImage().pixelColor(pte.viewport().width() - 6, pte.viewport().height() - 6)
+        assert (bg_light.red(), bg_light.green(), bg_light.blue()) == (255, 255, 255)
+        dlg.close()
+
+        hints.setColorScheme(Qt.ColorScheme.Light)
+        win.dark_theme = True
+        win._apply_theme()
+        dlg2 = QInputDialog(win)
+        dlg2.setOption(QInputDialog.UsePlainTextEditForTextInput, True)
+        dlg2.setTextValue("Visible Dark Text")
+        dlg2.show()
+        qtbot.wait(10)
+        pte2 = dlg2.findChild(QPlainTextEdit)
+        assert pte2 is not None
+        bg_dark = pte2.viewport().grab().toImage().pixelColor(pte2.viewport().width() - 6, pte2.viewport().height() - 6)
+        assert bg_dark.red() < 60 and bg_dark.green() < 60 and bg_dark.blue() < 60
+        dlg2.close()
+    finally:
+        hints.unsetColorScheme()
+
+
+

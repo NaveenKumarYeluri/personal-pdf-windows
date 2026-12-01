@@ -411,6 +411,8 @@ def build_stylesheet(dark: bool = False, accent: str = "#ea2e3f", accent_hover: 
         border-radius: 6px;
         padding: 3px 8px;
         min-height: 24px;
+        selection-background-color: {accent};
+        selection-color: #ffffff;
     }}
     QComboBox {{
         padding-right: 24px;
@@ -534,12 +536,17 @@ def build_stylesheet(dark: bool = False, accent: str = "#ea2e3f", accent_hover: 
     QSlider::handle:horizontal:hover {{
         background: {accent_hover};
     }}
-    QTextEdit {{
+    QTextEdit, QPlainTextEdit {{
         background-color: {bg_bar};
         color: {text_primary};
         border: 1px solid {border};
         border-radius: 6px;
         padding: 4px;
+        selection-background-color: {accent};
+        selection-color: #ffffff;
+    }}
+    QTextEdit:focus, QPlainTextEdit:focus {{
+        border-color: {accent};
     }}
     QListWidget {{
         background-color: {bg_bar};
