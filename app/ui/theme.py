@@ -158,6 +158,8 @@ def build_stylesheet(dark: bool = False, accent: str = "#ea2e3f", accent_hover: 
         border: none;
         border-top: 1px solid {border};
         background-color: {bg_bar};
+        top: 0px;
+        padding: 0px;
     }}
     QFrame#Sidebar QTabBar::tab {{
         background-color: transparent;
@@ -175,6 +177,35 @@ def build_stylesheet(dark: bool = False, accent: str = "#ea2e3f", accent_hover: 
     QFrame#Sidebar QTabBar::tab:selected {{
         background-color: {accent};
         color: #ffffff;
+        border-color: {accent_hover};
+        font-weight: 700;
+    }}
+    QTabWidget::pane {{
+        background-color: {bg_bar};
+        border: 1px solid {border};
+        border-radius: 8px;
+        top: -1px;
+        padding: 6px;
+    }}
+    QTabBar::tab {{
+        background-color: {bg_input};
+        color: {text_secondary};
+        border: 1px solid {border};
+        border-bottom: none;
+        border-top-left-radius: 6px;
+        border-top-right-radius: 6px;
+        padding: 6px 14px;
+        margin-right: 3px;
+        font-weight: 500;
+    }}
+    QTabBar::tab:hover {{
+        background-color: {bg_hover};
+        color: {text_primary};
+    }}
+    QTabBar::tab:selected {{
+        background-color: {accent};
+        color: #ffffff;
+        border-color: {accent_hover};
         font-weight: 700;
     }}
     QScrollArea#ViewerScroll {{
@@ -195,6 +226,33 @@ def build_stylesheet(dark: bool = False, accent: str = "#ea2e3f", accent_hover: 
     QPushButton:checked {{
         background-color: {accent};
         color: #ffffff;
+    }}
+    QDialog QPushButton {{
+        background-color: {bg_input};
+        color: {text_primary};
+        border: 1px solid {border};
+        border-radius: 6px;
+        padding: 5px 12px;
+        font-weight: 500;
+    }}
+    QDialog QPushButton:hover {{
+        background-color: {bg_hover};
+        border-color: {accent};
+    }}
+    QDialog QPushButton:checked {{
+        background-color: {accent};
+        color: #ffffff;
+        border-color: {accent_hover};
+        font-weight: 600;
+    }}
+    QDialog QPushButton:default {{
+        background-color: {accent};
+        color: #ffffff;
+        border: 1px solid {accent_hover};
+        font-weight: 600;
+    }}
+    QDialog QPushButton:default:hover {{
+        background-color: {accent_hover};
     }}
     QPushButton#RailBtn, QToolButton#RailBtn {{
         background-color: transparent;
@@ -435,18 +493,85 @@ def build_stylesheet(dark: bool = False, accent: str = "#ea2e3f", accent_hover: 
         background-color: {tab_active};
         color: {text_primary};
         border: 1px solid {border};
+        border-bottom: 2px solid {accent};
         font-weight: 600;
+    }}
+    QGroupBox {{
+        border: 1px solid {border};
+        border-radius: 8px;
+        margin-top: 10px;
+        padding: 10px 8px 8px 8px;
+        font-weight: 600;
+    }}
+    QGroupBox::title {{
+        subcontrol-origin: margin;
+        subcontrol-position: top left;
+        left: 10px;
+        padding: 0px 6px;
+        color: {accent};
+    }}
+    QCheckBox, QRadioButton {{
+        color: {text_primary};
+        spacing: 6px;
+    }}
+    QSlider::groove:horizontal {{
+        height: 4px;
+        background: {border};
+        border-radius: 2px;
+    }}
+    QSlider::sub-page:horizontal {{
+        background: {accent};
+        border-radius: 2px;
+    }}
+    QSlider::handle:horizontal {{
+        background: {accent};
+        border: 2px solid #ffffff;
+        width: 14px;
+        height: 14px;
+        margin: -6px 0;
+        border-radius: 8px;
+    }}
+    QSlider::handle:horizontal:hover {{
+        background: {accent_hover};
+    }}
+    QTextEdit {{
+        background-color: {bg_bar};
+        color: {text_primary};
+        border: 1px solid {border};
+        border-radius: 6px;
+        padding: 4px;
     }}
     QListWidget {{
         background-color: {bg_bar};
+        color: {text_primary};
         border: none;
         outline: none;
+    }}
+    QDialog QListWidget {{
+        border: 1px solid {border};
+        border-radius: 6px;
+        padding: 4px;
     }}
     QListWidget::item {{
         padding: 6px;
         border-radius: 6px;
     }}
+    QListWidget::item:hover {{
+        background-color: {bg_hover};
+        color: {text_primary};
+    }}
     QListWidget::item:selected {{
+        background-color: {accent};
+        color: #ffffff;
+    }}
+    QListWidget#SignatureSavedList {{
+        background-color: #ffffff;
+        color: #0f172a;
+        border: 1px solid {border};
+        border-radius: 6px;
+        padding: 4px;
+    }}
+    QListWidget#SignatureSavedList::item:selected {{
         background-color: {accent};
         color: #ffffff;
     }}
@@ -470,6 +595,20 @@ def build_stylesheet(dark: bool = False, accent: str = "#ea2e3f", accent_hover: 
     QMenu::item:selected {{
         background-color: {accent};
         color: #ffffff;
+    }}
+    QMenu::item:disabled {{
+        color: {text_secondary};
+    }}
+    QMenu::separator {{
+        height: 1px;
+        background-color: {border};
+        margin: 4px 8px;
+    }}
+    QToolTip {{
+        background-color: {bg_bar};
+        color: {text_primary};
+        border: 1px solid {border};
+        padding: 4px 6px;
     }}
     QFrame#FloatingFormatBar {{
         background-color: #ffffff;

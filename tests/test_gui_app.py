@@ -2185,3 +2185,63 @@ def test_draw_select_moves_resizes_ink_and_shapes_marquee_links_and_tab_sync(qtb
     assert tab0.engine.markups[0][0].markup_type == "underline"
     assert pw0.get_selected_quads() == []
 
+
+def test_dialog_tabs_use_accent_and_dialogs_preserve_dark_mode_contrast(qtbot):
+    from PySide6.QtWidgets import QDialogButtonBox
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import OrganizerDialog, SignatureDialog, WordFlowDialog
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    win.set_accent_theme("#2563eb", "#1d4ed8")
+    accent_hex = "#2563eb"
+
+    for is_dark in (False, True):
+        if win.dark_theme != is_dark:
+            win.toggle_theme()
+        sig = SignatureDialog(win)
+        qtbot.addWidget(sig)
+        sig.show()
+        qtbot.wait(15)
+
+        tab_bar = sig.tabs.tabBar()
+        sig.tabs.setCurrentIndex(1)
+        qtbot.wait(10)
+        tb_img = tab_bar.grab().toImage()
+        r0 = tab_bar.tabRect(0)
+        r1 = tab_bar.tabRect(1)
+        # Selected tab (index 1) must use active accent color while unselected tab (index 0) must not
+        assert tb_img.pixelColor(r1.topLeft() + QPoint(4, 4)).name().lower() == accent_hex
+        assert tb_img.pixelColor(r0.topLeft() + QPoint(4, 4)).name().lower() != accent_hex
+
+        # Dialog pane & type preview must maintain sharp contrast in both light and dark modes
+        pane_img = sig.tabs.grab().toImage()
+        preview_pt = sig.type_preview.mapTo(sig.tabs, sig.type_preview.rect().topLeft() + QPoint(8, 8))
+        preview_bg = pane_img.pixelColor(preview_pt)
+        assert (preview_bg.red(), preview_bg.green(), preview_bg.blue()) == (255, 255, 255)
+
+        ok_btn = sig.findChild(QDialogButtonBox).button(QDialogButtonBox.Ok)
+        assert ok_btn.grab().toImage().pixelColor(4, 4).name().lower() == accent_hex
+        sig.close()
+
+    # Dark mode: Organizer thumbnails render on solid white paper & Word-Flow editor has legible dark-on-white paper
+    assert win.dark_theme is True
+    sample = create_sample_pdf_bytes()
+    org = OrganizerDialog(sample, win)
+    qtbot.addWidget(org)
+    org.show()
+    pm0 = org.grid.item(0).icon().pixmap(130, 170).toImage()
+    corner = pm0.pixelColor(4, pm0.height() - 4)
+    assert (corner.red(), corner.green(), corner.blue()) == (255, 255, 255)
+    org.close()
+
+    wf = WordFlowDialog("<p>Dark Mode Contrast Check</p>", win)
+    qtbot.addWidget(wf)
+    wf.show()
+    qtbot.wait(10)
+    vp_bg = wf.editor.viewport().grab().toImage().pixelColor(wf.editor.viewport().width() - 6, 6)
+    assert (vp_bg.red(), vp_bg.green(), vp_bg.blue()) == (255, 255, 255)
+    wf.close()
+
+

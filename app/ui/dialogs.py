@@ -49,6 +49,22 @@ from app.core.pdf_engine import PDFDocumentEngine
 from app.core.signature import extract_signature_ink_bytes, render_typed_signature_png
 
 
+def _make_ok_cancel_buttons(
+    accept_slot,
+    reject_slot,
+    ok_text: str | None = None,
+) -> QDialogButtonBox:
+    """Create an Ok/Cancel dialog button box with accented primary action styling."""
+    btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+    ok_btn = btns.button(QDialogButtonBox.Ok)
+    ok_btn.setObjectName("PrimaryBtn")
+    if ok_text:
+        ok_btn.setText(ok_text)
+    btns.accepted.connect(accept_slot)
+    btns.rejected.connect(reject_slot)
+    return btns
+
+
 class OrganizerDialog(QDialog):
     """Visual Page Grid organizer supporting reorder, rotate, delete, duplicate, blank page, extract."""
 
@@ -92,17 +108,13 @@ class OrganizerDialog(QDialog):
 
         self._populate()
 
-        btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        btns.button(QDialogButtonBox.Ok).setText("Apply Page Changes")
-        btns.accepted.connect(self.accept)
-        btns.rejected.connect(self.reject)
-        root.addWidget(btns)
+        root.addWidget(_make_ok_cancel_buttons(self.accept, self.reject, "Apply Page Changes"))
 
     def _populate(self) -> None:
         self.grid.clear()
         for pno in range(self._engine.page_count):
-            samples, w, h = self._engine.render_thumbnail_rgba(pno, max_width=130)
-            qimg = QImage(samples, w, h, w * 4, QImage.Format_RGBA8888).copy()
+            samples, w, h, stride = self._engine.render_thumbnail_rgb(pno, max_width=130)
+            qimg = QImage(samples, w, h, stride, QImage.Format_RGB888).copy()
             pm = QPixmap.fromImage(qimg)
             item = QListWidgetItem(QIcon(pm), f"Page {pno + 1}")
             item.setData(Qt.UserRole, {"orig_idx": pno, "rot": 0})
@@ -339,6 +351,9 @@ class SignatureDialog(QDialog):
         self.type_preview = QLabel("Your Signature")
         self.type_preview.setAlignment(Qt.AlignCenter)
         self.type_preview.setFont(QFont("Segoe Script", 24, QFont.Bold))
+        self.type_preview.setStyleSheet(
+            "background-color: #ffffff; color: #000000; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px;"
+        )
         self.type_input.textChanged.connect(lambda t: self.type_preview.setText(t or "Your Signature"))
         lt.addWidget(self.type_preview, stretch=1)
         self.tabs.addTab(w_type, "Type")
@@ -364,6 +379,9 @@ class SignatureDialog(QDialog):
         self.upload_preview = QLabel("No image loaded")
         self.upload_preview.setAlignment(Qt.AlignCenter)
         self.upload_preview.setMinimumHeight(130)
+        self.upload_preview.setStyleSheet(
+            "background-color: #ffffff; color: #475569; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px;"
+        )
         li.addWidget(self.upload_preview, stretch=1)
         self.tabs.addTab(w_img, "Upload Image")
 
@@ -371,6 +389,7 @@ class SignatureDialog(QDialog):
         w_saved = QWidget()
         ls = QVBoxLayout(w_saved)
         self.saved_list = QListWidget()
+        self.saved_list.setObjectName("SignatureSavedList")
         self.saved_list.setIconSize(QSize(220, 64))
         self.saved_list.itemDoubleClicked.connect(lambda _it: self._on_accept())
         ls.addWidget(self.saved_list)
@@ -385,11 +404,7 @@ class SignatureDialog(QDialog):
         self.chk_save_reuse.setChecked(True)
         bottom_row.addWidget(self.chk_save_reuse)
         bottom_row.addStretch()
-        btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        btns.button(QDialogButtonBox.Ok).setText("Place Signature")
-        btns.accepted.connect(self._on_accept)
-        btns.rejected.connect(self.reject)
-        bottom_row.addWidget(btns)
+        bottom_row.addWidget(_make_ok_cancel_buttons(self._on_accept, self.reject, "Place Signature"))
         root.addLayout(bottom_row)
 
     def _populate_saved_list(self) -> None:
@@ -421,7 +436,9 @@ class SignatureDialog(QDialog):
         self._ink_color_hex = hex_col
         self.pad.pen_color = QColor(hex_col)
         self.pad.update()
-        self.type_preview.setStyleSheet(f"color: {hex_col};")
+        self.type_preview.setStyleSheet(
+            f"background-color: #ffffff; color: {hex_col}; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px;"
+        )
 
     def _pick_image(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -586,10 +603,7 @@ class WatermarkDialog(QDialog):
             self.scope_combo.addItems(["All Pages", "Current Page Only"])
             form.addRow("Apply To:", self.scope_combo)
 
-        btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        btns.accepted.connect(self.accept)
-        btns.rejected.connect(self.reject)
-        form.addRow(btns)
+        form.addRow(_make_ok_cancel_buttons(self.accept, self.reject))
 
     def _pick_col(self) -> None:
         c = QColorDialog.getColor(QColor(self.color_hex), self, "Watermark Color")
@@ -685,10 +699,7 @@ class StampPropertiesDialog(QDialog):
         form.addRow("Center Position:", pos_row)
         form.addRow("Box Size:", dim_row)
 
-        btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        btns.accepted.connect(self.accept)
-        btns.rejected.connect(self.reject)
-        form.addRow(btns)
+        form.addRow(_make_ok_cancel_buttons(self.accept, self.reject))
 
     def _pick_col(self) -> None:
         c = QColorDialog.getColor(QColor(self.color_hex), self, "Stamp Color")
@@ -758,10 +769,7 @@ class OverlayTransformDialog(QDialog):
         form.addRow("Center Position:", pos_row)
         form.addRow("Size:", dim_row)
 
-        btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        btns.accepted.connect(self.accept)
-        btns.rejected.connect(self.reject)
-        form.addRow(btns)
+        form.addRow(_make_ok_cancel_buttons(self.accept, self.reject))
 
 
 class BatesDialog(QDialog):
@@ -785,10 +793,7 @@ class BatesDialog(QDialog):
         form.addRow("Format:", self.fmt)
         form.addRow("Position:", self.pos)
 
-        btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        btns.accepted.connect(self.accept)
-        btns.rejected.connect(self.reject)
-        form.addRow(btns)
+        form.addRow(_make_ok_cancel_buttons(self.accept, self.reject))
 
 
 class SplitDialog(QDialog):
@@ -819,11 +824,7 @@ class SplitDialog(QDialog):
         form.addRow(self.rb_every_n, self.every_n_spin)
         form.addRow(hint)
 
-        btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        btns.button(QDialogButtonBox.Ok).setText("Split & Save")
-        btns.accepted.connect(self._validate_and_accept)
-        btns.rejected.connect(self.reject)
-        form.addRow(btns)
+        form.addRow(_make_ok_cancel_buttons(self._validate_and_accept, self.reject, "Split & Save"))
 
     def is_every_n_mode(self) -> bool:
         return self.rb_every_n.isChecked()
@@ -872,11 +873,7 @@ class MergeDialog(QDialog):
         self.list_widget = QListWidget()
         root.addWidget(self.list_widget)
 
-        btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        btns.button(QDialogButtonBox.Ok).setText("Merge PDFs")
-        btns.accepted.connect(self._validate_and_accept)
-        btns.rejected.connect(self.reject)
-        root.addWidget(btns)
+        root.addWidget(_make_ok_cancel_buttons(self._validate_and_accept, self.reject, "Merge PDFs"))
 
     def _add_files(self) -> None:
         paths, _ = QFileDialog.getOpenFileNames(self, "Select PDF Files to Merge", "", "PDF Files (*.pdf)")
@@ -930,11 +927,7 @@ class ProtectDialog(QDialog):
         form.addRow(self.allow_print)
         form.addRow(self.allow_copy)
 
-        btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        btns.button(QDialogButtonBox.Ok).setText("Encrypt & Save")
-        btns.accepted.connect(self._validate)
-        btns.rejected.connect(self.reject)
-        form.addRow(btns)
+        form.addRow(_make_ok_cancel_buttons(self._validate, self.reject, "Encrypt & Save"))
 
     def _validate(self) -> None:
         if not self.pw1.text().strip():
@@ -965,10 +958,7 @@ class MetadataDialog(QDialog):
         form.addRow("Keywords:", self.keywords)
         form.addRow("Page Count:", pages)
 
-        btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        btns.accepted.connect(self.accept)
-        btns.rejected.connect(self.reject)
-        form.addRow(btns)
+        form.addRow(_make_ok_cancel_buttons(self.accept, self.reject))
 
 
 class WordFlowDialog(QDialog):
@@ -1028,16 +1018,15 @@ class WordFlowDialog(QDialog):
         root.addLayout(bar)
 
         self.editor = QTextEdit()
+        self.editor.setStyleSheet(
+            "background-color: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px;"
+        )
         self.editor.setHtml(initial_html)
         self.editor.currentCharFormatChanged.connect(self._sync_toolbar)
         self.editor.cursorPositionChanged.connect(self._sync_toolbar)
         root.addWidget(self.editor, stretch=1)
 
-        btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        btns.button(QDialogButtonBox.Ok).setText("Apply to Document (Vector PDF)")
-        btns.accepted.connect(self.accept)
-        btns.rejected.connect(self.reject)
-        root.addWidget(btns)
+        root.addWidget(_make_ok_cancel_buttons(self.accept, self.reject, "Apply to Document (Vector PDF)"))
         self._sync_toolbar()
 
     def _set_font_family(self, family: str) -> None:
