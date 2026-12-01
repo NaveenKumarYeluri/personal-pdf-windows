@@ -124,6 +124,8 @@ class StickyNote:
     text: str = "Note"
     author: str = "Personal PDF Suite"
     color_hex: str = "#facc15"
+    html: str = ""
+    locked: bool = False
     item_id: str = field(default_factory=_new_id)
 
     @property

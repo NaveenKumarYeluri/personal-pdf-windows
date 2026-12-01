@@ -259,8 +259,9 @@ class SidebarPanel(QFrame):
                 )
         for pno, notes in sorted(self._engine.sticky_notes.items()):
             for nt in notes:
+                lock_tag = "🔒 " if getattr(nt, "locked", False) else ""
                 self._add_annot_item(
-                    f"💬 Note p.{pno + 1}: {nt.text[:32]}",
+                    f"💬 {lock_tag}Note p.{pno + 1}: {nt.text[:32]}",
                     pno,
                     "note",
                     nt,
@@ -398,7 +399,7 @@ class SidebarPanel(QFrame):
         menu = QMenu(self)
         act_jump = menu.addAction("Go to Item")
         act_del = menu.addAction("Delete")
-        if kind in ("stamp", "textbox", "whiteout", "redact") and getattr(payload, "locked", False):
+        if kind in ("stamp", "textbox", "whiteout", "redact", "note") and getattr(payload, "locked", False):
             act_del.setEnabled(False)
         chosen = menu.exec(self.annot_list.mapToGlobal(pos))
         if chosen is act_jump:

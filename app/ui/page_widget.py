@@ -751,12 +751,7 @@ class PDFPageWidget(QWidget):
             return
 
         if self.active_tool == "note":
-            txt, ok = QInputDialog.getMultiLineText(self, "Sticky Note", "Comment text:")
-            if ok and txt.strip():
-                note = StickyNote(page_idx=self.page_idx, x=px, y=py, text=txt.strip())
-                self.engine.sticky_notes.setdefault(self.page_idx, []).append(note)
-                self.annotationAdded.emit(self.page_idx, "note", note)
-                self.update()
+            self._add_sticky_note_at(px, py)
             return
 
         if self.active_tool == "eraser":
@@ -953,8 +948,10 @@ class PDFPageWidget(QWidget):
         if self.active_tool == "select":
             note = self._find_sticky_note_at(px, py)
             if note is not None:
-                self.setCursor(Qt.SizeAllCursor)
-                QToolTip.showText(event.globalPosition().toPoint(), f"{note.author}:\n{note.text}", self)
+                self.setCursor(
+                    Qt.ArrowCursor if getattr(note, "locked", False) else Qt.SizeAllCursor
+                )
+                QToolTip.showText(event.globalPosition().toPoint(), self._note_tooltip_text(note), self)
                 return
             fw = self.engine.find_form_widget_at(self.page_idx, px, py)
             if fw != self._hover_widget:
@@ -984,7 +981,7 @@ class PDFPageWidget(QWidget):
 
         note = self._find_sticky_note_at(px, py)
         if note is not None:
-            QToolTip.showText(event.globalPosition().toPoint(), f"{note.author}:\n{note.text}", self)
+            QToolTip.showText(event.globalPosition().toPoint(), self._note_tooltip_text(note), self)
         else:
             QToolTip.hideText()
 
@@ -1169,6 +1166,78 @@ class PDFPageWidget(QWidget):
             if item in lst:
                 return kind, lst
         return None, None
+
+    @staticmethod
+    def _note_tooltip_text(note: StickyNote) -> str:
+        lock_tag = " [Locked]" if getattr(note, "locked", False) else ""
+        return f"{note.author}{lock_tag}:\n{note.text}"
+
+    @staticmethod
+    def _note_state_snapshot(note: StickyNote) -> dict:
+        return {
+            "text": note.text,
+            "html": getattr(note, "html", ""),
+            "author": note.author,
+            "color_hex": note.color_hex,
+            "locked": bool(getattr(note, "locked", False)),
+        }
+
+    def _add_sticky_note_at(self, px: float, py: float) -> None:
+        from app.ui.dialogs import StickyNoteDialog
+
+        dlg = StickyNoteDialog(self, editing=False)
+        if not dlg.exec():
+            return
+        plain = dlg.note_plain_text()
+        if not plain:
+            return
+        note = StickyNote(
+            page_idx=self.page_idx,
+            x=px,
+            y=py,
+            text=plain,
+            author=dlg.author_input.text().strip() or "Personal PDF Suite",
+            color_hex=dlg.color_hex,
+            html=dlg.note_html(),
+            locked=dlg.chk_locked.isChecked(),
+        )
+        self.engine.sticky_notes.setdefault(self.page_idx, []).append(note)
+        self.selected_item = note
+        self.annotationAdded.emit(self.page_idx, "note", note)
+        self.itemSelected.emit(self, note)
+        self.update()
+
+    def _edit_sticky_note(self, note: StickyNote) -> None:
+        from app.ui.dialogs import StickyNoteDialog
+
+        if getattr(note, "locked", False):
+            win = self.window()
+            if hasattr(win, "statusBar") and win.statusBar():
+                win.statusBar().showMessage(
+                    "Sticky note is locked — unlock it from the Selection bar or right-click menu to edit"
+                )
+            return
+        dlg = StickyNoteDialog(
+            self,
+            editing=True,
+            text=note.text,
+            html=getattr(note, "html", ""),
+            author=note.author,
+            color_hex=note.color_hex or "#facc15",
+            locked=bool(getattr(note, "locked", False)),
+        )
+        if not dlg.exec():
+            return
+        old_state = self._note_state_snapshot(note)
+        note.text = dlg.note_plain_text() or note.text
+        note.html = dlg.note_html()
+        note.author = dlg.author_input.text().strip() or "Personal PDF Suite"
+        note.color_hex = dlg.color_hex
+        note.locked = dlg.chk_locked.isChecked()
+        new_state = self._note_state_snapshot(note)
+        if new_state != old_state:
+            self.annotationModified.emit(self.page_idx, "note", note, "note_state", old_state, new_state)
+            self.update()
 
     @staticmethod
     def _stamp_state_snapshot(item: StampItem) -> dict:
@@ -1455,15 +1524,17 @@ class PDFPageWidget(QWidget):
 
         note = self._find_sticky_note_at(px, py)
         if note is not None:
+            self.selected_item = note
+            self.itemSelected.emit(self, note)
+            self.update()
+            locked_note = bool(getattr(note, "locked", False))
+
             def _edit_note(nt: StickyNote = note) -> None:
-                txt, ok = QInputDialog.getMultiLineText(self, "Edit Sticky Note", "Comment:", nt.text)
-                if ok and txt.strip() and txt.strip() != nt.text:
-                    old_txt = nt.text
-                    nt.text = txt.strip()
-                    self.annotationModified.emit(self.page_idx, "note", nt, "text", old_txt, nt.text)
-                    self.update()
+                self._edit_sticky_note(nt)
 
             def _note_color(nt: StickyNote = note) -> None:
+                if getattr(nt, "locked", False):
+                    return
                 col = QColorDialog.getColor(QColor(nt.color_hex or "#facc15"), self, "Sticky Note Color")
                 if col.isValid() and col.name().lower() != (nt.color_hex or "#facc15").lower():
                     old_col = nt.color_hex
@@ -1472,11 +1543,36 @@ class PDFPageWidget(QWidget):
                     self.update()
 
             def _del_note(nt: StickyNote = note) -> None:
-                self._remove_overlay_item(nt)
+                if not getattr(nt, "locked", False):
+                    self._remove_overlay_item(nt)
 
-            menu.addAction("Edit Sticky Note...", _edit_note)
-            menu.addAction("Note Color...", _note_color)
-            menu.addAction("Delete Sticky Note", _del_note)
+            act_edit_nt = menu.addAction("Edit Sticky Note...", _edit_note)
+            act_edit_nt.setEnabled(not locked_note)
+            act_col_nt = menu.addAction("Note Color...", _note_color)
+            act_col_nt.setEnabled(not locked_note)
+            act_del_nt = menu.addAction("Delete Sticky Note", _del_note)
+            act_del_nt.setEnabled(not locked_note)
+
+            act_lock_nt = menu.addAction("Lock Position")
+            act_lock_nt.setCheckable(True)
+            act_lock_nt.setChecked(locked_note)
+
+            def _toggle_note_lock(
+                chk: bool,
+                nt: StickyNote = note,
+                a_edit=act_edit_nt,
+                a_col=act_col_nt,
+                a_del=act_del_nt,
+            ) -> None:
+                old_locked = bool(getattr(nt, "locked", False))
+                nt.locked = bool(chk)
+                for act in (a_edit, a_col, a_del):
+                    act.setEnabled(not nt.locked)
+                if old_locked != nt.locked:
+                    self.annotationModified.emit(self.page_idx, "note", nt, "locked", old_locked, nt.locked)
+                self.update()
+
+            act_lock_nt.toggled.connect(_toggle_note_lock)
             menu.addSeparator()
 
         if hit is None and note is None:
@@ -1502,15 +1598,7 @@ class PDFPageWidget(QWidget):
                 )
                 menu.addSeparator()
 
-        def _add_note() -> None:
-            txt, ok = QInputDialog.getMultiLineText(self, "Sticky Note", "Comment text:")
-            if ok and txt.strip():
-                nt = StickyNote(page_idx=self.page_idx, x=px, y=py, text=txt.strip())
-                self.engine.sticky_notes.setdefault(self.page_idx, []).append(nt)
-                self.annotationAdded.emit(self.page_idx, "note", nt)
-                self.update()
-
-        menu.addAction("Add Sticky Note Here...", _add_note)
+        menu.addAction("Add Sticky Note Here...", lambda: self._add_sticky_note_at(px, py))
         if (self.rotation % 360) == 0:
             menu.addAction("Add Text Here", lambda: self._add_new_text_at(px, py))
         return menu
@@ -1523,12 +1611,10 @@ class PDFPageWidget(QWidget):
         px, py = self._to_pdf_pt(event.position())
         note = self._find_sticky_note_at(px, py)
         if note is not None:
-            txt, ok = QInputDialog.getMultiLineText(self, "Edit Sticky Note", "Comment:", note.text)
-            if ok and txt.strip() and txt.strip() != note.text:
-                old_txt = note.text
-                note.text = txt.strip()
-                self.annotationModified.emit(self.page_idx, "note", note, "text", old_txt, note.text)
-                self.update()
+            self.selected_item = note
+            self.itemSelected.emit(self, note)
+            self._edit_sticky_note(note)
+            self.update()
             return
         hit, _ = self._hit_overlay_item(px, py)
         if isinstance(hit, StampItem) and not hit.locked:
@@ -1695,7 +1781,7 @@ class PDFPageWidget(QWidget):
                 self._remove_overlay_item(mk)
                 return
         for nt in reversed(self.engine.sticky_notes.get(self.page_idx, [])):
-            if math.hypot(nt.x - px, nt.y - py) <= 16:
+            if math.hypot(nt.x - px, nt.y - py) <= 16 and not getattr(nt, "locked", False):
                 self._remove_overlay_item(nt)
                 return
         hit, _ = self._hit_overlay_item(px, py)
@@ -1884,6 +1970,11 @@ class PDFPageWidget(QWidget):
             painter.setPen(QPen(QColor("#854d0e"), 1.5))
             painter.drawRoundedRect(marker, 4, 4)
             painter.drawText(marker, Qt.AlignCenter, "💬")
+            if getattr(nt, "locked", False):
+                badge = QRectF(marker.right() - 7, marker.top() - 3, 9, 9)
+                painter.setBrush(QColor("#0f172a"))
+                painter.setPen(QPen(QColor("#ffffff"), 1.0))
+                painter.drawEllipse(badge)
 
         # 10. Selection frame (and resize/rotate handles for resizable overlays & vector annotations)
         if self.selected_item is not None:

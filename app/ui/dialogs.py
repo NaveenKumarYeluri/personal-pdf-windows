@@ -10,11 +10,14 @@ from PySide6.QtGui import (
     QFont,
     QIcon,
     QImage,
+    QKeySequence,
     QPageLayout,
     QPainter,
     QPainterPath,
     QPen,
     QPixmap,
+    QShortcut,
+    QTextListFormat,
     QTransform,
 )
 from PySide6.QtPrintSupport import QPrintDialog, QPrintPreviewWidget, QPrinter, QPrinterInfo
@@ -961,38 +964,64 @@ class MetadataDialog(QDialog):
         form.addRow(_make_ok_cancel_buttons(self.accept, self.reject))
 
 
-class WordFlowDialog(QDialog):
-    """Continuous MS-Word-like rich document editor producing multi-page vector PDF via MuPDF Story."""
+class _RichFormatToolbar(QWidget):
+    """Shared rich-text formatting toolbar bound to a QTextEdit."""
 
-    def __init__(self, initial_html: str, parent: QWidget | None = None):
+    def __init__(
+        self,
+        editor: QTextEdit,
+        parent: QWidget | None = None,
+        *,
+        default_size: int = 12,
+        show_strike: bool = False,
+        show_list: bool = False,
+    ):
         super().__init__(parent)
-        self.setWindowTitle("Word-Flow Document Editor (Continuous Multi-Page Reflow)")
-        self.resize(860, 680)
+        self.editor = editor
         self._syncing = False
-        root = QVBoxLayout(self)
+        bar = QHBoxLayout(self)
+        bar.setContentsMargins(0, 0, 0, 0)
+        bar.setSpacing(4)
 
-        bar = QHBoxLayout()
         self.font_combo = QComboBox()
         self.font_combo.addItems(available_ui_fonts())
+        self.font_combo.setFocusPolicy(Qt.NoFocus)
         self.font_combo.currentTextChanged.connect(self._set_font_family)
+
         self.btn_bold = QPushButton("B")
         self.btn_bold.setCheckable(True)
         self.btn_bold.setStyleSheet("font-weight:bold;")
+        self.btn_bold.setToolTip("Bold")
         self.btn_bold.clicked.connect(self._toggle_bold)
+
         self.btn_italic = QPushButton("I")
         self.btn_italic.setCheckable(True)
         self.btn_italic.setStyleSheet("font-style:italic;")
+        self.btn_italic.setToolTip("Italic")
         self.btn_italic.clicked.connect(self._toggle_italic)
+
         self.btn_under = QPushButton("U")
         self.btn_under.setCheckable(True)
         self.btn_under.setStyleSheet("text-decoration:underline;")
+        self.btn_under.setToolTip("Underline")
         self.btn_under.clicked.connect(self._toggle_under)
+
+        self.btn_strike = QPushButton("S")
+        self.btn_strike.setCheckable(True)
+        self.btn_strike.setStyleSheet("text-decoration:line-through;")
+        self.btn_strike.setToolTip("Strikethrough")
+        self.btn_strike.clicked.connect(self._toggle_strike)
+
         self.size_spin = QSpinBox()
         self.size_spin.setRange(8, 72)
-        self.size_spin.setValue(12)
+        self.size_spin.setValue(default_size)
+        self.size_spin.setToolTip("Font Size (pt)")
         self.size_spin.valueChanged.connect(self._set_size)
-        self.btn_col = QPushButton("Color")
+
+        self.btn_col = QPushButton("Text Color")
+        self.btn_col.setToolTip("Text Color")
         self.btn_col.clicked.connect(self._pick_color)
+
         self.btn_align_l = QPushButton("L")
         self.btn_align_l.setToolTip("Align Left")
         self.btn_align_l.clicked.connect(lambda: self.editor.setAlignment(Qt.AlignLeft))
@@ -1002,32 +1031,35 @@ class WordFlowDialog(QDialog):
         self.btn_align_r = QPushButton("R")
         self.btn_align_r.setToolTip("Align Right")
         self.btn_align_r.clicked.connect(lambda: self.editor.setAlignment(Qt.AlignRight))
-        for w in (
+
+        self.btn_list = QPushButton("• List")
+        self.btn_list.setCheckable(True)
+        self.btn_list.setToolTip("Toggle Bullet List")
+        self.btn_list.clicked.connect(self._toggle_bullets)
+
+        widgets: list[QWidget] = [
             self.font_combo,
             self.btn_bold,
             self.btn_italic,
             self.btn_under,
-            self.size_spin,
-            self.btn_col,
-            self.btn_align_l,
-            self.btn_align_c,
-            self.btn_align_r,
-        ):
+        ]
+        if show_strike:
+            widgets.append(self.btn_strike)
+        else:
+            self.btn_strike.hide()
+        widgets.extend([self.size_spin, self.btn_col, self.btn_align_l, self.btn_align_c, self.btn_align_r])
+        if show_list:
+            widgets.append(self.btn_list)
+        else:
+            self.btn_list.hide()
+
+        for w in widgets:
             bar.addWidget(w)
         bar.addStretch()
-        root.addLayout(bar)
 
-        self.editor = QTextEdit()
-        self.editor.setStyleSheet(
-            "background-color: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px;"
-        )
-        self.editor.setHtml(initial_html)
-        self.editor.currentCharFormatChanged.connect(self._sync_toolbar)
-        self.editor.cursorPositionChanged.connect(self._sync_toolbar)
-        root.addWidget(self.editor, stretch=1)
-
-        root.addWidget(_make_ok_cancel_buttons(self.accept, self.reject, "Apply to Document (Vector PDF)"))
-        self._sync_toolbar()
+        self.editor.currentCharFormatChanged.connect(self.sync_from_editor)
+        self.editor.cursorPositionChanged.connect(self.sync_from_editor)
+        self.sync_from_editor()
 
     def _set_font_family(self, family: str) -> None:
         if not self._syncing and family:
@@ -1045,6 +1077,12 @@ class WordFlowDialog(QDialog):
         if not self._syncing:
             self.editor.setFontUnderline(checked)
 
+    def _toggle_strike(self, checked: bool) -> None:
+        if not self._syncing:
+            fmt = self.editor.currentCharFormat()
+            fmt.setFontStrikeOut(checked)
+            self.editor.mergeCurrentCharFormat(fmt)
+
     def _set_size(self, sz: int) -> None:
         if not self._syncing:
             self.editor.setFontPointSize(float(sz))
@@ -1054,7 +1092,20 @@ class WordFlowDialog(QDialog):
         if c.isValid():
             self.editor.setTextColor(c)
 
-    def _sync_toolbar(self, *_args) -> None:
+    def _toggle_bullets(self, checked: bool) -> None:
+        if self._syncing:
+            return
+        cur = self.editor.textCursor()
+        if checked:
+            cur.createList(QTextListFormat.ListDisc)
+        elif cur.currentList() is not None:
+            cur.currentList().remove(cur.block())
+            bf = cur.blockFormat()
+            bf.setObjectIndex(-1)
+            bf.setIndent(0)
+            cur.setBlockFormat(bf)
+
+    def sync_from_editor(self, *_args) -> None:
         self._syncing = True
         try:
             fmt = self.editor.currentCharFormat()
@@ -1069,8 +1120,128 @@ class WordFlowDialog(QDialog):
             self.btn_bold.setChecked(fmt.fontWeight() >= QFont.Bold)
             self.btn_italic.setChecked(fmt.fontItalic())
             self.btn_under.setChecked(fmt.fontUnderline())
+            self.btn_strike.setChecked(fmt.fontStrikeOut())
+            self.btn_list.setChecked(self.editor.textCursor().currentList() is not None)
         finally:
             self._syncing = False
+
+
+class StickyNoteDialog(QDialog):
+    """Theme-aware rich-text Sticky Note editor with color, author, and lock controls."""
+
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        *,
+        editing: bool = False,
+        text: str = "",
+        html: str = "",
+        author: str = "Personal PDF Suite",
+        color_hex: str = "#facc15",
+        locked: bool = False,
+    ):
+        super().__init__(parent)
+        self.setWindowTitle("Edit Sticky Note" if editing else "Add Sticky Note")
+        self.resize(540, 360)
+        self.color_hex = color_hex or "#facc15"
+
+        root = QVBoxLayout(self)
+
+        meta_row = QHBoxLayout()
+        meta_row.addWidget(QLabel("Author:"))
+        self.author_input = QLineEdit(author or "Personal PDF Suite")
+        meta_row.addWidget(self.author_input, stretch=1)
+        meta_row.addWidget(QLabel("Note Color:"))
+        self.btn_note_color = QPushButton()
+        _style_color_swatch_btn(self.btn_note_color, self.color_hex)
+        self.btn_note_color.clicked.connect(self._pick_note_color)
+        meta_row.addWidget(self.btn_note_color)
+        self.chk_locked = QCheckBox("Lock position and content")
+        self.chk_locked.setChecked(bool(locked))
+        self.chk_locked.toggled.connect(self._sync_lock_state)
+        meta_row.addWidget(self.chk_locked)
+        root.addLayout(meta_row)
+
+        self.editor = QTextEdit()
+        self.editor.setPlaceholderText("Type your sticky note here...")
+        if html:
+            self.editor.setHtml(html)
+        elif text:
+            self.editor.setPlainText(text)
+        self.fmt_bar = _RichFormatToolbar(
+            self.editor, self, default_size=11, show_strike=True, show_list=True
+        )
+        root.addWidget(self.fmt_bar)
+        root.addWidget(self.editor, stretch=1)
+
+        root.addWidget(
+            _make_ok_cancel_buttons(
+                self._validate_and_accept,
+                self.reject,
+                "Save Note" if editing else "Add Note",
+            )
+        )
+        QShortcut(QKeySequence("Ctrl+Return"), self, activated=self._validate_and_accept)
+        QShortcut(QKeySequence("Ctrl+Enter"), self, activated=self._validate_and_accept)
+        self._sync_lock_state(bool(locked))
+        self.editor.setFocus()
+
+    def _pick_note_color(self) -> None:
+        c = QColorDialog.getColor(QColor(self.color_hex), self, "Sticky Note Color")
+        if c.isValid():
+            self.color_hex = c.name()
+            _style_color_swatch_btn(self.btn_note_color, self.color_hex)
+
+    def _sync_lock_state(self, locked: bool) -> None:
+        self.editor.setReadOnly(locked)
+        self.fmt_bar.setEnabled(not locked)
+        self.author_input.setEnabled(not locked)
+        self.btn_note_color.setEnabled(not locked)
+
+    def _validate_and_accept(self) -> None:
+        if not self.note_plain_text():
+            QMessageBox.warning(self, "Sticky Note", "Please enter note text.")
+            return
+        self.accept()
+
+    def note_plain_text(self) -> str:
+        return self.editor.toPlainText().strip()
+
+    def note_html(self) -> str:
+        return self.editor.toHtml()
+
+
+class WordFlowDialog(QDialog):
+    """Continuous MS-Word-like rich document editor producing multi-page vector PDF via MuPDF Story."""
+
+    def __init__(self, initial_html: str, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Word-Flow Document Editor (Continuous Multi-Page Reflow)")
+        self.resize(860, 680)
+        root = QVBoxLayout(self)
+
+        self.editor = QTextEdit()
+        self.editor.setStyleSheet(
+            "background-color: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px;"
+        )
+        self.editor.setHtml(initial_html)
+
+        self.fmt_bar = _RichFormatToolbar(
+            self.editor, self, default_size=12, show_strike=False, show_list=False
+        )
+        self.font_combo = self.fmt_bar.font_combo
+        self.btn_bold = self.fmt_bar.btn_bold
+        self.btn_italic = self.fmt_bar.btn_italic
+        self.btn_under = self.fmt_bar.btn_under
+        self.size_spin = self.fmt_bar.size_spin
+        self.btn_col = self.fmt_bar.btn_col
+        self.btn_align_l = self.fmt_bar.btn_align_l
+        self.btn_align_c = self.fmt_bar.btn_align_c
+        self.btn_align_r = self.fmt_bar.btn_align_r
+
+        root.addWidget(self.fmt_bar)
+        root.addWidget(self.editor, stretch=1)
+        root.addWidget(_make_ok_cancel_buttons(self.accept, self.reject, "Apply to Document (Vector PDF)"))
 
     def get_html(self) -> str:
         return self.editor.toHtml()

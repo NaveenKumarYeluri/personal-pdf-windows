@@ -1715,6 +1715,8 @@ class PDFDocumentEngine:
                 annot.set_info(title=note.author, content=note.text)
                 if note.color_hex:
                     annot.set_colors(stroke=_hex_to_rgb01(note.color_hex))
+                if getattr(note, "locked", False):
+                    annot.set_flags(annot.flags | pymupdf.PDF_ANNOT_IS_LOCKED)
                 annot.update()
 
         # Append custom bookmarks to TOC

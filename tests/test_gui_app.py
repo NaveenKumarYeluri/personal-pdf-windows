@@ -824,10 +824,17 @@ def test_overlay_move_rotate_sticky_edit_undo_and_double_click_word(qtbot, monke
     assert stp.rotation == -8.0
 
     # 4. Sticky note edit & color change syncs sidebar & supports undo
+    from app.ui.dialogs import StickyNoteDialog
+
     nt = StickyNote(page_idx=0, x=280.0, y=280.0, text="Initial note")
     tab.engine.sticky_notes[0] = [nt]
     win.sidebar.refresh_annotations()
-    monkeypatch.setattr(QInputDialog, "getMultiLineText", lambda *a, **kw: ("Updated note", True))
+
+    def _mock_note_edit(self_dlg):
+        self_dlg.editor.setPlainText("Updated note")
+        return QDialog.Accepted
+
+    monkeypatch.setattr(StickyNoteDialog, "exec", _mock_note_edit)
     monkeypatch.setattr(QColorDialog, "getColor", lambda *a, **kw: QColor("#22c55e"))
     nt_menu = pw0.build_context_menu(QPointF(280.0 * pw0.zoom, 280.0 * pw0.zoom))
     next(a for a in nt_menu.actions() if a.text() == "Edit Sticky Note...").trigger()
@@ -2284,6 +2291,107 @@ def test_plaintextedit_follows_app_theme_regardless_of_os_color_scheme(qtbot):
         dlg2.close()
     finally:
         hints.unsetColorScheme()
+
+
+def test_sticky_note_rich_text_dialog_theme_and_lock_controls(qtbot, monkeypatch):
+    from PySide6.QtWidgets import QDialog
+    from app.core.models import StickyNote
+    from app.ui.dialogs import StickyNoteDialog
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.load_sample_pdf()
+    pw0 = tab.page_widgets[0]
+
+    # 1. StickyNoteDialog editor follows Light and Dark app themes cleanly
+    for is_dark in (False, True):
+        if win.dark_theme != is_dark:
+            win.toggle_theme()
+        dlg = StickyNoteDialog(win, text="Readable Note")
+        qtbot.addWidget(dlg)
+        dlg.show()
+        qtbot.wait(10)
+        bg = dlg.editor.viewport().grab().toImage().pixelColor(dlg.editor.viewport().width() - 6, 6)
+        if is_dark:
+            assert bg.red() < 70 and bg.green() < 70 and bg.blue() < 70
+        else:
+            assert (bg.red(), bg.green(), bg.blue()) == (255, 255, 255)
+        dlg.close()
+
+    # 2. Placing Note via Draw -> Note opens StickyNoteDialog and applies rich-text + author + color
+    win.set_mode("annotate")
+    win.ribbon._mode_tool_buttons["note"].click()
+
+    def _mock_add_note(self_dlg):
+        self_dlg.author_input.setText("Reviewer A")
+        self_dlg.color_hex = "#38bdf8"
+        self_dlg.editor.setPlainText("Important bullet")
+        self_dlg.editor.selectAll()
+        self_dlg.fmt_bar.btn_bold.click()
+        self_dlg.fmt_bar.btn_list.click()
+        return QDialog.Accepted
+
+    monkeypatch.setattr(StickyNoteDialog, "exec", _mock_add_note)
+    QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, QPoint(int(120 * pw0.zoom), int(180 * pw0.zoom)))
+    assert len(tab.engine.sticky_notes.get(0, [])) == 1
+    nt = tab.engine.sticky_notes[0][0]
+    assert nt.text == "Important bullet"
+    assert nt.author == "Reviewer A"
+    assert nt.color_hex == "#38bdf8"
+    assert "font-weight:700" in nt.html and "<ul" in nt.html
+    assert pw0.selected_item is nt
+    assert win.ribbon.selection_bar.isVisible()
+    assert win.ribbon.selection_bar.btn_lock.isVisible()
+    assert win.ribbon.selection_bar.btn_props.isVisible()
+
+    # 3. Locking StickyNote disables editing/drag/delete/eraser and sets PDF_ANNOT_IS_LOCKED on export
+    win.ribbon.selection_bar.btn_lock.click()
+    assert nt.locked is True
+    assert not win.ribbon.selection_bar.btn_text.isEnabled()
+    assert not win.ribbon.selection_bar.btn_props.isEnabled()
+    assert not win.ribbon.selection_bar.btn_delete.isEnabled()
+
+    orig_pos = nt.pos
+    p_nt = QPoint(int(nt.x * pw0.zoom), int(nt.y * pw0.zoom))
+    QTest.mousePress(pw0, Qt.LeftButton, Qt.NoModifier, p_nt)
+    QTest.mouseMove(pw0, QPoint(int((nt.x + 50) * pw0.zoom), int((nt.y + 40) * pw0.zoom)))
+    QTest.mouseRelease(pw0, Qt.LeftButton, Qt.NoModifier, QPoint(int((nt.x + 50) * pw0.zoom), int((nt.y + 40) * pw0.zoom)))
+    assert nt.pos == orig_pos
+
+    menu_locked = pw0.build_context_menu(QPointF(p_nt))
+    assert not next(a for a in menu_locked.actions() if a.text() == "Edit Sticky Note...").isEnabled()
+    assert not next(a for a in menu_locked.actions() if a.text() == "Note Color...").isEnabled()
+    assert not next(a for a in menu_locked.actions() if a.text() == "Delete Sticky Note").isEnabled()
+    assert next(a for a in menu_locked.actions() if a.text() == "Lock Position").isChecked()
+
+    win.ribbon._mode_tool_buttons["eraser"].click()
+    QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, p_nt)
+    assert len(tab.engine.sticky_notes[0]) == 1
+
+    out_doc = pymupdf.open(stream=tab.engine.build_final_pdf_bytes(), filetype="pdf")
+    page0 = out_doc[0]
+    exported_annots = list(page0.annots())
+    assert len(exported_annots) == 1
+    assert bool(exported_annots[0].flags & pymupdf.PDF_ANNOT_IS_LOCKED)
+    out_doc.close()
+
+    # Unlock via SelectionBar, edit via Props..., and undo cleanly
+    win.ribbon._mode_tool_buttons["select"].click()
+    QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, p_nt)
+    win.ribbon.selection_bar.btn_lock.click()
+    assert nt.locked is False
+
+    def _mock_props_edit(self_dlg):
+        self_dlg.editor.setPlainText("Edited via Props")
+        return QDialog.Accepted
+
+    monkeypatch.setattr(StickyNoteDialog, "exec", _mock_props_edit)
+    win.ribbon.selection_bar.btn_props.click()
+    assert nt.text == "Edited via Props"
+    win.undo()
+    assert nt.text == "Important bullet"
+
 
 
 

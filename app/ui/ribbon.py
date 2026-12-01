@@ -306,6 +306,7 @@ class SelectionPropertiesBar(QFrame):
                 self.lbl_badge.setText("Selected: Sticky Note")
                 has_text = True
                 has_color = True
+                has_props = True
                 self._set_color_btn(item.color_hex or "#facc15")
             elif isinstance(item, WhiteoutBox):
                 self.lbl_badge.setText("Selected: Whiteout")

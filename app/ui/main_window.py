@@ -1350,7 +1350,7 @@ class MainWindow(QMainWindow):
                     lst.remove(entry.payload)
                     idx = max(0, min(len(lst), entry.previous_payload))
                     lst.insert(idx, entry.payload)
-            elif entry.prop_name == "overlay_state" and isinstance(entry.previous_payload, dict):
+            elif entry.prop_name in ("overlay_state", "note_state") and isinstance(entry.previous_payload, dict):
                 for k, v in entry.previous_payload.items():
                     setattr(entry.payload, k, v)
             elif entry.prop_name:
@@ -1442,7 +1442,7 @@ class MainWindow(QMainWindow):
                     lst.remove(entry.payload)
                     target_idx = entry.new_value if isinstance(entry.new_value, int) else len(lst)
                     lst.insert(max(0, min(len(lst), target_idx)), entry.payload)
-            elif entry.prop_name == "overlay_state" and isinstance(entry.new_value, dict):
+            elif entry.prop_name in ("overlay_state", "note_state") and isinstance(entry.new_value, dict):
                 for k, v in entry.new_value.items():
                     setattr(entry.payload, k, v)
             elif entry.prop_name:
@@ -1595,24 +1595,23 @@ class MainWindow(QMainWindow):
                 if val != item.text:
                     self._on_selection_property_changed("text", val)
         elif isinstance(item, StickyNote):
-            txt, ok = QInputDialog.getMultiLineText(self, "Edit Sticky Note", "Comment:", item.text)
-            if ok and txt.strip() and txt.strip() != item.text:
-                old_txt = item.text
-                item.text = txt.strip()
-                self._on_annot_modified(tab, pw.page_idx, kind, item, "text", old_txt, item.text)
-                pw.update()
+            pw._edit_sticky_note(item)
+            self._sync_selection_bar()
 
     def _on_selection_properties_dialog(self) -> None:
         tab = self.current_tab()
         pw, item, _kind = self._selected_item_context(tab)
-        if pw is None or not isinstance(item, StampItem) or getattr(item, "locked", False):
+        if pw is None or item is None or getattr(item, "locked", False):
             return
-        if item.kind == "stamp":
-            pw._edit_stamp_properties(item)
-        elif item.kind == "watermark":
-            pw._edit_watermark_properties(item)
-        elif item.kind == "image":
-            pw._edit_image_properties(item)
+        if isinstance(item, StickyNote):
+            pw._edit_sticky_note(item)
+        elif isinstance(item, StampItem):
+            if item.kind == "stamp":
+                pw._edit_stamp_properties(item)
+            elif item.kind == "watermark":
+                pw._edit_watermark_properties(item)
+            elif item.kind == "image":
+                pw._edit_image_properties(item)
         self._sync_selection_bar()
 
     def _on_selection_z_order(self, direction: str) -> None:
