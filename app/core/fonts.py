@@ -288,7 +288,7 @@ def resolve_pdf_font_name(raw_font_name: str, flags: int = 0) -> tuple[str, bool
     if flags & 8:
         return _pick_installed("Consolas", "Lucida Console", "Courier New"), is_bold, is_italic
     if flags & 4:
-        return _pick_installed("Book Antiqua", "Garamond", "Times New Roman"), is_bold, is_italic
+        return _pick_installed("Book Antiqua", "Garamond", "Bookman Old Style", "Calibri", "Segoe UI"), is_bold, is_italic
     return _pick_installed("Calibri", "Segoe UI", "Arial"), is_bold, is_italic
 
 

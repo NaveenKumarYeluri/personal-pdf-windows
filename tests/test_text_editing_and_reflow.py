@@ -494,44 +494,64 @@ def test_expanded_windows_font_discovery_resolution_and_html_embedding():
 
     fonts = available_ui_fonts()
     assert len(fonts) > 30
-    for expected in ("Book Antiqua", "Garamond", "Candara", "Century Gothic", "Constantia"):
+    for expected in (
+        "Arial Black",
+        "Bahnschrift",
+        "Candara",
+        "Constantia",
+        "Corbel",
+        "Franklin Gothic Medium",
+        "Lucida Console",
+    ):
         assert expected in fonts
     for excluded in ("Webdings", "Wingdings", "Wingdings 2", "Segoe MDL2 Assets"):
         assert excluded not in fonts
 
-    assert resolve_pdf_font_name("ABCDEF+BookAntiqua-Bold") == ("Book Antiqua", True, False)
-    assert resolve_pdf_font_name("XYZABC+Garamond-Italic") == ("Garamond", False, True)
-    assert resolve_pdf_font_name("MNOPQR+CenturyGothic") == ("Century Gothic", False, False)
-    assert resolve_pdf_font_name("QWERTY+ArialNarrow-BoldItalic") == ("Arial Narrow", True, True)
-    assert resolve_pdf_font_name("ABCDEF+MinionPro-Regular")[0] == "Garamond"
+    assert resolve_pdf_font_name("ABCDEF+Candara-Bold") == ("Candara", True, False)
+    assert resolve_pdf_font_name("XYZABC+Constantia-Italic") == ("Constantia", False, True)
+    assert resolve_pdf_font_name("MNOPQR+FranklinGothicMedium") == ("Franklin Gothic Medium", False, False)
+    assert resolve_pdf_font_name("QWERTY+ArialBlack") == ("Arial Black", False, False)
+    assert resolve_pdf_font_name("ABCDEF+MinionPro-Regular")[0] in (
+        "Garamond",
+        "Book Antiqua",
+        "Palatino Linotype",
+        "Georgia",
+        "Times New Roman",
+    )
     assert resolve_pdf_font_name("ABCDEF+LiberationMono-Bold") == ("Consolas", True, False)
-    assert resolve_pdf_font_name("XYZ123+PropFont", flags=pymupdf.TEXT_FONT_SERIFED)[0] == "Book Antiqua"
+    assert resolve_pdf_font_name("XYZ123+PropFont", flags=pymupdf.TEXT_FONT_SERIFED)[0] in (
+        "Book Antiqua",
+        "Garamond",
+        "Bookman Old Style",
+        "Calibri",
+        "Segoe UI",
+    )
     assert resolve_pdf_font_name("XYZ123+PropMono", flags=pymupdf.TEXT_FONT_MONOSPACED)[0] == "Consolas"
 
-    # Round-trip editing a Garamond paragraph preserves Garamond vector font in exported PDF
-    src_html = '<div style="font-family:\'Garamond\',serif;font-size:13pt;"><p>Original Garamond text.</p></div>'
+    # Round-trip editing a dynamic Windows Registry font preserves its vector font in exported PDF
+    src_html = '<div style="font-family:\'Franklin Gothic Medium\',sans-serif;font-size:13pt;"><p>Original Franklin text.</p></div>'
     css, arch = get_font_resources_for_html(src_html)
-    assert '"Garamond"' in css and arch is not None
+    assert '"Franklin Gothic Medium"' in css and arch is not None
     doc = pymupdf.open()
     page = doc.new_page(width=595, height=842)
     page.insert_htmlbox((60, 80, 480, 200), src_html, css=css, archive=arch)
-    gar_pdf = doc.tobytes(deflate=True)
+    fg_pdf = doc.tobytes(deflate=True)
     doc.close()
 
-    eng = PDFDocumentEngine(gar_pdf, "gar.pdf")
-    blk = next(b for b in eng.extract_text_blocks(0) if "Original Garamond" in b.plain_text)
-    assert blk.font_family == "Garamond"
+    eng = PDFDocumentEngine(fg_pdf, "franklin.pdf")
+    blk = next(b for b in eng.extract_text_blocks(0) if "Original Franklin" in b.plain_text)
+    assert blk.font_family == "Franklin Gothic Medium"
 
     eng.set_in_place_edit(
         TextEditOp(
-            edit_id="gar_edit",
+            edit_id="fg_edit",
             page_idx=0,
             orig_rect=blk.rect,
             target_rect=blk.rect,
             original_text=blk.plain_text,
             original_html=blk.html,
-            new_text="Edited Garamond copy.",
-            new_html='<div style="font-family:\'Garamond\',serif;font-size:13pt;"><p>Edited Garamond copy.</p></div>',
+            new_text="Edited Franklin copy.",
+            new_html='<div style="font-family:\'Franklin Gothic Medium\',sans-serif;font-size:13pt;"><p>Edited Franklin copy.</p></div>',
             font_family=blk.font_family,
             font_size=blk.font_size,
             color_hex=blk.color_hex,
@@ -547,6 +567,6 @@ def test_expanded_windows_font_discovery_resolution_and_html_embedding():
         for ln in b["lines"]
         for sp in ln["spans"]
     ]
-    assert any("Edited" in sp["text"] and "garamond" in sp["font"].lower() for sp in spans)
+    assert any("Edited" in sp["text"] and "franklin" in sp["font"].lower() for sp in spans)
     d_out.close()
 

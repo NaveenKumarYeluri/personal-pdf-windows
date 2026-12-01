@@ -2624,12 +2624,12 @@ def test_gui_bates_modify_no_overlap_remove_and_undo(qtbot, tmp_path, monkeypatc
 def test_gui_expanded_fonts_in_editor_and_font_roundtrip(qtbot, tmp_path):
     from app.core.fonts import get_font_resources_for_html
 
-    src_html = '<div style="font-family:\'Garamond\',serif;font-size:14pt;"><p>Edit Garamond body</p></div>'
+    src_html = '<div style="font-family:\'Franklin Gothic Medium\',sans-serif;font-size:14pt;"><p>Edit Franklin body</p></div>'
     css, arch = get_font_resources_for_html(src_html)
     doc = pymupdf.open()
     pg = doc.new_page(width=595, height=842)
     pg.insert_htmlbox((72, 120, 460, 220), src_html, css=css, archive=arch)
-    pdf_path = tmp_path / "garamond_ui.pdf"
+    pdf_path = tmp_path / "franklin_ui.pdf"
     pdf_path.write_bytes(doc.tobytes())
     doc.close()
 
@@ -2639,21 +2639,21 @@ def test_gui_expanded_fonts_in_editor_and_font_roundtrip(qtbot, tmp_path):
     tab = win.open_pdf_path(str(pdf_path))
     assert tab is not None
     assert win.floating_bar.font_combo.count() > 30
-    assert win.floating_bar.font_combo.findText("Garamond", Qt.MatchFixedString) >= 0
+    assert win.floating_bar.font_combo.findText("Franklin Gothic Medium", Qt.MatchFixedString) >= 0
 
     win.set_mode("edit")
     pw0 = tab.page_widgets[0]
     blk = tab.engine.extract_text_blocks(0)[0]
-    assert blk.font_family == "Garamond"
+    assert blk.font_family == "Franklin Gothic Medium"
     cx = int((blk.rect[0] + 15) * tab.zoom)
     cy = int(((blk.rect[1] + blk.rect[3]) / 2.0) * tab.zoom)
     QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, QPoint(cx, cy))
     qtbot.wait(15)
     assert pw0.active_editor is not None
-    assert win.floating_bar.font_combo.currentText() == "Garamond"
+    assert win.floating_bar.font_combo.currentText() == "Franklin Gothic Medium"
 
     pw0.active_editor.selectAll()
-    pw0.active_editor.insertPlainText("Updated Garamond text")
+    pw0.active_editor.insertPlainText("Updated Franklin text")
     pw0.commit_active_editor()
     qtbot.wait(15)
 
@@ -2665,7 +2665,7 @@ def test_gui_expanded_fonts_in_editor_and_font_roundtrip(qtbot, tmp_path):
         for ln in b["lines"]
         for sp in ln["spans"]
     ]
-    assert any("Updated" in sp["text"] and "garamond" in sp["font"].lower() for sp in spans)
+    assert any("Updated" in sp["text"] and "franklin" in sp["font"].lower() for sp in spans)
     out_doc.close()
 
 
