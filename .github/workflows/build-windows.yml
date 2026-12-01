@@ -15,10 +15,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Python 3.13
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.13'
 
@@ -40,7 +40,7 @@ jobs:
           copy dist\Personal-PDF-Suite-Windows.exe dist-windows\Personal-PDF-Suite-Windows.exe
 
       - name: Upload Windows Distribution Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: Personal-PDF-Suite-Windows
           path: dist-windows/
