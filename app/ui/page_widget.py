@@ -49,6 +49,7 @@ from app.core.models import (
     WhiteoutBox,
 )
 from app.core.pdf_engine import PDFDocumentEngine, qt_html_to_clean_html
+from app.ui.icons import make_eraser_cursor
 from app.ui.text_editor import InPlaceTextEditor
 
 
@@ -256,17 +257,23 @@ class PDFPageWidget(QWidget):
             self._selected_text = ""
         self._panning = False
         self._pan_last_global = None
+        self._apply_tool_cursor()
+        self.update()
+
+    def _apply_tool_cursor(self) -> None:
+        tool = self.active_tool
         if tool == "pan":
             self.setCursor(Qt.OpenHandCursor)
         elif tool in ("edit_text", "select"):
             self.setCursor(Qt.IBeamCursor if tool == "select" else Qt.ArrowCursor)
         elif tool == "add_text":
             self.setCursor(Qt.IBeamCursor)
+        elif tool == "eraser":
+            self.setCursor(make_eraser_cursor())
         elif tool in ("pen", "highlighter", "rect", "ellipse", "line", "arrow", "whiteout", "redact"):
             self.setCursor(Qt.CrossCursor)
         else:
             self.setCursor(Qt.ArrowCursor)
-        self.update()
 
     def _to_display_pt(self, px: float, py: float) -> QPointF:
         rot = self.rotation % 360
@@ -998,7 +1005,7 @@ class PDFPageWidget(QWidget):
         if self._panning:
             self._panning = False
             self._pan_last_global = None
-            self.setCursor(Qt.OpenHandCursor if self.active_tool == "pan" else Qt.ArrowCursor)
+            self._apply_tool_cursor()
             event.accept()
             return
 

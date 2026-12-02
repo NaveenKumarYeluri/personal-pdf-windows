@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 from PySide6.QtCore import QByteArray, QRectF, QSize, Qt
-from PySide6.QtGui import QIcon, QPainter, QPixmap
+from PySide6.QtGui import QCursor, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
 _SVGS: dict[str, str] = {
@@ -63,3 +65,23 @@ def make_icon(name: str, color: str = "#334155", size: int = 18) -> QIcon:
         pm.setDevicePixelRatio(float(scale))
         icon.addPixmap(pm)
     return icon
+
+
+_ERASER_CURSOR_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <path d="M13.5 3.5 20.5 10.5 10 21H5l-2.5-2.5a2 2 0 0 1 0-2.83z" fill="#ffffff" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M13.5 3.5 20.5 10.5 14 17 7 10z" fill="#f472b6" stroke="#0f172a" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M7 10 14 17 10 21H5l-2.5-2.5a2 2 0 0 1 0-2.83z" fill="#f8fafc" stroke="#0f172a" stroke-width="1.5" stroke-linejoin="round"/>
+  <line x1="3" y1="21.5" x2="14" y2="21.5" stroke="#0f172a" stroke-width="1.5" stroke-linecap="round"/>
+</svg>"""
+
+
+@lru_cache(maxsize=1)
+def make_eraser_cursor() -> QCursor:
+    """Create a crisp high-contrast tilted eraser cursor with hotspot at the erasing edge."""
+    renderer = QSvgRenderer(QByteArray(_ERASER_CURSOR_SVG.encode("utf-8")))
+    pm = QPixmap(24, 24)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    renderer.render(p, QRectF(0, 0, 24, 24))
+    p.end()
+    return QCursor(pm, 5, 19)

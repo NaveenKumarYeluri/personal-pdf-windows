@@ -2801,3 +2801,39 @@ def test_compact_floating_format_bar_sizing_positioning_and_dark_contrast(qtbot)
     assert dark_px > 10
     pw0.cancel_active_editor()
 
+
+def test_eraser_tool_sets_custom_eraser_cursor(qtbot):
+    from app.core.models import StickyNote
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+
+    tab = win.load_sample_pdf()
+    assert tab is not None
+    pw0 = tab.page_widgets[0]
+    pw1 = tab.page_widgets[1]
+
+    tab.engine.sticky_notes[0] = [StickyNote(page_idx=0, x=200.0, y=200.0, text="Hover check")]
+
+    win.set_mode("annotate")
+    assert pw0.cursor().shape() == Qt.CrossCursor
+
+    win.ribbon._mode_tool_buttons["eraser"].click()
+    assert pw0.active_tool == "eraser"
+    assert pw0.cursor().shape() == Qt.BitmapCursor
+    assert pw1.cursor().shape() == Qt.BitmapCursor
+    assert not pw0.cursor().pixmap().isNull()
+
+    # Moving across the canvas (including over a sticky note) keeps the eraser cursor
+    QTest.mouseMove(pw0, QPoint(int(200 * pw0.zoom), int(200 * pw0.zoom)))
+    assert pw0.cursor().shape() == Qt.BitmapCursor
+
+    # Switching away restores the target tool's cursor
+    win.ribbon._mode_tool_buttons["pen"].click()
+    assert pw0.cursor().shape() == Qt.CrossCursor
+    win.set_mode("view")
+    assert pw0.cursor().shape() == Qt.IBeamCursor
+
+
+
