@@ -922,11 +922,19 @@ class PDFDocumentEngine:
     def find_block_at(self, page_idx: int, pt_x: float, pt_y: float) -> TextBlock | None:
         """Locate the text block containing or closest to (pt_x, pt_y) in PDF points."""
         blocks = self.extract_text_blocks(page_idx)
-        for blk in blocks:
+        best: TextBlock | None = None
+        best_key: tuple[int, int, float, int] | None = None
+        for idx, blk in enumerate(blocks):
             x0, y0, x1, y1 = blk.rect
             if (x0 - 6) <= pt_x <= (x1 + 6) and (y0 - 4) <= pt_y <= (y1 + 4):
-                return blk
-        return None
+                exact = 1 if (x0 <= pt_x <= x1 and y0 <= pt_y <= y1) else 0
+                is_new = 1 if getattr(blk, "is_new_block", False) else 0
+                area = max(1.0, (x1 - x0) * (y1 - y0))
+                key = (exact, is_new, -area, idx)
+                if best_key is None or key > best_key:
+                    best = blk
+                    best_key = key
+        return best
 
     def set_in_place_edit(self, edit: TextEditOp) -> None:
         prev = self.in_place_edits.get(edit.page_idx, {}).get(edit.block_id)

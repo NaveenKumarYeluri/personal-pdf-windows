@@ -356,6 +356,7 @@ class MainWindow(QMainWindow):
         }
         self._active_editor: InPlaceTextEditor | None = None
         self._active_editor_page: PDFPageWidget | None = None
+        self._suppress_add_text_revert: bool = False
         self._find_replace_dlg: FindReplaceDialog | None = None
         self._right_rail_buttons: list[tuple[QPushButton, str]] = []
         self._right_rail_tab_buttons: dict[int, tuple[QPushButton, str]] = {}
@@ -1045,7 +1046,11 @@ class MainWindow(QMainWindow):
             w = self.doc_stack.widget(idx)
         page = self._get_active_editor_page()
         if isinstance(w, DocumentTab) and page is not None and page in w.page_widgets:
-            page.cancel_active_editor()
+            self._suppress_add_text_revert = True
+            try:
+                page.cancel_active_editor()
+            finally:
+                self._suppress_add_text_revert = False
             self._hide_floating_bar()
         self.doc_stack.removeWidget(w)
         self.tabs.removeTab(idx)
@@ -1144,6 +1149,8 @@ class MainWindow(QMainWindow):
     def _on_editor_closed(self, page_widget: PDFPageWidget, editor: InPlaceTextEditor) -> None:
         if self._active_editor is editor or self._active_editor_page is page_widget:
             self._hide_floating_bar()
+        if not self._suppress_add_text_revert and self.tool_state.get("tool") == "add_text":
+            self._set_active_tool("edit_text")
 
     def _on_editor_destroyed(self, editor: object | None) -> None:
         if self._active_editor is None:
@@ -1663,7 +1670,11 @@ class MainWindow(QMainWindow):
     def _on_mode_changed(self, mode: str) -> None:
         tab = self.current_tab()
         if tab:
-            tab.commit_any_active_editor()
+            self._suppress_add_text_revert = True
+            try:
+                tab.commit_any_active_editor()
+            finally:
+                self._suppress_add_text_revert = False
         self._hide_floating_bar()
         self.left_rail.set_active_mode(mode)
         if mode == "view":
@@ -1678,7 +1689,11 @@ class MainWindow(QMainWindow):
     def _set_active_tool(self, tool: str) -> None:
         tab = self.current_tab()
         if tab and tool != self.tool_state["tool"]:
-            tab.commit_any_active_editor()
+            self._suppress_add_text_revert = True
+            try:
+                tab.commit_any_active_editor()
+            finally:
+                self._suppress_add_text_revert = False
             self._hide_floating_bar()
         self.tool_state["tool"] = tool
         self.left_rail.btn_pan.setChecked(tool == "pan")
@@ -1711,6 +1726,12 @@ class MainWindow(QMainWindow):
             for pw in tab.page_widgets:
                 pw.set_tool_state(**self.tool_state)
             self._sync_selection_bar()
+            if tool == "add_text":
+                self.status_bar.showMessage(
+                    "Add Text: Click anywhere on the page to insert text (click outside or Esc to edit text)"
+                )
+            elif tool == "edit_text":
+                self.status_bar.showMessage("Edit Text: Click any text block on the page to edit")
 
     def _on_tool_action(self, action: str, extra: dict) -> None:
         tab = self.current_tab()
@@ -2141,7 +2162,11 @@ class MainWindow(QMainWindow):
         mark_dirty: bool = True,
         record_undo: bool = True,
     ) -> None:
-        tab.commit_any_active_editor()
+        self._suppress_add_text_revert = True
+        try:
+            tab.commit_any_active_editor()
+        finally:
+            self._suppress_add_text_revert = False
         if tab is self.current_tab():
             self._hide_floating_bar()
         old_path = tab.engine.file_path

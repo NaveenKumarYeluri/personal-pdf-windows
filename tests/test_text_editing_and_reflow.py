@@ -570,3 +570,34 @@ def test_expanded_windows_font_discovery_resolution_and_html_embedding():
     assert any("Edited" in sp["text"] and "franklin" in sp["font"].lower() for sp in spans)
     d_out.close()
 
+
+def test_find_block_at_prefers_new_overlapping_block():
+    sample = create_sample_pdf_bytes()
+    eng = PDFDocumentEngine(sample, "overlap.pdf")
+    para = next(b for b in eng.extract_text_blocks(0) if "Click any paragraph" in b.plain_text)
+
+    # Place a newly added block inside the trailing area of an existing paragraph's rect
+    nx0 = para.rect[2] - 120.0
+    ny0 = para.rect[3] - 16.0
+    op = TextEditOp(
+        edit_id="new_ov",
+        page_idx=0,
+        orig_rect=(nx0, ny0, nx0 + 120.0, ny0 + 20.0),
+        target_rect=(nx0, ny0, nx0 + 120.0, ny0 + 20.0),
+        original_text="",
+        original_html="",
+        new_text="Inline Tag",
+        new_html='<div style="font-family:Calibri,sans-serif;font-size:11pt;color:#000000;"><p>Inline Tag</p></div>',
+        font_family="Calibri",
+        font_size=11.0,
+        color_hex="#000000",
+        is_new_block=True,
+        block_id="new_overlap_01",
+    )
+    eng.set_in_place_edit(op)
+    hit = eng.find_block_at(0, nx0 + 20.0, ny0 + 8.0)
+    assert hit is not None
+    assert hit.block_id == "new_overlap_01"
+    assert "Inline Tag" in hit.plain_text
+
+

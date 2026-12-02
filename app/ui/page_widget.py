@@ -665,6 +665,8 @@ class PDFPageWidget(QWidget):
         return False
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
+        prev_tool = self.active_tool
+        had_active_editor = self.active_editor is not None
         self.pageInteracted.emit(self.page_idx)
         if not shiboken6.isValid(self) or self.parent() is None:
             return
@@ -678,6 +680,11 @@ class PDFPageWidget(QWidget):
             self.commit_active_editor()
             if not shiboken6.isValid(self) or self.parent() is None:
                 return
+
+        # Clicking outside an active Add Text editor commits/closes it and returns to Edit Text
+        # without immediately spawning another placeholder box at the clicked location.
+        if prev_tool == "add_text" and (had_active_editor or self.active_tool != "add_text"):
+            return
         if self._active_form_editor is not None:
             self.close_active_form_editor()
 
@@ -1135,11 +1142,12 @@ class PDFPageWidget(QWidget):
 
     def _add_new_text_at(self, px: float, py: float) -> None:
         new_id = f"new_{uuid.uuid4().hex[:8]}"
-        w_pt = min(240.0, max(120.0, self._page_w_pt - px - 24.0))
+        px_clamped = min(px, max(12.0, self._page_w_pt - 120.0))
+        w_pt = min(240.0, max(120.0, self._page_w_pt - px_clamped - 24.0))
         blk = TextBlock(
             block_id=new_id,
             page_idx=self.page_idx,
-            rect=(px, py, px + w_pt, py + 28.0),
+            rect=(px_clamped, py, px_clamped + w_pt, py + 28.0),
             plain_text="",
             html=f'<div style="font-family:\'{self.tool_font}\';font-size:{self.tool_font_size}pt;color:{self.tool_color};"><p>Type text here</p></div>',
             font_family=self.tool_font,
@@ -1600,6 +1608,9 @@ class PDFPageWidget(QWidget):
 
         menu.addAction("Add Sticky Note Here...", lambda: self._add_sticky_note_at(px, py))
         if (self.rotation % 360) == 0:
+            blk = self.engine.find_block_at(self.page_idx, px, py)
+            if blk is not None:
+                menu.addAction("Edit Text", lambda _chk=False, b=blk: self.open_editor_for_block(b, is_new=False))
             menu.addAction("Add Text Here", lambda: self._add_new_text_at(px, py))
         return menu
 

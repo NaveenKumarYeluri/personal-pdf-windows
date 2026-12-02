@@ -2669,9 +2669,84 @@ def test_gui_expanded_fonts_in_editor_and_font_roundtrip(qtbot, tmp_path):
     out_doc.close()
 
 
+def test_add_text_click_outside_returns_to_edit_and_reediting(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.resize(1100, 740)
+    win.show()
 
+    tab = win.load_sample_pdf()
+    assert tab is not None
+    pw0 = tab.page_widgets[0]
+    pw1 = tab.page_widgets[1]
 
+    # 1. Start Add Text, type text, then click by mistake anywhere else on the page -> commits & returns to Edit Text
+    win.set_mode("edit")
+    win._set_active_tool("add_text")
+    QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, QPoint(int(100 * pw0.zoom), int(480 * pw0.zoom)))
+    QApplication.processEvents()
+    assert pw0.active_editor is not None
+    fb = win.floating_bar
+    assert fb.isVisible()
 
+    pw0.active_editor.selectAll()
+    QTest.keyClicks(pw0.active_editor, "Typo Tex")
+    QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, QPoint(int(300 * pw0.zoom), int(360 * pw0.zoom)))
+    QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    assert pw0.active_editor is None
+    assert pw0.active_tool == "edit_text"
+    assert win.tool_state["tool"] == "edit_text"
+    assert win.ribbon._mode_tool_buttons["edit_text"].isChecked()
+    assert not win.ribbon._mode_tool_buttons["add_text"].isChecked()
+    assert len(tab.engine.in_place_edits.get(0, {})) == 1
 
+    # 2. Clicking directly on the newly added text re-opens it for editing immediately
+    QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, QPoint(int(110 * pw0.zoom), int(488 * pw0.zoom)))
+    assert pw0.active_editor is not None
+    assert "Typo Tex" in pw0.active_editor.toPlainText()
+    pw0.active_editor.selectAll()
+    QTest.keyClicks(pw0.active_editor, "Corrected Text")
+    fb.btn_done.click()
+    QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    assert pw0.active_editor is None
 
+    saved = pymupdf.open(stream=tab.engine.build_final_pdf_bytes(), filetype="pdf")
+    p0_txt = saved[0].get_text("text")
+    assert "Corrected Text" in p0_txt
+    assert "Typo Tex" not in p0_txt
+    saved.close()
+
+    # 3. Unmodified Add Text click outside leaves no placeholder & returns to Edit Text
+    win._set_active_tool("add_text")
+    QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, QPoint(int(100 * pw0.zoom), int(530 * pw0.zoom)))
+    assert pw0.active_editor is not None
+    QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, QPoint(int(320 * pw0.zoom), int(360 * pw0.zoom)))
+    QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    assert pw0.active_editor is None
+    assert pw0.active_tool == "edit_text"
+    assert len(tab.engine.in_place_edits.get(0, {})) == 1
+
+    # 4. Cross-page click while in Add Text commits Page 1 without opening a box on Page 2
+    win._set_active_tool("add_text")
+    QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, QPoint(int(100 * pw0.zoom), int(560 * pw0.zoom)))
+    assert pw0.active_editor is not None
+    pw0.active_editor.selectAll()
+    QTest.keyClicks(pw0.active_editor, "Cross Page Note")
+    QTest.mouseClick(pw1, Qt.LeftButton, Qt.NoModifier, QPoint(int(150 * pw1.zoom), int(150 * pw1.zoom)))
+    QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    assert pw0.active_editor is None
+    assert pw1.active_editor is None
+    assert pw0.active_tool == "edit_text"
+    assert pw1.active_tool == "edit_text"
+    assert len(tab.engine.in_place_edits.get(0, {})) == 2
+
+    # 5. Right-click context menu offers Edit Text on newly added text even in View mode
+    win.set_mode("view")
+    menu = pw0.build_context_menu(QPointF(110 * pw0.zoom, 488 * pw0.zoom))
+    act_edit = next((a for a in menu.actions() if a.text() == "Edit Text"), None)
+    assert act_edit is not None
+    act_edit.trigger()
+    assert pw0.active_editor is not None
+    assert "Corrected Text" in pw0.active_editor.toPlainText()
+    pw0.cancel_active_editor()
 
