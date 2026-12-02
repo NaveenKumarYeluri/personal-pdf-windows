@@ -1003,7 +1003,7 @@ class LeftToolsRail(QFrame):
         self.btn_pan.setIconSize(QSize(16, 16))
         self.btn_pan.setFixedSize(50, 42)
         self.btn_pan.clicked.connect(
-            lambda chk: self.toolAction.emit("tool:pan" if chk else "tool:select", {})
+            lambda chk: self.toolAction.emit("tool:pan" if chk else "tool:pan_off", {})
         )
         self.btn_pan.toggled.connect(self._sync_button_icons)
         layout.addWidget(self.btn_pan)
@@ -1031,11 +1031,24 @@ class LeftToolsRail(QFrame):
         self.btn_pan.setIcon(make_icon("pan", pan_col, 16))
         self.btn_copy.setIcon(make_icon("copy", self._icon_color, 16))
 
+    def set_pan_active(self, active: bool, active_mode: str = "view") -> None:
+        """Toggle Pan highlight exclusively against the mode rail buttons."""
+        if active:
+            self.group.setExclusive(False)
+            for btn, _icon_name in self.buttons.values():
+                btn.setChecked(False)
+            self.group.setExclusive(True)
+            self.btn_pan.setChecked(True)
+        else:
+            self.btn_pan.setChecked(False)
+            if active_mode in self.buttons:
+                self.buttons[active_mode][0].setChecked(True)
+        self._sync_button_icons()
+
     def set_active_mode(self, mode: str) -> None:
+        self.btn_pan.setChecked(False)
         if mode in self.buttons:
             self.buttons[mode][0].setChecked(True)
-        if mode != "view":
-            self.btn_pan.setChecked(False)
         self._sync_button_icons()
 
     def refresh_icon_theme(self, dark: bool) -> None:

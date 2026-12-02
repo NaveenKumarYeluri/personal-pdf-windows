@@ -1338,12 +1338,15 @@ def test_left_rail_and_context_ribbon_active_highlighting(qtbot):
     assert b_redact.isChecked()
     assert _bg_hex(b_redact) == "#dc2626"
 
-    # Dark theme + Pan toggle preserve active white icons and accent highlights
+    # Dark theme + Pan toggle preserve active white icons and accent highlights exclusively
     win.toggle_theme()
     win.left_rail.btn_pan.click()
     qtbot.wait(10)
     assert _bg_hex(win.left_rail.btn_pan) == accent_hex
     assert _has_white_icon_pixel(win.left_rail.btn_pan, 16)
+    for mode_btn, _ in win.left_rail.buttons.values():
+        assert not mode_btn.isChecked()
+        assert _bg_hex(mode_btn) != accent_hex
 
 
 def test_unedited_edit_text_click_does_not_commit_or_rearrange(qtbot):
@@ -2834,6 +2837,58 @@ def test_eraser_tool_sets_custom_eraser_cursor(qtbot):
     assert pw0.cursor().shape() == Qt.CrossCursor
     win.set_mode("view")
     assert pw0.cursor().shape() == Qt.IBeamCursor
+
+
+def test_pan_button_exclusivity_across_modes_and_toggle_off(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.load_sample_pdf()
+    assert tab is not None
+
+    def _checked_rail_keys() -> list[str]:
+        keys = [k for k, (b, _) in win.left_rail.buttons.items() if b.isChecked()]
+        if win.left_rail.btn_pan.isChecked():
+            keys.append("pan")
+        return keys
+
+    assert not win.left_rail.btn_copy.isCheckable()
+    assert _checked_rail_keys() == ["view"]
+
+    # 1. View -> Pan -> Pan off restores View
+    win.left_rail.btn_pan.click()
+    assert _checked_rail_keys() == ["pan"]
+    assert win.tool_state["tool"] == "pan"
+    win.left_rail.btn_pan.click()
+    assert _checked_rail_keys() == ["view"]
+    assert win.tool_state["tool"] == "select"
+
+    # 2. Draw (Highlighter) -> Pan -> only Pan checked; Pan off restores Draw + Highlighter
+    win.set_mode("annotate")
+    win.ribbon._mode_tool_buttons["highlighter"].click()
+    assert _checked_rail_keys() == ["annotate"]
+    win.left_rail.btn_pan.click()
+    assert _checked_rail_keys() == ["pan"]
+    assert not win.ribbon._mode_tool_buttons["highlighter"].isChecked()
+    win.left_rail.btn_pan.click()
+    assert _checked_rail_keys() == ["annotate"]
+    assert win.tool_state["tool"] == "highlighter"
+    assert win.ribbon._mode_tool_buttons["highlighter"].isChecked()
+
+    # 3. Edit -> Pan -> clicking another mode on rail or ribbon unchecks Pan
+    win.set_mode("edit")
+    assert _checked_rail_keys() == ["edit"]
+    win.left_rail.btn_pan.click()
+    assert _checked_rail_keys() == ["pan"]
+    win.ribbon._mode_tool_buttons["add_text"].click()
+    assert _checked_rail_keys() == ["edit"]
+    assert win.tool_state["tool"] == "add_text"
+
+    win.left_rail.btn_pan.click()
+    assert _checked_rail_keys() == ["pan"]
+    win.left_rail.buttons["view"][0].click()
+    assert _checked_rail_keys() == ["view"]
+    assert win.tool_state["tool"] == "select"
 
 
 

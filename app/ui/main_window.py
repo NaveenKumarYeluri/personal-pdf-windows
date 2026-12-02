@@ -354,6 +354,8 @@ class MainWindow(QMainWindow):
             "font_family": "Calibri",
             "font_size": 12,
         }
+        self._pre_pan_tool: str = "select"
+        self._pre_pan_mode: str = "view"
         self._active_editor: InPlaceTextEditor | None = None
         self._active_editor_page: PDFPageWidget | None = None
         self._suppress_add_text_revert: bool = False
@@ -1706,7 +1708,12 @@ class MainWindow(QMainWindow):
 
     def _set_active_tool(self, tool: str) -> None:
         tab = self.current_tab()
-        if tab and tool != self.tool_state["tool"]:
+        prev_tool = self.tool_state.get("tool", "select")
+        if tool == "pan" and prev_tool != "pan":
+            had_editor = bool(tab and any(pw.active_editor is not None for pw in tab.page_widgets))
+            self._pre_pan_tool = "edit_text" if (prev_tool == "add_text" and had_editor) else prev_tool
+            self._pre_pan_mode = self.ribbon.current_mode
+        if tab and tool != prev_tool:
             self._suppress_add_text_revert = True
             try:
                 tab.commit_any_active_editor()
@@ -1714,7 +1721,10 @@ class MainWindow(QMainWindow):
                 self._suppress_add_text_revert = False
             self._hide_floating_bar()
         self.tool_state["tool"] = tool
-        self.left_rail.btn_pan.setChecked(tool == "pan")
+        if tool == "pan":
+            self.left_rail.set_pan_active(True)
+        else:
+            self.left_rail.set_active_mode(self.ribbon.current_mode)
         if tool == "highlighter":
             self.tool_state["color"] = self._hl_color
             self.tool_state["width"] = self._hl_width
@@ -1753,6 +1763,18 @@ class MainWindow(QMainWindow):
 
     def _on_tool_action(self, action: str, extra: dict) -> None:
         tab = self.current_tab()
+        if action == "tool:pan_off":
+            mode = self.ribbon.current_mode
+            if mode == self._pre_pan_mode and self._pre_pan_tool != "pan":
+                restore = self._pre_pan_tool
+            elif mode == "edit":
+                restore = "edit_text"
+            elif mode == "annotate":
+                restore = "pen"
+            else:
+                restore = "select"
+            self._set_active_tool(restore)
+            return
         if action.startswith("tool:"):
             self._set_active_tool(action.split(":", 1)[1])
             return
