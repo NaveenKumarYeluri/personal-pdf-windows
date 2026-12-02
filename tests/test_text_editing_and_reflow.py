@@ -678,5 +678,67 @@ def test_extract_preserves_alignment_code_line_breaks_links_and_dark_box():
     assert "background-color: #333333" in ed.styleSheet().lower()
 
 
+def test_word_flow_preserves_images_dark_code_boxes_and_light_ink_contrast():
+    from PySide6.QtCore import QUrl
+    from PySide6.QtGui import QImage, QTextDocument
+    from PySide6.QtWidgets import QApplication
+    from app.core.pdf_engine import build_word_flow_document
+    from app.ui.dialogs import WordFlowDialog
+
+    _app = QApplication.instance() or QApplication([])
+    eng = PDFDocumentEngine(SQL_PDF.read_bytes(), "SQL.pdf")
+    wf_doc = build_word_flow_document(eng)
+    assert len(wf_doc.image_resources) == 20
+    assert len(wf_doc.image_order) == 20
+    assert "wf_img_p0_0.png" in wf_doc.initial_html
+    assert wf_doc.initial_html.index("Physically, SQL Server tables") < wf_doc.initial_html.index("wf_img_p0_0.png")
+    assert wf_doc.initial_html.index("wf_img_p0_0.png") < wf_doc.initial_html.index("In the Heap table")
+
+    dlg = WordFlowDialog(wf_doc.initial_html, image_resources=wf_doc.image_resources)
+    res_img = dlg.editor.document().resource(QTextDocument.ImageResource, QUrl("wf_img_p0_0.png"))
+    assert isinstance(res_img, QImage) and not res_img.isNull()
+
+    rebuilt = build_pdf_from_word_flow_html(
+        dlg.get_html(),
+        page_size=eng.get_page_size(0),
+        image_resources=wf_doc.image_resources,
+    )
+    d = pymupdf.open(stream=rebuilt, filetype="pdf")
+    total_imgs = sum(len(pg.get_image_info()) for pg in d)
+    assert total_imgs == 20
+    full_txt = "\n".join(pg.get_text("text") for pg in d)
+    assert "(OLAP)" in full_txt and "(RID)" in full_txt and "non-clustered" in full_txt
+    assert "\ufd3e" not in full_txt and "\ufd3f" not in full_txt and "\u2010" not in full_txt
+    assert "1. SELECT Obj.name" in full_txt
+    assert "FROM sys.allocation_units" in full_txt
+    assert "WHERE Obj.name" in full_txt
+    # Dark code background drawing must be painted behind the SQL code block
+    has_dark_box = any(
+        d_item.get("fill")
+        and max(d_item["fill"]) < 0.35
+        and d_item["rect"].width > 120
+        for pg in d
+        for d_item in pg.get_drawings()
+    )
+    assert has_dark_box
+    d.close()
+
+    # White ink inside a white-background paragraph must automatically darken to stay legible
+    contrast_pdf = build_pdf_from_word_flow_html(
+        '<div><p><span style="color:#ffffff;">Hidden White Ink</span></p></div>'
+    )
+    dc = pymupdf.open(stream=contrast_pdf, filetype="pdf")
+    spans = [
+        sp
+        for b in dc[0].get_text("dict")["blocks"]
+        if b["type"] == 0
+        for ln in b["lines"]
+        for sp in ln["spans"]
+    ]
+    assert any("Hidden White Ink" in s["text"] and s["color"] != 0xFFFFFF for s in spans)
+    dc.close()
+
+
+
 
 

@@ -2002,17 +2002,255 @@ def _transform_image_overlay(
     return buf.getvalue(), target_r
 
 
-def build_pdf_from_word_flow_html(raw_html: str, page_size: tuple[float, float] = (595.28, 841.89)) -> bytes:
+@dataclass
+class WordFlowDocument:
+    """Structured Word-Flow payload retaining block anchors, images, and reading order."""
+
+    initial_html: str
+    blocks: list[TextBlock]
+    image_resources: dict[str, bytes]
+    image_order: list[str]
+
+
+def _extract_image_png_bytes(doc: pymupdf.Document, page: pymupdf.Page, info: dict) -> bytes | None:
+    """Convert an embedded PDF image placement into valid PNG bytes, flattening CMYK and applying SMask."""
+    xref = int(info.get("xref") or 0)
+    if xref > 0:
+        try:
+            pix = pymupdf.Pixmap(doc, xref)
+            smask_xref = int(info.get("smask") or 0)
+            if not smask_xref:
+                kind, sval = doc.xref_get_key(xref, "SMask")
+                if kind == "xref" and sval:
+                    try:
+                        smask_xref = int(sval.split()[0])
+                    except (ValueError, IndexError):
+                        pass
+            if pix.colorspace is not None and pix.colorspace.n > 3:
+                pix = pymupdf.Pixmap(pymupdf.csRGB, pix)
+            if smask_xref > 0:
+                try:
+                    mask = pymupdf.Pixmap(doc, smask_xref)
+                    if mask.width == pix.width and mask.height == pix.height:
+                        pix = pymupdf.Pixmap(pix, mask)
+                except Exception:
+                    pass
+            return pix.tobytes("png")
+        except Exception:
+            pass
+    bbox = info.get("bbox")
+    if bbox:
+        try:
+            clip = pymupdf.Rect(bbox) & page.rect
+            if not clip.is_empty and clip.width >= 4.0 and clip.height >= 4.0:
+                return page.get_pixmap(clip=clip, dpi=150).tobytes("png")
+        except Exception:
+            pass
+    return None
+
+
+def build_word_flow_document(engine: PDFDocumentEngine) -> WordFlowDocument:
+    """
+    Extract continuous reading-order Word-Flow HTML across all pages while preserving
+    block anchors, embedded diagrams/images, dark code boxes, line breaks, and links.
+    """
+    doc = engine._get_preview_doc()
+    all_blocks: list[TextBlock] = []
+    image_resources: dict[str, bytes] = {}
+    image_order: list[str] = []
+    html_fragments: list[str] = []
+
+    for p_idx in range(engine.page_count):
+        if p_idx >= len(doc):
+            break
+        page = doc[p_idx]
+        page_w = float(page.rect.width)
+        page_h = float(page.rect.height)
+        max_img_w = max(120.0, page_w - 88.0)
+        max_img_h = max(140.0, page_h - 108.0)
+
+        page_items: list[tuple[float, float, int, str]] = []
+
+        # Collect embedded raster images cleanly in reading order
+        seen_boxes: list[tuple[float, float, float, float]] = []
+        img_counter = 0
+        for info in page.get_image_info(xrefs=True):
+            bbox = info.get("bbox")
+            if not bbox or len(bbox) < 4:
+                continue
+            bx0, by0, bx1, by1 = (float(bbox[0]), float(bbox[1]), float(bbox[2]), float(bbox[3]))
+            rw = bx1 - bx0
+            rh = by1 - by0
+            if rw < 8.0 or rh < 8.0:
+                continue
+            if any(
+                abs(bx0 - sx0) < 2.0 and abs(by0 - sy0) < 2.0 and abs(bx1 - sx1) < 2.0 and abs(by1 - sy1) < 2.0
+                for sx0, sy0, sx1, sy1 in seen_boxes
+            ):
+                continue
+            seen_boxes.append((bx0, by0, bx1, by1))
+            png_bytes = _extract_image_png_bytes(doc, page, info)
+            if not png_bytes:
+                continue
+            scale = min(1.0, max_img_w / rw, max_img_h / rh)
+            disp_w = max(12, int(round(rw * scale)))
+            disp_h = max(12, int(round(rh * scale)))
+            img_name = f"wf_img_p{p_idx}_{img_counter}.png"
+            img_counter += 1
+            image_resources[img_name] = png_bytes
+            image_order.append(img_name)
+            page_items.append(
+                (
+                    round(by0, 1),
+                    round(bx0, 1),
+                    1,
+                    f'<p><img src="{img_name}" width="{disp_w}" height="{disp_h}" /></p>',
+                )
+            )
+
+        for blk in engine.extract_text_blocks(p_idx):
+            blk_idx = len(all_blocks)
+            all_blocks.append(blk)
+            anchored = re.sub(
+                r"(<p\b[^>]*>)",
+                rf'\1<a name="wf_blk_{blk_idx}"></a>',
+                blk.html,
+                count=1,
+                flags=re.IGNORECASE,
+            )
+            if anchored == blk.html:
+                anchored = f'<p><a name="wf_blk_{blk_idx}"></a>{blk.html}</p>'
+            page_items.append((round(float(blk.rect[1]), 1), round(float(blk.rect[0]), 1), 0, anchored))
+
+        page_items.sort(key=lambda it: (it[0], it[1], it[2]))
+        for _y, _x, _k, frag in page_items:
+            html_fragments.append(frag)
+
+    return WordFlowDocument(
+        initial_html="".join(html_fragments),
+        blocks=all_blocks,
+        image_resources=image_resources,
+        image_order=image_order,
+    )
+
+
+def _prepare_word_flow_html_and_archive(
+    clean_html: str,
+    page_size: tuple[float, float],
+    image_resources: dict[str, bytes] | None,
+) -> tuple[str, str, pymupdf.Archive | None]:
+    """Prepare Story HTML, image Archive assets, image scaling, and light-ink contrast protection."""
+    import base64
+    from PIL import Image
+
+    base_css, arch = get_font_resources_for_html(clean_html)
+    w, h = page_size
+    max_w = max(80.0, w - 88.0)
+    max_h = max(80.0, h - 96.0)
+
+    resolved_imgs: dict[str, bytes] = dict(image_resources or {})
+    data_counter = 0
+
+    def _rewrite_img_tag(m: re.Match[str]) -> str:
+        nonlocal data_counter
+        attrs = m.group(1)
+        src_m = re.search(r"""src\s*=\s*(["'])([^"']+)\1""", attrs, re.IGNORECASE)
+        if not src_m:
+            return m.group(0)
+        src_val = src_m.group(2)
+        if src_val.startswith("data:image/"):
+            dm = re.match(r"data:image/([a-zA-Z0-9+.-]+);base64,(.+)", src_val, re.DOTALL | re.IGNORECASE)
+            if dm:
+                ext = dm.group(1).lower().replace("jpeg", "jpg").split("+")[0]
+                key = f"_wf_data_{data_counter}.{ext}"
+                data_counter += 1
+                try:
+                    resolved_imgs[key] = base64.b64decode(re.sub(r"\s+", "", dm.group(2)))
+                    attrs = attrs[: src_m.start(2)] + key + attrs[src_m.end(2) :]
+                    src_val = key
+                except Exception:
+                    pass
+
+        raw_img = resolved_imgs.get(src_val)
+        wm = re.search(r"""\bwidth\s*=\s*(["']?)(\d+(?:\.\d+)?)\1""", attrs, re.IGNORECASE)
+        hm = re.search(r"""\bheight\s*=\s*(["']?)(\d+(?:\.\d+)?)\1""", attrs, re.IGNORECASE)
+        cur_w = float(wm.group(2)) if wm else None
+        cur_h = float(hm.group(2)) if hm else None
+        if raw_img and (cur_w is None or cur_h is None):
+            try:
+                with Image.open(io.BytesIO(raw_img)) as im:
+                    iw, ih = im.size
+                if cur_w is None and cur_h is None:
+                    cur_w, cur_h = iw * 0.75, ih * 0.75
+                elif cur_w is None:
+                    cur_h_val = max(1.0, cur_h or 1.0)
+                    cur_w = cur_h_val * (iw / max(1, ih))
+                elif cur_h is None:
+                    cur_h = max(1.0, cur_w) * (ih / max(1, iw))
+            except Exception:
+                pass
+        if cur_w and cur_h:
+            scale = min(1.0, max_w / cur_w, max_h / cur_h)
+            nw = max(8, int(round(cur_w * scale)))
+            nh = max(8, int(round(cur_h * scale)))
+            attrs = re.sub(r"""\s*\b(?:width|height)\s*=\s*(["']?)\d+(?:\.\d+)?\1""", "", attrs, flags=re.IGNORECASE)
+            attrs = f'{attrs.rstrip()} width="{nw}" height="{nh}"'
+        return f"<img{attrs}>"
+
+    out_html = re.sub(r"<img\b([^>]*)>", _rewrite_img_tag, clean_html, flags=re.IGNORECASE)
+
+    if resolved_imgs:
+        used_srcs = {m.group(1) for m in re.finditer(r"""<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']""", out_html, re.IGNORECASE)}
+        to_embed = {k: v for k, v in resolved_imgs.items() if k in used_srcs}
+        if to_embed:
+            if arch is None:
+                arch = pymupdf.Archive()
+            for img_name, img_bytes in to_embed.items():
+                arch.add(img_bytes, img_name)
+
+    def _protect_paragraph(pm: re.Match[str]) -> str:
+        p_attrs, inner = pm.group(1), pm.group(2)
+        bg_m = re.search(r"background-color\s*:\s*(#[0-9a-fA-F]{6})", p_attrs, re.IGNORECASE)
+        if bg_m and PDFDocumentEngine._hex_luminance(bg_m.group(1)) < 0.55:
+            if "padding" not in p_attrs.lower():
+                if 'style="' in p_attrs.lower():
+                    p_attrs = re.sub(r'(style\s*=\s*")', r"\1padding:6pt 8pt; ", p_attrs, count=1, flags=re.IGNORECASE)
+                else:
+                    p_attrs = f'{p_attrs} style="padding:6pt 8pt;"'
+            return f"<p{p_attrs}>{inner}</p>"
+
+        def _darken_span_color(cm: re.Match[str]) -> str:
+            hx = cm.group(2)
+            return f"{cm.group(1)}#1e293b" if PDFDocumentEngine._hex_luminance(hx) > 0.82 else cm.group(0)
+
+        # Only darken very light text on white background when not wrapped inside its own dark background style
+        def _clean_span(sm: re.Match[str]) -> str:
+            st = sm.group(0)
+            s_bg = re.search(r"background-color\s*:\s*(#[0-9a-fA-F]{6})", st, re.IGNORECASE)
+            if s_bg and PDFDocumentEngine._hex_luminance(s_bg.group(1)) < 0.55:
+                return st
+            return re.sub(r"(?<![a-z-])(color\s*:\s*)(#[0-9a-fA-F]{6})", _darken_span_color, st, flags=re.IGNORECASE)
+
+        fixed_inner = re.sub(r"<span\b[^>]*>", _clean_span, inner, flags=re.IGNORECASE)
+        return f"<p{p_attrs}>{fixed_inner}</p>"
+
+    out_html = re.sub(r"<p\b([^>]*)>(.*?)</p>", _protect_paragraph, out_html, flags=re.DOTALL | re.IGNORECASE)
+    css = base_css + "\nbody { margin: 0; }\np { margin-bottom: 6pt; }\na { text-decoration: underline; }"
+    return out_html, css, arch
+
+
+def build_pdf_from_word_flow_html(
+    raw_html: str,
+    page_size: tuple[float, float] = (595.28, 841.89),
+    image_resources: dict[str, bytes] | None = None,
+) -> bytes:
     """
     Create a crisp multi-page vector PDF from continuous Word-Flow rich HTML
-    using MuPDF's Story pagination engine.
+    using MuPDF's Story pagination engine, preserving images, links, and contrast.
     """
-    import io
-
     clean = qt_html_to_clean_html(raw_html)
-    base_css, arch = get_font_resources_for_html(clean)
-    css = base_css + "\nbody { margin: 0; }\np { margin-bottom: 6pt; }"
-    story = pymupdf.Story(html=clean, user_css=css, archive=arch)
+    prepared_html, css, arch = _prepare_word_flow_html_and_archive(clean, page_size, image_resources)
+    story = pymupdf.Story(html=prepared_html, user_css=css, archive=arch)
 
     w, h = page_size
     mediabox = pymupdf.Rect(0, 0, w, h)
@@ -2034,7 +2272,7 @@ def build_pdf_from_word_flow_html(raw_html: str, page_size: tuple[float, float] 
         res_doc.subset_fonts()
     except Exception:
         pass
-    plain_source = html_lib.unescape(re.sub(r"<[^>]+>", " ", clean))
+    plain_source = html_lib.unescape(re.sub(r"<[^>]+>", " ", prepared_html))
     repair_pdf_tounicode_cmaps(res_doc, source_text=plain_source)
     out = res_doc.tobytes(deflate=True, garbage=3)
     res_doc.close()

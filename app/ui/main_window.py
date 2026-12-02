@@ -60,6 +60,7 @@ from app.core.models import SearchHit, StampItem, StickyNote, TextEditOp
 from app.core.pdf_engine import (
     PDFDocumentEngine,
     build_pdf_from_word_flow_html,
+    build_word_flow_document,
     create_blank_pdf_bytes,
     create_sample_pdf_bytes,
 )
@@ -2065,11 +2066,8 @@ class MainWindow(QMainWindow):
 
         elif action == "open_word_flow":
             tab.commit_any_active_editor()
-            blocks_html = []
-            for pno in range(tab.engine.page_count):
-                for blk in tab.engine.extract_text_blocks(pno):
-                    blocks_html.append(blk.html)
-            if not blocks_html and tab.engine.page_count > 0:
+            wf_doc = build_word_flow_document(tab.engine)
+            if not wf_doc.blocks and tab.engine.page_count > 0:
                 doc = tab.engine._get_preview_doc()
                 if any(pg.get_images() for pg in doc):
                     QMessageBox.information(
@@ -2079,10 +2077,18 @@ class MainWindow(QMainWindow):
                         "Use Add Text or Annotation tools to add overlays without replacing scanned pages.",
                     )
                     return
-            dlg = WordFlowDialog("".join(blocks_html) or "<p>Type document here...</p>", self)
+            dlg = WordFlowDialog(
+                wf_doc.initial_html or "<p>Type document here...</p>",
+                self,
+                image_resources=wf_doc.image_resources,
+            )
             if dlg.exec():
                 pw_pt, ph_pt = tab.engine.get_page_size(0)
-                new_pdf = build_pdf_from_word_flow_html(dlg.get_html(), page_size=(pw_pt, ph_pt))
+                new_pdf = build_pdf_from_word_flow_html(
+                    dlg.get_html(),
+                    page_size=(pw_pt, ph_pt),
+                    image_resources=wf_doc.image_resources,
+                )
                 self._replace_tab_document(tab, new_pdf)
 
         elif action == "export_png":

@@ -1268,17 +1268,33 @@ class StickyNoteDialog(QDialog):
 class WordFlowDialog(QDialog):
     """Continuous MS-Word-like rich document editor producing multi-page vector PDF via MuPDF Story."""
 
-    def __init__(self, initial_html: str, parent: QWidget | None = None):
+    def __init__(
+        self,
+        initial_html: str,
+        parent: QWidget | None = None,
+        image_resources: dict[str, bytes] | None = None,
+    ):
         super().__init__(parent)
         self.setWindowTitle("Word-Flow Document Editor (Continuous Multi-Page Reflow)")
         self.resize(860, 680)
         root = QVBoxLayout(self)
 
         self.editor = QTextEdit()
+        self.editor.setFont(QFont("Calibri", 12))
         self.editor.setStyleSheet(
             "background-color: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px;"
         )
+        if image_resources:
+            from PySide6.QtCore import QUrl
+            from PySide6.QtGui import QTextDocument
+
+            qdoc = self.editor.document()
+            for img_name, raw_bytes in image_resources.items():
+                qimg = QImage.fromData(raw_bytes)
+                if not qimg.isNull():
+                    qdoc.addResource(QTextDocument.ImageResource, QUrl(img_name), qimg)
         self.editor.setHtml(initial_html)
+        self._baseline_qt_html = self.editor.toHtml()
 
         self.fmt_bar = _RichFormatToolbar(
             self.editor, self, default_size=12, show_strike=False, show_list=False
@@ -1296,6 +1312,9 @@ class WordFlowDialog(QDialog):
         root.addWidget(self.fmt_bar)
         root.addWidget(self.editor, stretch=1)
         root.addWidget(_make_ok_cancel_buttons(self.accept, self.reject, "Apply to Document (Vector PDF)"))
+
+    def get_baseline_html(self) -> str:
+        return self._baseline_qt_html
 
     def get_html(self) -> str:
         return self.editor.toHtml()
