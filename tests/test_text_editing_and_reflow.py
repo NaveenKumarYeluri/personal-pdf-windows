@@ -645,4 +645,38 @@ def test_tounicode_cmap_repairs_parentheses_hyphens_and_spaces_across_fonts():
     d2.close()
 
 
+def test_extract_preserves_alignment_code_line_breaks_links_and_dark_box():
+    from PySide6.QtWidgets import QApplication
+    from app.ui.text_editor import InPlaceTextEditor
+
+    _app = QApplication.instance() or QApplication([])
+    eng = PDFDocumentEngine(SQL_PDF.read_bytes(), "SQL.pdf")
+
+    p0_blocks = eng.extract_text_blocks(0)
+    title = next(b for b in p0_blocks if "SQL Server Table Structure" in b.plain_text)
+    assert title.align == "center"
+    assert "text-align:center" in title.html
+
+    body = next(b for b in p0_blocks if "Physically, SQL Server tables" in b.plain_text)
+    assert body.align == "left"
+
+    heap_para = next(b for b in p0_blocks if "sys.partitions" in b.plain_text)
+    assert "https://docs.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-partitions-transact-sql" in heap_para.html
+
+    p4_blocks = eng.extract_text_blocks(4)
+    idx_title = next(b for b in p4_blocks if "SQL Server index structure" in b.plain_text)
+    assert idx_title.align == "center"
+
+    sql_blk = next(b for b in p4_blocks if "SELECT Obj.name" in b.plain_text)
+    assert "\n" in sql_blk.plain_text
+    assert "<br/>" in sql_blk.html
+    assert "FROM sys.allocation_units" in sql_blk.plain_text
+    assert "WHERE Obj.name" in sql_blk.plain_text
+    assert "background-color:#333333" in sql_blk.html.lower()
+
+    ed = InPlaceTextEditor(sql_blk, zoom=1.0)
+    assert "background-color: #333333" in ed.styleSheet().lower()
+
+
+
 

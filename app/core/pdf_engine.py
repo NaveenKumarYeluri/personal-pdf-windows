@@ -722,6 +722,7 @@ class PDFDocumentEngine:
 
         page = doc[page_idx]
         raw_dict = page.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT)
+        page_w, bg_fills, page_links = self._extract_page_visual_meta(page)
         if use_base:
             doc.close()
 
@@ -736,7 +737,14 @@ class PDFDocumentEngine:
             # Split block if a line inside it jumps dramatically in font size (heading vs body)
             sub_groups = self._split_block_on_heading_change(lines)
             for s_idx, group_lines in enumerate(sub_groups):
-                tb = self._build_text_block(page_idx, f"p{page_idx}_b{b_idx}_{s_idx}", group_lines)
+                tb = self._build_text_block(
+                    page_idx,
+                    f"p{page_idx}_b{b_idx}_{s_idx}",
+                    group_lines,
+                    page_width=page_w,
+                    bg_fills=bg_fills,
+                    page_links=page_links,
+                )
                 if tb is not None:
                     if not use_base and page_idx in self._preview_bates_boxes:
                         b_label, b_rect = self._preview_bates_boxes[page_idx]
@@ -773,11 +781,73 @@ class PDFDocumentEngine:
             prev_size = cur_size
         return groups
 
-    def _build_text_block(self, page_idx: int, block_id: str, lines: list[dict]) -> TextBlock | None:
+    @staticmethod
+    def _hex_luminance(hex_color: str) -> float:
+        c = (hex_color or "#000000").strip().lstrip("#")
+        if len(c) != 6:
+            return 0.0
+        try:
+            r = int(c[0:2], 16) / 255.0
+            g = int(c[2:4], 16) / 255.0
+            b = int(c[4:6], 16) / 255.0
+            return 0.299 * r + 0.587 * g + 0.114 * b
+        except ValueError:
+            return 0.0
+
+    @classmethod
+    def _extract_page_visual_meta(
+        cls, page: pymupdf.Page
+    ) -> tuple[
+        float,
+        list[tuple[tuple[float, float, float, float], str]],
+        list[tuple[tuple[float, float, float, float], str]],
+    ]:
+        """Collect page width, non-white filled background rects, and URI link boxes."""
+        page_w = float(page.rect.width)
+        bg_fills: list[tuple[tuple[float, float, float, float], str]] = []
+        try:
+            for d in page.get_drawings():
+                fill = d.get("fill")
+                r = d.get("rect")
+                if not fill or r is None or len(fill) < 3:
+                    continue
+                if float(r.width) < 10.0 or float(r.height) < 6.0:
+                    continue
+                hx = "#{:02x}{:02x}{:02x}".format(
+                    max(0, min(255, int(round(float(fill[0]) * 255)))),
+                    max(0, min(255, int(round(float(fill[1]) * 255)))),
+                    max(0, min(255, int(round(float(fill[2]) * 255)))),
+                )
+                if cls._hex_luminance(hx) < 0.85:
+                    bg_fills.append(((float(r.x0), float(r.y0), float(r.x1), float(r.y1)), hx))
+        except Exception:
+            pass
+        page_links: list[tuple[tuple[float, float, float, float], str]] = []
+        try:
+            for lk in page.get_links():
+                uri = lk.get("uri")
+                fr = lk.get("from")
+                if uri and fr is not None:
+                    page_links.append(((float(fr.x0), float(fr.y0), float(fr.x1), float(fr.y1)), str(uri)))
+        except Exception:
+            pass
+        return page_w, bg_fills, page_links
+
+    def _build_text_block(
+        self,
+        page_idx: int,
+        block_id: str,
+        lines: list[dict],
+        *,
+        page_width: float = 0.0,
+        bg_fills: list[tuple[tuple[float, float, float, float], str]] | None = None,
+        page_links: list[tuple[tuple[float, float, float, float], str]] | None = None,
+    ) -> TextBlock | None:
         all_spans: list[dict] = []
         x0 = y0 = float("inf")
         x1 = y1 = float("-inf")
         plain_lines: list[str] = []
+        line_boxes: list[tuple[float, float, float, float]] = []
 
         for ln in lines:
             lx0, ly0, lx1, ly1 = ln["bbox"]
@@ -788,6 +858,7 @@ class PDFDocumentEngine:
             y0 = min(y0, ly0)
             x1 = max(x1, lx1)
             y1 = max(y1, ly1)
+            line_boxes.append((float(lx0), float(ly0), float(lx1), float(ly1)))
             plain_lines.append(heal_pdf_text(line_chars).strip())
             for sp in ln.get("spans", []):
                 if sp.get("text"):
@@ -796,15 +867,45 @@ class PDFDocumentEngine:
         if not all_spans or not plain_lines:
             return None
 
-        # Join wrapped lines cleanly into paragraph string
-        joined_plain = ""
-        for part in plain_lines:
-            if not joined_plain:
-                joined_plain = part
-            elif joined_plain.endswith(("-", "–", "—")):
-                joined_plain += part
-            else:
-                joined_plain += " " + part
+        # Preserve explicit line breaks for monospace code blocks or multi-line structured text
+        mono_chars = 0
+        all_chars = 0
+        for sp in all_spans:
+            n_ch = len(sp.get("text", "").strip())
+            all_chars += n_ch
+            sp_fam, _, _ = resolve_pdf_font_name(sp.get("font", ""), int(sp.get("flags", 0)))
+            if (int(sp.get("flags", 0)) & 8) or sp_fam.lower() in {
+                "consolas",
+                "courier new",
+                "lucida console",
+                "cascadia code",
+                "cascadia mono",
+                "source code pro",
+                "fira code",
+                "dejavu sans mono",
+            }:
+                mono_chars += n_ch
+        is_mono_block = all_chars > 0 and (mono_chars / all_chars) >= 0.60
+        blk_w = max(1.0, float(x1 - x0))
+        short_internal = (
+            sum(1 for lb in line_boxes[:-1] if (lb[2] - x0) < blk_w * 0.72)
+            if len(line_boxes) >= 2
+            else 0
+        )
+        preserve_lines = is_mono_block or short_internal >= 1
+
+        # Join wrapped lines into paragraph string (or keep newlines when line breaks are intentional)
+        if preserve_lines:
+            joined_plain = "\n".join(plain_lines)
+        else:
+            joined_plain = ""
+            for part in plain_lines:
+                if not joined_plain:
+                    joined_plain = part
+                elif joined_plain.endswith(("-", "–", "—")):
+                    joined_plain += part
+                else:
+                    joined_plain += " " + part
 
         # Compute dominant font, size, weight, italic, and color weighted by char count
         font_weights: dict[str, int] = {}
@@ -853,10 +954,53 @@ class PDFDocumentEngine:
         else:
             lh_ratio = 1.22
 
-        # Build rich inline HTML preserving inline bold/italic/color runs; merge adjacent matching spans first
+        # Detect horizontal block alignment relative to page width
+        dom_align = "left"
+        if page_width > 0 and line_boxes:
+            all_mid_centered = all(
+                abs(((lb[0] + lb[2]) / 2.0) - (page_width / 2.0)) <= 22.0
+                and lb[0] > page_width * 0.14
+                and (page_width - lb[2]) > page_width * 0.14
+                for lb in line_boxes
+            )
+            if all_mid_centered:
+                if len(line_boxes) == 1:
+                    dom_align = "center"
+                else:
+                    x0_spread = max(lb[0] for lb in line_boxes) - min(lb[0] for lb in line_boxes)
+                    x1_spread = max(lb[2] for lb in line_boxes) - min(lb[2] for lb in line_boxes)
+                    if not (x0_spread < 2.0 and x1_spread > 12.0):
+                        dom_align = "center"
+            if dom_align == "left" and all(
+                lb[0] > page_width * 0.50 and (page_width - lb[2]) < page_width * 0.14
+                for lb in line_boxes
+            ):
+                if len(line_boxes) == 1 or (max(lb[2] for lb in line_boxes) - min(lb[2] for lb in line_boxes)) < 6.0:
+                    dom_align = "right"
+
+        # Detect dark background fill behind block so light-colored text remains visible
+        bg_color_hex = ""
+        if bg_fills:
+            blk_rect = pymupdf.Rect(x0, y0, x1, y1)
+            blk_area = max(1.0, blk_rect.get_area())
+            area_by_hex: dict[str, float] = {}
+            for f_rect, f_hex in bg_fills:
+                inter = blk_rect & pymupdf.Rect(f_rect)
+                if not inter.is_empty:
+                    area_by_hex[f_hex] = area_by_hex.get(f_hex, 0.0) + inter.get_area()
+            if area_by_hex:
+                best_hex, best_area = max(area_by_hex.items(), key=lambda kv: kv[1])
+                dom_light = self._hex_luminance(dom_color) > 0.78
+                bg_dark = self._hex_luminance(best_hex) < 0.55
+                if (bg_dark and best_area >= 0.30 * blk_area) or (
+                    dom_light and bg_dark and best_area >= 0.12 * blk_area
+                ):
+                    bg_color_hex = best_hex
+
+        # Build rich inline HTML preserving bold/italic/color/link runs; merge adjacent matching spans first
         html_runs: list[str] = []
-        for l_idx, ln in enumerate(lines):
-            merged_spans: list[tuple[bool, bool, str, list[str]]] = []
+        for ln in lines:
+            merged_spans: list[tuple[bool, bool, str, str, list[str]]] = []
             for sp in ln.get("spans", []):
                 sp_txt = sp.get("text", "")
                 if not sp_txt:
@@ -866,28 +1010,45 @@ class PDFDocumentEngine:
                 is_b = is_b or bool(flags & 16)
                 is_i = is_i or bool(flags & 2)
                 c_hex = f"#{int(sp.get('color', 0)):06x}".lower()
-                if merged_spans and merged_spans[-1][:3] == (is_b, is_i, c_hex):
-                    merged_spans[-1][3].append(sp_txt)
+                sp_uri = ""
+                if page_links:
+                    sb = sp.get("bbox")
+                    if sb:
+                        cx = (float(sb[0]) + float(sb[2])) / 2.0
+                        cy = (float(sb[1]) + float(sb[3])) / 2.0
+                        for lr, luri in page_links:
+                            if lr[0] <= cx <= lr[2] and lr[1] <= cy <= lr[3]:
+                                sp_uri = luri
+                                break
+                if merged_spans and merged_spans[-1][:4] == (is_b, is_i, c_hex, sp_uri):
+                    merged_spans[-1][4].append(sp_txt)
                 else:
-                    merged_spans.append((is_b, is_i, c_hex, [sp_txt]))
+                    merged_spans.append((is_b, is_i, c_hex, sp_uri, [sp_txt]))
 
             line_html = []
-            for is_b, is_i, c_hex, parts in merged_spans:
+            for is_b, is_i, c_hex, sp_uri, parts in merged_spans:
                 raw_txt = heal_pdf_text("".join(parts))
                 if not raw_txt:
                     continue
                 frag = html_lib.escape(raw_txt)
+                if preserve_lines and "  " in raw_txt:
+                    frag = re.sub(r" {2,}", lambda m: "&nbsp;" * (len(m.group(0)) - 1) + " ", frag)
                 if is_b != dom_bold:
                     frag = f"<b>{frag}</b>" if is_b else f'<span style="font-weight:normal;">{frag}</span>'
                 if is_i != dom_italic:
                     frag = f"<i>{frag}</i>" if is_i else f'<span style="font-style:normal;">{frag}</span>'
-                if c_hex != dom_color.lower():
+                if sp_uri:
+                    frag = f'<a href="{html_lib.escape(sp_uri)}" style="color:{c_hex};">{frag}</a>'
+                elif c_hex != dom_color.lower():
                     frag = f'<span style="color:{c_hex};">{frag}</span>'
                 line_html.append(frag)
             joined_line = "".join(line_html).strip()
             if joined_line:
-                if html_runs and not html_runs[-1].endswith("-"):
-                    html_runs.append(" ")
+                if html_runs:
+                    if preserve_lines:
+                        html_runs.append("<br/>")
+                    elif not html_runs[-1].endswith("-"):
+                        html_runs.append(" ")
                 html_runs.append(joined_line)
 
         inner_html = "".join(html_runs)
@@ -895,10 +1056,17 @@ class PDFDocumentEngine:
             inner_html = f"<b>{inner_html}</b>"
         if dom_italic:
             inner_html = f"<i>{inner_html}</i>"
+        p_styles: list[str] = []
+        if dom_align != "left":
+            p_styles.append(f"text-align:{dom_align};")
+        if bg_color_hex:
+            p_styles.append(f"background-color:{bg_color_hex};")
+        p_attr = f' style="{"".join(p_styles)}"' if p_styles else ""
+        div_extra = f"background-color:{bg_color_hex};" if bg_color_hex else ""
         rich_html = (
             f"<div style=\"font-family:'{html_lib.escape(dom_font)}',sans-serif;"
-            f'font-size:{dom_size:.1f}pt;color:{dom_color};line-height:{lh_ratio:.2f};">'
-            f"<p>{inner_html}</p></div>"
+            f'font-size:{dom_size:.1f}pt;color:{dom_color};line-height:{lh_ratio:.2f};{div_extra}">'
+            f"<p{p_attr}>{inner_html}</p></div>"
         )
 
         return TextBlock(
@@ -913,6 +1081,7 @@ class PDFDocumentEngine:
             is_italic=dom_italic,
             color_hex=dom_color,
             line_height_ratio=lh_ratio,
+            align=dom_align,
             base_page_idx=page_idx,
             base_block_id=block_id,
             base_rect=(float(x0), float(y0), float(x1), float(y1)),

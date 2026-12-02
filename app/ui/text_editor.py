@@ -51,12 +51,26 @@ class InPlaceTextEditor(QTextEdit):
         self.setLineWrapMode(QTextEdit.WidgetWidth)
         self.setTabChangesFocus(False)
 
+        import re as _re
+
+        bg_m = _re.search(r"background-color\s*:\s*(#[0-9a-fA-F]{6})", block.html or "", _re.IGNORECASE)
+        editor_bg = bg_m.group(1) if bg_m else "#ffffff"
+        if not bg_m:
+            raw_c = (block.color_hex or "#000000").strip().lstrip("#")
+            if len(raw_c) == 6:
+                try:
+                    lum = (0.299 * int(raw_c[0:2], 16) + 0.587 * int(raw_c[2:4], 16) + 0.114 * int(raw_c[4:6], 16)) / 255.0
+                    if lum > 0.80:
+                        editor_bg = "#333333"
+                except ValueError:
+                    pass
+
         # Compact margins matching PDF coordinates 1:1
         self.document().setDocumentMargin(2.0)
         self.setStyleSheet(
             f"""
             QTextEdit {{
-                background-color: #ffffff;
+                background-color: {editor_bg};
                 color: {block.color_hex};
                 border: 2px solid {accent_color};
                 border-radius: 2px;
