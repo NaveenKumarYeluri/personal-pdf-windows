@@ -304,6 +304,181 @@ def _read_font_bytes(file_ref: str) -> bytes | None:
         return None
 
 
+_COLLISION_UNICODE_REMAP: dict[int, int] = {
+    0xFD3E: 0x0028,  # (  (Segoe UI GID collision with Arabic ornate left parenthesis)
+    0xFD3F: 0x0029,  # )  (Segoe UI GID collision with Arabic ornate right parenthesis)
+    0x00A0: 0x0020,  # space (NBSP collision in Arial/Times New Roman/Consolas/Georgia)
+    0x00AD: 0x002D,  # -  (soft hyphen collision in Arial/Times New Roman/Courier New)
+    0x2010: 0x002D,  # -  (Unicode hyphen collision in Segoe UI/Consolas)
+    0x2011: 0x002D,  # -  (non-breaking hyphen collision)
+}
+
+
+def collect_tounicode_xrefs(doc: pymupdf.Document) -> set[int]:
+    """Return the set of existing ToUnicode stream xrefs currently present in doc."""
+    xrefs: set[int] = set()
+    for xref in range(1, doc.xref_length()):
+        try:
+            kind, val = doc.xref_get_key(xref, "ToUnicode")
+        except Exception:
+            continue
+        if kind == "xref" and val:
+            try:
+                xrefs.add(int(val.split()[0]))
+            except (ValueError, IndexError):
+                pass
+    return xrefs
+
+
+def _emit_cmap_sections(
+    bf_ranges: list[tuple[int, int, str, int]],
+    bf_chars: list[tuple[str, str]],
+) -> list[str]:
+    """Serialize beginbfrange and beginbfchar entries into <=100-entry CMap chunks."""
+    parts: list[str] = []
+    for start in range(0, len(bf_ranges), 100):
+        chunk = bf_ranges[start : start + 100]
+        parts.append(f"{len(chunk)} beginbfrange\n")
+        for lo_i, hi_i, dst_h, cid_w in chunk:
+            parts.append(f"<{lo_i:0{cid_w}x}> <{hi_i:0{cid_w}x}> <{dst_h}>\n")
+        parts.append("endbfrange\n")
+    for start in range(0, len(bf_chars), 100):
+        chunk = bf_chars[start : start + 100]
+        parts.append(f"{len(chunk)} beginbfchar\n")
+        for src_h, dst_h in chunk:
+            parts.append(f"<{src_h}> <{dst_h}>\n")
+        parts.append("endbfchar\n")
+    return parts
+
+
+def repair_pdf_tounicode_cmaps(
+    doc: pymupdf.Document,
+    source_text: str = "",
+    skip_xrefs: set[int] | None = None,
+) -> int:
+    """
+    Fix MuPDF ToUnicode CMap glyph-index collisions after font subsetting.
+
+    Windows fonts share glyph IDs between ASCII punctuation/spaces and higher
+    Unicode codepoints (e.g. Segoe UI maps '(' / ')' GIDs to U+FD3E / U+FD3F;
+    Arial/Consolas map '-' / ' ' to U+2010 / U+00AD / U+00A0). When those higher
+    codepoints did not intentionally appear in source_text, rewrite the newly
+    embedded ToUnicode entries back to ASCII so extracted/searched text stays clean.
+    """
+    active_remap: dict[int, int] = {}
+    for bad_cp, good_cp in _COLLISION_UNICODE_REMAP.items():
+        if bad_cp == 0x00A0:
+            if "\u00a0" not in source_text or " " in source_text:
+                active_remap[bad_cp] = good_cp
+        elif chr(bad_cp) not in source_text:
+            active_remap[bad_cp] = good_cp
+    if not active_remap:
+        return 0
+
+    repaired = 0
+    seen_tu: set[int] = set()
+    hex_tok_re = re.compile(r"<([0-9a-fA-F]+)>")
+    range_item_re = re.compile(r"<([0-9a-fA-F]+)>|\[([^\]]*)\]")
+    sec_re = re.compile(
+        r"(\d+)\s+(beginbfchar|beginbfrange)\s+(.*?)\s+(endbfchar|endbfrange)",
+        re.DOTALL,
+    )
+
+    for xref in range(1, doc.xref_length()):
+        try:
+            kind, val = doc.xref_get_key(xref, "ToUnicode")
+        except Exception:
+            continue
+        if kind != "xref" or not val:
+            continue
+        try:
+            tu_xref = int(val.split()[0])
+        except (ValueError, IndexError):
+            continue
+        if tu_xref in seen_tu or (skip_xrefs and tu_xref in skip_xrefs):
+            continue
+        seen_tu.add(tu_xref)
+
+        try:
+            raw_bytes = doc.xref_stream(tu_xref)
+        except Exception:
+            continue
+        if not raw_bytes:
+            continue
+        cmap_txt = raw_bytes.decode("latin1", errors="replace")
+
+        changed = False
+        out_parts: list[str] = []
+        pos = 0
+
+        for sm in sec_re.finditer(cmap_txt):
+            sec_kind = sm.group(2)
+            body = sm.group(3)
+            bf_chars: list[tuple[str, str]] = []
+            bf_ranges: list[tuple[int, int, str, int]] = []
+            sec_changed = False
+
+            if sec_kind == "beginbfchar":
+                tokens = hex_tok_re.findall(body)
+                for i in range(0, len(tokens) - 1, 2):
+                    src_h, dst_h = tokens[i], tokens[i + 1]
+                    if len(dst_h) == 4:
+                        dst_cp = int(dst_h, 16)
+                        if dst_cp in active_remap:
+                            dst_h = f"{active_remap[dst_cp]:04x}"
+                            sec_changed = True
+                    bf_chars.append((src_h, dst_h))
+            else:
+                items = list(range_item_re.finditer(body))
+                idx = 0
+                while idx + 2 < len(items):
+                    m_lo, m_hi, m_dst = items[idx], items[idx + 1], items[idx + 2]
+                    idx += 3
+                    lo_h = m_lo.group(1) or "0000"
+                    hi_h = m_hi.group(1) or lo_h
+                    lo_i = int(lo_h, 16)
+                    hi_i = int(hi_h, 16)
+                    cid_w = max(4, len(lo_h))
+                    if m_dst.group(1) is not None:
+                        dst_h = m_dst.group(1)
+                        if len(dst_h) == 4:
+                            dst_start = int(dst_h, 16)
+                            span_len = hi_i - lo_i + 1
+                            if any((dst_start + k) in active_remap for k in range(span_len)):
+                                sec_changed = True
+                                for k in range(span_len):
+                                    orig_cp = dst_start + k
+                                    new_cp = active_remap.get(orig_cp, orig_cp)
+                                    bf_chars.append((f"{lo_i + k:0{cid_w}x}", f"{new_cp:04x}"))
+                            else:
+                                bf_ranges.append((lo_i, hi_i, dst_h, cid_w))
+                        else:
+                            bf_ranges.append((lo_i, hi_i, dst_h, cid_w))
+                    else:
+                        arr_tokens = hex_tok_re.findall(m_dst.group(2) or "")
+                        for k, dst_h in enumerate(arr_tokens):
+                            if len(dst_h) == 4:
+                                dst_cp = int(dst_h, 16)
+                                if dst_cp in active_remap:
+                                    dst_h = f"{active_remap[dst_cp]:04x}"
+                                    sec_changed = True
+                            bf_chars.append((f"{lo_i + k:0{cid_w}x}", dst_h))
+
+            if not sec_changed:
+                continue
+            changed = True
+            out_parts.append(cmap_txt[pos : sm.start()])
+            out_parts.extend(_emit_cmap_sections(bf_ranges, bf_chars))
+            pos = sm.end()
+
+        if changed:
+            out_parts.append(cmap_txt[pos:])
+            doc.update_stream(tu_xref, "".join(out_parts).encode("latin1"))
+            repaired += 1
+
+    return repaired
+
+
 def _font_variants_for_family(family: str) -> tuple[str, str, str, str]:
     # Windows calibri.ttf substitutes 'ti' -> U+019F in MuPDF HarfBuzz PDF export;
     # map Calibri PDF export to Segoe UI so exported PDFs stay 100% searchable & clean.

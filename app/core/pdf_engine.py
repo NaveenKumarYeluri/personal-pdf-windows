@@ -21,8 +21,10 @@ from app.core.document_ops import (
 )
 from app.core.fonts import (
     build_mupdf_font_css,
+    collect_tounicode_xrefs,
     get_font_resources_for_html,
     get_windows_font_archive,
+    repair_pdf_tounicode_cmaps,
     resolve_mupdf_font,
     resolve_pdf_font_name,
 )
@@ -1053,6 +1055,7 @@ class PDFDocumentEngine:
         multi-page overflow cascades.
         """
         doc = pymupdf.open(stream=src_bytes, filetype="pdf")
+        pre_tounicode_xrefs = collect_tounicode_xrefs(doc)
         self._preview_flow_blocks.clear()
         self._modified_pages.clear()
 
@@ -1591,6 +1594,12 @@ class PDFDocumentEngine:
             doc.subset_fonts()
         except Exception:
             pass
+        edited_source_text = "\n".join(
+            f"{op.new_text}\n{html_lib.unescape(re.sub(r'<[^>]+>', ' ', op.new_html))}"
+            for ops in self.in_place_edits.values()
+            for op in ops.values()
+        )
+        repair_pdf_tounicode_cmaps(doc, source_text=edited_source_text, skip_xrefs=pre_tounicode_xrefs)
         out = doc.tobytes(deflate=True, garbage=3)
         doc.close()
         return out
@@ -1614,6 +1623,7 @@ class PDFDocumentEngine:
             else self.base_pdf_bytes
         )
         doc = pymupdf.open(stream=working_bytes, filetype="pdf")
+        pre_tounicode_xrefs = collect_tounicode_xrefs(doc)
         if self.form_values:
             self._apply_form_values_to_doc(doc)
 
@@ -1782,6 +1792,15 @@ class PDFDocumentEngine:
             doc.subset_fonts()
         except Exception:
             pass
+        overlay_source_text = "\n".join(
+            [
+                html_lib.unescape(re.sub(r"<[^>]+>", " ", f"{getattr(tb, 'text', '')} {getattr(tb, 'html', '')}"))
+                for tbs in self.text_boxes.values()
+                for tb in tbs
+            ]
+            + [getattr(st, "text", "") for stps in self.stamps.values() for st in stps]
+        )
+        repair_pdf_tounicode_cmaps(doc, source_text=overlay_source_text, skip_xrefs=pre_tounicode_xrefs)
         out = doc.tobytes(deflate=True, garbage=3)
         doc.close()
         return out
@@ -1846,6 +1865,8 @@ def build_pdf_from_word_flow_html(raw_html: str, page_size: tuple[float, float] 
         res_doc.subset_fonts()
     except Exception:
         pass
+    plain_source = html_lib.unescape(re.sub(r"<[^>]+>", " ", clean))
+    repair_pdf_tounicode_cmaps(res_doc, source_text=plain_source)
     out = res_doc.tobytes(deflate=True, garbage=3)
     res_doc.close()
     return out

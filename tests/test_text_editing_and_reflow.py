@@ -601,3 +601,48 @@ def test_find_block_at_prefers_new_overlapping_block():
     assert "Inline Tag" in hit.plain_text
 
 
+def test_tounicode_cmap_repairs_parentheses_hyphens_and_spaces_across_fonts():
+    sample_phrase = "(OLAP) (RID) (IAM) varchar(max) non-clustered implementation 100-200"
+    for fam in ("Calibri", "Arial", "Times New Roman", "Consolas"):
+        html = (
+            f"<div style=\"font-family:'{fam}',sans-serif;font-size:11pt;color:#000000;\">"
+            f"<p>{sample_phrase}</p></div>"
+        )
+        pdf_bytes = build_pdf_from_word_flow_html(html)
+        doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+        extracted = " ".join(doc[0].get_text("text").split())
+        assert extracted == sample_phrase
+        for bad in ("\ufd3e", "\ufd3f", "\u2010", "\u00a0", "\u00ad", "\u019f"):
+            assert bad not in doc[0].get_text("text")
+        assert len(doc[0].search_for("(OLAP)")) == 1
+        assert len(doc[0].search_for("non-clustered")) == 1
+        doc.close()
+
+    # In-place edits with Calibri must also export clean parentheses and hyphens
+    sample = create_sample_pdf_bytes()
+    eng = PDFDocumentEngine(sample, "tounicode_inplace.pdf")
+    blk = eng.extract_text_blocks(0)[1]
+    op = TextEditOp(
+        edit_id="cmap_ip",
+        page_idx=0,
+        orig_rect=blk.rect,
+        target_rect=blk.rect,
+        original_text=blk.plain_text,
+        original_html=blk.html,
+        new_text="Added (OLAP) and non-clustered check.",
+        new_html='<div style="font-family:Calibri,sans-serif;font-size:11pt;color:#000000;"><p>Added (OLAP) and non-clustered check.</p></div>',
+        font_family="Calibri",
+        font_size=11.0,
+        color_hex="#000000",
+        block_id=blk.block_id,
+    )
+    eng.set_in_place_edit(op)
+    final_pdf = eng.build_final_pdf_bytes()
+    d2 = pymupdf.open(stream=final_pdf, filetype="pdf")
+    p0_txt = d2[0].get_text("text")
+    assert "Added (OLAP) and non-clustered check." in " ".join(p0_txt.split())
+    assert "\ufd3e" not in p0_txt and "\ufd3f" not in p0_txt and "\u2010" not in p0_txt
+    d2.close()
+
+
+
