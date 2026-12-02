@@ -2891,4 +2891,58 @@ def test_pan_button_exclusivity_across_modes_and_toggle_off(qtbot):
     assert win.tool_state["tool"] == "select"
 
 
+def test_word_flow_non_destructive_edit_preserves_images_sql_links_and_undo(qtbot, monkeypatch):
+    from pathlib import Path
+    from PySide6.QtGui import QTextCursor
+    from PySide6.QtWidgets import QDialog
+    from app.ui.dialogs import WordFlowDialog
+
+    sql_path = Path(__file__).resolve().parent / "fixtures" / "SQL Server Advanced Concepts.pdf"
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.open_pdf_bytes(sql_path.read_bytes(), "SQL Server Advanced Concepts.pdf")
+    assert tab is not None and tab.engine.page_count == 13
+
+    def _edit_first_para_exec(dlg_self):
+        cur = dlg_self.editor.document().find("Physically, SQL Server tables")
+        assert not cur.isNull()
+        cur.clearSelection()
+        cur.movePosition(QTextCursor.EndOfBlock)
+        cur.insertText(" Added non-clustered (OLAP) sentence via Word-Flow.")
+        return QDialog.Accepted
+
+    monkeypatch.setattr(WordFlowDialog, "exec", _edit_first_para_exec)
+    win._on_tool_action("open_word_flow", {})
+
+    # Must map ONLY the edited paragraph via non-destructive in-place edit
+    assert list(tab.engine.in_place_edits.keys()) == [0]
+    assert len(tab.engine.in_place_edits[0]) == 1
+    assert tab.undo_stack and tab.undo_stack[-1].kind == "batch_in_place_edits"
+
+    saved = tab.engine.build_final_pdf_bytes()
+    doc = pymupdf.open(stream=saved, filetype="pdf")
+    assert len(doc) == 13
+    assert sum(len(pg.get_image_info()) for pg in doc) == 20
+    p0_txt = doc[0].get_text("text")
+    assert "Added non-clustered (OLAP) sentence via Word-Flow." in " ".join(p0_txt.split())
+    assert "\ufd3e" not in p0_txt and "\ufd3f" not in p0_txt and "\u2010" not in p0_txt
+    assert any("sys-partitions" in (lk.get("uri") or "") for lk in doc[0].get_links())
+    p4_txt = doc[4].get_text("text")
+    assert all(tok in p4_txt for tok in ("1. SELECT Obj.name", "FROM sys.allocation_units", "WHERE Obj.name"))
+    doc.close()
+
+    # Undo & Redo cleanly revert and re-apply Word-Flow edits
+    win.undo()
+    assert not any(v for v in tab.engine.in_place_edits.values())
+    restored = tab.engine.build_final_pdf_bytes()
+    d_undo = pymupdf.open(stream=restored, filetype="pdf")
+    assert "Added non-clustered (OLAP) sentence" not in " ".join(d_undo[0].get_text("text").split())
+    d_undo.close()
+
+    win.redo()
+    assert len(tab.engine.in_place_edits.get(0, {})) == 1
+
+
+
 

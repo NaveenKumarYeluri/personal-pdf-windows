@@ -63,6 +63,7 @@ from app.core.pdf_engine import (
     build_word_flow_document,
     create_blank_pdf_bytes,
     create_sample_pdf_bytes,
+    plan_word_flow_edits,
 )
 from app.ui.dialogs import (
     BatesDialog,
@@ -2083,13 +2084,44 @@ class MainWindow(QMainWindow):
                 image_resources=wf_doc.image_resources,
             )
             if dlg.exec():
-                pw_pt, ph_pt = tab.engine.get_page_size(0)
-                new_pdf = build_pdf_from_word_flow_html(
+                planned_changes = plan_word_flow_edits(
+                    dlg.get_baseline_html(),
                     dlg.get_html(),
-                    page_size=(pw_pt, ph_pt),
-                    image_resources=wf_doc.image_resources,
+                    wf_doc,
+                    existing_edits=tab.engine.in_place_edits,
                 )
-                self._replace_tab_document(tab, new_pdf)
+                if planned_changes is not None:
+                    if not planned_changes:
+                        self.status_bar.showMessage("No changes made in Word-Flow Editor.")
+                        return
+                    for new_op, _prev_op in planned_changes:
+                        tab.engine.set_in_place_edit(new_op)
+                    tab.undo_stack.append(
+                        _UndoEntry(
+                            kind="batch_in_place_edits",
+                            page_idx=planned_changes[0][0].page_idx,
+                            payload=planned_changes,
+                            previous_payload=planned_changes,
+                            action="batch_in_place_edits",
+                        )
+                    )
+                    tab.redo_stack.clear()
+                    self._rebuild_tab_pages(tab)
+                    self._set_tab_dirty(tab, True)
+                    self.sidebar.refresh_annotations()
+                    self.sidebar.refresh_thumbnails()
+                    self._refresh_tab_search_after_doc_change(tab)
+                    self.status_bar.showMessage(
+                        f"Applied Word-Flow changes to {len(planned_changes)} text block(s)."
+                    )
+                else:
+                    pw_pt, ph_pt = tab.engine.get_page_size(0)
+                    new_pdf = build_pdf_from_word_flow_html(
+                        dlg.get_html(),
+                        page_size=(pw_pt, ph_pt),
+                        image_resources=wf_doc.image_resources,
+                    )
+                    self._replace_tab_document(tab, new_pdf)
 
         elif action == "export_png":
             cur_bytes = tab.engine.build_final_pdf_bytes()

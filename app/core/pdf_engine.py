@@ -2010,6 +2010,7 @@ class WordFlowDocument:
     blocks: list[TextBlock]
     image_resources: dict[str, bytes]
     image_order: list[str]
+    landmark_order: list[tuple[str, object]] | None = None
 
 
 def _extract_image_png_bytes(doc: pymupdf.Document, page: pymupdf.Page, info: dict) -> bytes | None:
@@ -2058,6 +2059,7 @@ def build_word_flow_document(engine: PDFDocumentEngine) -> WordFlowDocument:
     all_blocks: list[TextBlock] = []
     image_resources: dict[str, bytes] = {}
     image_order: list[str] = []
+    landmark_order: list[tuple[str, object]] = []
     html_fragments: list[str] = []
 
     for p_idx in range(engine.page_count):
@@ -2069,7 +2071,7 @@ def build_word_flow_document(engine: PDFDocumentEngine) -> WordFlowDocument:
         max_img_w = max(120.0, page_w - 88.0)
         max_img_h = max(140.0, page_h - 108.0)
 
-        page_items: list[tuple[float, float, int, str]] = []
+        page_items: list[tuple[float, float, int, tuple[str, object], str]] = []
 
         # Collect embedded raster images cleanly in reading order
         seen_boxes: list[tuple[float, float, float, float]] = []
@@ -2098,12 +2100,12 @@ def build_word_flow_document(engine: PDFDocumentEngine) -> WordFlowDocument:
             img_name = f"wf_img_p{p_idx}_{img_counter}.png"
             img_counter += 1
             image_resources[img_name] = png_bytes
-            image_order.append(img_name)
             page_items.append(
                 (
                     round(by0, 1),
                     round(bx0, 1),
                     1,
+                    ("img", img_name),
                     f'<p><img src="{img_name}" width="{disp_w}" height="{disp_h}" /></p>',
                 )
             )
@@ -2120,10 +2122,15 @@ def build_word_flow_document(engine: PDFDocumentEngine) -> WordFlowDocument:
             )
             if anchored == blk.html:
                 anchored = f'<p><a name="wf_blk_{blk_idx}"></a>{blk.html}</p>'
-            page_items.append((round(float(blk.rect[1]), 1), round(float(blk.rect[0]), 1), 0, anchored))
+            page_items.append(
+                (round(float(blk.rect[1]), 1), round(float(blk.rect[0]), 1), 0, ("blk", blk_idx), anchored)
+            )
 
         page_items.sort(key=lambda it: (it[0], it[1], it[2]))
-        for _y, _x, _k, frag in page_items:
+        for _y, _x, _k, lm, frag in page_items:
+            if lm[0] == "img":
+                image_order.append(str(lm[1]))
+            landmark_order.append(lm)
             html_fragments.append(frag)
 
     return WordFlowDocument(
@@ -2131,6 +2138,7 @@ def build_word_flow_document(engine: PDFDocumentEngine) -> WordFlowDocument:
         blocks=all_blocks,
         image_resources=image_resources,
         image_order=image_order,
+        landmark_order=landmark_order,
     )
 
 
@@ -2237,6 +2245,374 @@ def _prepare_word_flow_html_and_archive(
     out_html = re.sub(r"<p\b([^>]*)>(.*?)</p>", _protect_paragraph, out_html, flags=re.DOTALL | re.IGNORECASE)
     css = base_css + "\nbody { margin: 0; }\np { margin-bottom: 6pt; }\na { text-decoration: underline; }"
     return out_html, css, arch
+
+
+def _parse_qt_body_chunks(qt_html: str) -> list[dict]:
+    """Parse top-level blocks inside <body> of QTextEdit HTML into structured chunk dicts."""
+    from html.parser import HTMLParser
+
+    void_tags = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+
+    class _Parser(HTMLParser):
+        def __init__(self) -> None:
+            super().__init__(convert_charrefs=False)
+            self.in_body = False
+            self.depth = 0
+            self.cur_buf: list[str] = []
+            self.cur_anchors: list[int] = []
+            self.cur_imgs: list[str] = []
+            self.cur_text: list[str] = []
+            self.chunks: list[dict] = []
+
+        @staticmethod
+        def _fmt_attrs(attrs: list[tuple[str, str | None]]) -> str:
+            parts: list[str] = []
+            for k, v in attrs:
+                if v is None:
+                    parts.append(k)
+                else:
+                    parts.append(f'{k}="{html_lib.escape(v, quote=True)}"')
+            return (" " + " ".join(parts)) if parts else ""
+
+        def _flush(self) -> None:
+            raw_html = "".join(self.cur_buf).strip()
+            if raw_html:
+                anchor_free = re.sub(
+                    r'<a\b[^>]*name=["\']wf_blk_\d+["\'][^>]*>\s*</a>',
+                    "",
+                    raw_html,
+                    flags=re.IGNORECASE,
+                )
+                self.chunks.append(
+                    {
+                        "raw_html": raw_html,
+                        "anchor_free_html": anchor_free,
+                        "anchors": list(self.cur_anchors),
+                        "img_srcs": list(self.cur_imgs),
+                        "plain_text": "".join(self.cur_text).strip(),
+                    }
+                )
+            self.cur_buf.clear()
+            self.cur_anchors.clear()
+            self.cur_imgs.clear()
+            self.cur_text.clear()
+
+        def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+            tl = tag.lower()
+            if tl == "body":
+                self.in_body = True
+                return
+            if not self.in_body:
+                return
+            attr_dict = {k.lower(): (v or "") for k, v in attrs}
+            if tl == "a":
+                am = re.fullmatch(r"wf_blk_(\d+)", attr_dict.get("name", ""))
+                if am:
+                    self.cur_anchors.append(int(am.group(1)))
+            elif tl == "img":
+                src = attr_dict.get("src", "")
+                if src:
+                    self.cur_imgs.append(src)
+            elif tl == "br":
+                self.cur_text.append("\n")
+
+            if self.depth == 0:
+                if tl in void_tags:
+                    self.cur_buf.append(f"<{tag}{self._fmt_attrs(attrs)} />")
+                    self._flush()
+                    return
+                self.depth = 1
+                self.cur_buf.append(f"<{tag}{self._fmt_attrs(attrs)}>")
+                return
+
+            self.cur_buf.append(f"<{tag}{self._fmt_attrs(attrs)}>")
+            if tl not in void_tags:
+                self.depth += 1
+
+        def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+            if not self.in_body:
+                return
+            tl = tag.lower()
+            attr_dict = {k.lower(): (v or "") for k, v in attrs}
+            if tl == "img":
+                src = attr_dict.get("src", "")
+                if src:
+                    self.cur_imgs.append(src)
+            elif tl == "br":
+                self.cur_text.append("\n")
+            frag = f"<{tag}{self._fmt_attrs(attrs)} />"
+            if self.depth == 0:
+                self.cur_buf.append(frag)
+                self._flush()
+            else:
+                self.cur_buf.append(frag)
+
+        def handle_endtag(self, tag: str) -> None:
+            tl = tag.lower()
+            if tl == "body":
+                if self.cur_buf:
+                    self._flush()
+                self.in_body = False
+                return
+            if not self.in_body or tl in void_tags:
+                return
+            if self.depth > 0:
+                self.cur_buf.append(f"</{tag}>")
+                self.depth -= 1
+                if self.depth == 0:
+                    self._flush()
+
+        def handle_data(self, data: str) -> None:
+            if not self.in_body:
+                return
+            if self.depth > 0:
+                self.cur_buf.append(data)
+                self.cur_text.append(data)
+
+        def handle_entityref(self, name: str) -> None:
+            if not self.in_body or self.depth == 0:
+                return
+            self.cur_buf.append(f"&{name};")
+            self.cur_text.append(html_lib.unescape(f"&{name};"))
+
+        def handle_charref(self, name: str) -> None:
+            if not self.in_body or self.depth == 0:
+                return
+            self.cur_buf.append(f"&#{name};")
+            self.cur_text.append(html_lib.unescape(f"&#{name};"))
+
+    body_in = qt_html if "<body" in qt_html.lower() else f"<body>{qt_html}</body>"
+    parser = _Parser()
+    parser.feed(body_in)
+    parser.close()
+    return parser.chunks
+
+
+def plan_word_flow_edits(
+    baseline_qt_html: str,
+    final_qt_html: str,
+    wf_doc: WordFlowDocument,
+    existing_edits: dict[int, dict[str, TextEditOp]] | None = None,
+) -> list[tuple[TextEditOp, TextEditOp | None]] | None:
+    """
+    Map diffed Word-Flow edits back to non-destructive in-place TextEditOps.
+
+    Returns a list of (new_op, prev_op) changes when images/reading order stayed
+    structurally compatible, or None when full Story rebuild is required.
+    """
+    blocks = wf_doc.blocks
+    if not blocks:
+        return None
+
+    base_chunks = _parse_qt_body_chunks(baseline_qt_html)
+    final_chunks = _parse_qt_body_chunks(final_qt_html)
+    if not final_chunks:
+        return None
+
+    final_imgs = [src for ch in final_chunks for src in ch["img_srcs"]]
+    if final_imgs != wf_doc.image_order:
+        return None
+
+    # Disallow image+text merged inside the same paragraph chunk or unexpected non-wf images
+    for ch in final_chunks:
+        if ch["img_srcs"] and (len(ch["img_srcs"]) > 1 or ch["plain_text"]):
+            return None
+
+    # Record baseline HTML for every block index 0..len(blocks)-1
+    base_by_blk: dict[int, dict] = {}
+    for ch in base_chunks:
+        if len(ch["anchors"]) == 1:
+            base_by_blk[ch["anchors"][0]] = ch
+
+    landmarks = wf_doc.landmark_order or [("blk", i) for i in range(len(blocks))]
+    lm_pos_map = {lm: pos for pos, lm in enumerate(landmarks)}
+
+    # Identify kept chunk->landmark pins cleanly in document order
+    pinned: list[tuple[int, int]] = []  # (chunk_idx, lm_pos)
+    merged_clears: set[int] = set()
+    img_cursor = 0
+    prev_lm_pos = -1
+
+    for c_idx, ch in enumerate(final_chunks):
+        if ch["img_srcs"]:
+            img_lm = ("img", ch["img_srcs"][0])
+            pos = lm_pos_map.get(img_lm, -1)
+            if pos <= prev_lm_pos:
+                return None
+            pinned.append((c_idx, pos))
+            prev_lm_pos = pos
+            img_cursor += 1
+        elif ch["anchors"]:
+            anchors = ch["anchors"]
+            # Anchors within one chunk must be strictly increasing and belong between the same image barriers
+            if any(anchors[j] <= anchors[j - 1] for j in range(1, len(anchors))):
+                return None
+            first_lm = ("blk", anchors[0])
+            pos0 = lm_pos_map.get(first_lm, -1)
+            if pos0 <= prev_lm_pos:
+                return None
+            for extra_b in anchors[1:]:
+                p_extra = lm_pos_map.get(("blk", extra_b), -1)
+                if p_extra <= pos0:
+                    return None
+                # Ensure no image landmark lies between merged anchors
+                if any(landmarks[m][0] == "img" for m in range(pos0 + 1, p_extra)):
+                    return None
+                merged_clears.add(extra_b)
+            pinned.append((c_idx, pos0))
+            prev_lm_pos = lm_pos_map[("blk", anchors[-1])]
+
+    if img_cursor != len(wf_doc.image_order):
+        return None
+
+    # Map chunks to block indices across gaps between pinned landmarks
+    assigned_chunks: dict[int, list[dict]] = {}
+    cleared_blks: set[int] = set(merged_clears)
+
+    if not pinned:
+        # Only unambiguous if there is a single text block in the whole document
+        blk_indices = [int(lm[1]) for lm in landmarks if lm[0] == "blk"]
+        if len(blk_indices) == 1:
+            assigned_chunks[blk_indices[0]] = final_chunks
+        else:
+            return None
+    else:
+        # Handle preamble chunks before the first pinned landmark (e.g. if block 0 lost its anchor)
+        first_c, first_pos = pinned[0]
+        pre_blks = [int(landmarks[p][1]) for p in range(0, first_pos) if landmarks[p][0] == "blk"]
+        pre_chunks = final_chunks[0:first_c]
+        if pre_blks:
+            if len(pre_blks) == 1 and pre_chunks:
+                assigned_chunks[pre_blks[0]] = pre_chunks
+            elif not pre_chunks:
+                cleared_blks.update(pre_blks)
+            elif len(pre_chunks) == len(pre_blks):
+                for b_id, ch in zip(pre_blks, pre_chunks):
+                    assigned_chunks[b_id] = [ch]
+            else:
+                return None
+        elif pre_chunks:
+            # User typed new paragraph above anchored Block 0; attach onto Block 0 if Block 0 is a blk
+            if landmarks[first_pos][0] == "blk":
+                first_b = int(landmarks[first_pos][1])
+                assigned_chunks.setdefault(first_b, []).extend(pre_chunks)
+            else:
+                return None
+
+        for p_idx, (c_idx, lm_pos) in enumerate(pinned):
+            kind, lm_val = landmarks[lm_pos]
+            next_c = pinned[p_idx + 1][0] if p_idx + 1 < len(pinned) else len(final_chunks)
+            next_pos = pinned[p_idx + 1][1] if p_idx + 1 < len(pinned) else len(landmarks)
+
+            # Adjust start of unowned block gap past merged anchors belonging to c_idx
+            start_gap_pos = lm_pos + 1
+            if kind == "blk" and len(final_chunks[c_idx]["anchors"]) > 1:
+                last_a = final_chunks[c_idx]["anchors"][-1]
+                start_gap_pos = lm_pos_map[("blk", last_a)] + 1
+
+            gap_blks = [int(landmarks[p][1]) for p in range(start_gap_pos, next_pos) if landmarks[p][0] == "blk"]
+            trailing_chunks = final_chunks[c_idx + 1 : next_c]
+
+            if kind == "blk":
+                cur_b = int(lm_val)
+                cur_chunks = assigned_chunks.setdefault(cur_b, [])
+                cur_chunks.append(final_chunks[c_idx])
+                if not gap_blks:
+                    cur_chunks.extend(trailing_chunks)
+                else:
+                    # Gap blocks lost their anchors (e.g. full-block overwrite or deletion between pinned items)
+                    cur_unchanged = (
+                        len(cur_chunks) == 1
+                        and cur_b in base_by_blk
+                        and cur_chunks[0]["anchor_free_html"] == base_by_blk[cur_b]["anchor_free_html"]
+                    )
+                    if len(gap_blks) == 1 and cur_unchanged:
+                        if trailing_chunks:
+                            assigned_chunks[gap_blks[0]] = trailing_chunks
+                        else:
+                            cleared_blks.add(gap_blks[0])
+                    elif len(gap_blks) == len(trailing_chunks):
+                        for b_id, ch in zip(gap_blks, trailing_chunks):
+                            assigned_chunks[b_id] = [ch]
+                    elif not trailing_chunks:
+                        cleared_blks.update(gap_blks)
+                    else:
+                        return None
+            else:
+                # Current pinned landmark is an image; trailing chunks belong to gap blocks before next landmark
+                if not gap_blks:
+                    if trailing_chunks:
+                        return None
+                elif len(gap_blks) == 1:
+                    if trailing_chunks:
+                        assigned_chunks[gap_blks[0]] = trailing_chunks
+                    else:
+                        cleared_blks.add(gap_blks[0])
+                elif len(gap_blks) == len(trailing_chunks):
+                    for b_id, ch in zip(gap_blks, trailing_chunks):
+                        assigned_chunks[b_id] = [ch]
+                elif not trailing_chunks:
+                    cleared_blks.update(gap_blks)
+                else:
+                    return None
+
+    changes: list[tuple[TextEditOp, TextEditOp | None]] = []
+    for b_id in range(len(blocks)):
+        blk = blocks[b_id]
+        base_entry = base_by_blk.get(b_id)
+        if b_id in cleared_blks:
+            new_text = ""
+            new_html = f"<div style=\"font-family:'{html_lib.escape(blk.font_family)}',sans-serif;font-size:{blk.font_size:.1f}pt;\"><p>&nbsp;</p></div>"
+        else:
+            ch_list = assigned_chunks.get(b_id)
+            if not ch_list:
+                continue
+            if (
+                base_entry is not None
+                and len(ch_list) == 1
+                and ch_list[0]["anchor_free_html"] == base_entry["anchor_free_html"]
+            ):
+                continue
+            combined_anchor_free = "\n".join(c["anchor_free_html"] for c in ch_list)
+            plain_parts = [c["plain_text"] for c in ch_list if c["plain_text"]]
+            new_text = "\n".join(plain_parts).strip()
+            if not new_text:
+                new_html = f"<div style=\"font-family:'{html_lib.escape(blk.font_family)}',sans-serif;font-size:{blk.font_size:.1f}pt;\"><p>&nbsp;</p></div>"
+            else:
+                new_html = qt_html_to_clean_html(
+                    combined_anchor_free,
+                    default_font=blk.font_family,
+                    default_size_pt=blk.font_size,
+                    default_color=blk.color_hex,
+                    line_height_ratio=blk.line_height_ratio,
+                )
+
+        prev_op = None
+        if existing_edits:
+            prev_raw = existing_edits.get(blk.base_page_idx, {}).get(blk.base_block_id)
+            if prev_raw is not None:
+                prev_op = copy.deepcopy(prev_raw)
+
+        op = TextEditOp(
+            edit_id=f"wf_{uuid.uuid4().hex[:8]}",
+            page_idx=blk.base_page_idx,
+            orig_rect=blk.base_rect,
+            target_rect=blk.base_rect,
+            original_text=prev_op.original_text if prev_op is not None else blk.plain_text,
+            original_html=prev_op.original_html if prev_op is not None else blk.html,
+            new_text=new_text,
+            new_html=new_html,
+            font_family=blk.font_family,
+            font_size=blk.font_size,
+            color_hex=blk.color_hex,
+            line_height_ratio=blk.line_height_ratio,
+            reflow_enabled=True,
+            is_new_block=blk.is_new_block,
+            block_id=blk.base_block_id,
+        )
+        changes.append((op, prev_op))
+
+    return changes
 
 
 def build_pdf_from_word_flow_html(

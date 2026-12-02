@@ -739,6 +739,37 @@ def test_word_flow_preserves_images_dark_code_boxes_and_light_ink_contrast():
     dc.close()
 
 
+def test_plan_word_flow_edits_handles_anchor_overwrite_split_and_image_fallback():
+    from PySide6.QtGui import QTextCursor
+    from PySide6.QtWidgets import QApplication
+    from app.core.pdf_engine import build_word_flow_document, plan_word_flow_edits
+    from app.ui.dialogs import WordFlowDialog
+
+    _app = QApplication.instance() or QApplication([])
+    eng = PDFDocumentEngine(SQL_PDF.read_bytes(), "SQL.pdf")
+    wf_doc = build_word_flow_document(eng)
+
+    # 1. Overwrite entire Paragraph 1 (deleting position-0 anchor) and split into two paragraphs with Enter
+    dlg = WordFlowDialog(wf_doc.initial_html, image_resources=wf_doc.image_resources)
+    cur = dlg.editor.document().find("Physically, SQL Server tables")
+    assert not cur.isNull()
+    cur.movePosition(QTextCursor.StartOfBlock)
+    cur.movePosition(QTextCursor.EndOfBlock, QTextCursor.KeepAnchor)
+    cur.insertText("Replaced Paragraph One.\nSecond New Paragraph.")
+    changes = plan_word_flow_edits(dlg.get_baseline_html(), dlg.get_html(), wf_doc)
+    assert changes is not None and len(changes) == 1
+    op, prev = changes[0]
+    assert prev is None
+    assert op.block_id == "p0_b3_0"
+    assert "Replaced Paragraph One." in op.new_text
+    assert "Second New Paragraph." in op.new_text
+
+    # 2. Removing an embedded image forces fallback to Story rebuild (plan returns None)
+    cur_html = dlg.get_html().replace("wf_img_p0_0.png", "removed_img.png")
+    assert plan_word_flow_edits(dlg.get_baseline_html(), cur_html, wf_doc) is None
+
+
+
 
 
 
