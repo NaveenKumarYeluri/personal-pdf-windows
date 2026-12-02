@@ -41,13 +41,16 @@ class FloatingFormatBar(QFrame):
         self._current_color = "#000000"
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(8, 5, 8, 5)
-        layout.setSpacing(4)
+        layout.setContentsMargins(6, 4, 6, 4)
+        layout.setSpacing(3)
 
         self.font_combo = QComboBox()
         self.font_combo.addItems(available_ui_fonts())
-        self.font_combo.setMaxVisibleItems(16)
-        self.font_combo.setMinimumWidth(140)
+        self.font_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.font_combo.setMinimumContentsLength(8)
+        self.font_combo.setMaxVisibleItems(10)
+        self.font_combo.setFixedSize(124, 24)
+        self.font_combo.view().setMinimumWidth(195)
         self.font_combo.setFocusPolicy(Qt.NoFocus)
         self.font_combo.currentTextChanged.connect(self._on_font)
         layout.addWidget(self.font_combo)
@@ -56,9 +59,12 @@ class FloatingFormatBar(QFrame):
         self.size_spin.setRange(6, 96)
         self.size_spin.setValue(12)
         self.size_spin.setSuffix("pt")
+        self.size_spin.setFixedSize(56, 24)
         self.size_spin.setFocusPolicy(Qt.ClickFocus)
         self.size_spin.valueChanged.connect(self._on_size)
         layout.addWidget(self.size_spin)
+
+        layout.addWidget(self._make_separator())
 
         self.btn_bold = self._make_toggle("B", "Bold (Ctrl+B)")
         self.btn_bold.setStyleSheet("font-weight:bold;")
@@ -81,10 +87,13 @@ class FloatingFormatBar(QFrame):
         layout.addWidget(self.btn_strike)
 
         self.btn_color = QPushButton("A")
+        self.btn_color.setFixedSize(24, 24)
         self.btn_color.setToolTip("Text Color")
         self.btn_color.setFocusPolicy(Qt.NoFocus)
         self.btn_color.clicked.connect(self._pick_color)
         layout.addWidget(self.btn_color)
+
+        layout.addWidget(self._make_separator())
 
         self.btn_align_l = self._make_action("L", "Align Left", lambda: self.alignChanged.emit("left"))
         self.btn_align_c = self._make_action("C", "Align Center", lambda: self.alignChanged.emit("center"))
@@ -93,6 +102,9 @@ class FloatingFormatBar(QFrame):
         layout.addWidget(self.btn_align_c)
         layout.addWidget(self.btn_align_r)
 
+        self._sep_reflow = self._make_separator()
+        layout.addWidget(self._sep_reflow)
+
         self.chk_reflow = QCheckBox("Reflow")
         self.chk_reflow.setChecked(True)
         self.chk_reflow.setToolTip("Automatically shift lower paragraphs down and cascade across pages")
@@ -100,8 +112,10 @@ class FloatingFormatBar(QFrame):
         self.chk_reflow.toggled.connect(lambda v: not self._syncing and self.reflowToggled.emit(v))
         layout.addWidget(self.chk_reflow)
 
+        layout.addWidget(self._make_separator())
+
         self.btn_revert = self._make_action("↩", "Revert Edit (Esc)", self.revertRequested.emit)
-        self.btn_done = self._make_action("✓", "Commit Edit", self.doneRequested.emit)
+        self.btn_done = self._make_action("✓", "Commit Edit (Ctrl+Enter)", self.doneRequested.emit)
         self.btn_done.setStyleSheet("color:#16a34a; font-weight:700;")
         layout.addWidget(self.btn_revert)
         layout.addWidget(self.btn_done)
@@ -109,15 +123,28 @@ class FloatingFormatBar(QFrame):
         self.adjustSize()
         self.hide()
 
-    def _make_toggle(self, text: str, tip: str) -> QPushButton:
+    def _make_separator(self) -> QFrame:
+        sep = QFrame(self)
+        sep.setFixedSize(1, 16)
+        sep.setStyleSheet("background-color:#e2e8f0; border:none;")
+        return sep
+
+    def set_reflow_visible(self, visible: bool) -> None:
+        self._sep_reflow.setVisible(visible)
+        self.chk_reflow.setVisible(visible)
+        self.adjustSize()
+
+    def _make_toggle(self, text: str, tip: str, width: int = 24) -> QPushButton:
         btn = QPushButton(text)
         btn.setCheckable(True)
+        btn.setFixedSize(width, 24)
         btn.setToolTip(tip)
         btn.setFocusPolicy(Qt.NoFocus)
         return btn
 
-    def _make_action(self, text: str, tip: str, slot) -> QPushButton:
+    def _make_action(self, text: str, tip: str, slot, width: int = 24) -> QPushButton:
         btn = QPushButton(text)
+        btn.setFixedSize(width, 24)
         btn.setToolTip(tip)
         btn.setFocusPolicy(Qt.NoFocus)
         btn.clicked.connect(slot)

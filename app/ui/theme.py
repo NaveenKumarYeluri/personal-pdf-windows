@@ -627,8 +627,14 @@ def build_stylesheet(dark: bool = False, accent: str = "#ea2e3f", accent_hover: 
         background-color: #f8fafc;
         color: #0f172a;
         border: 1px solid #e2e8f0;
-        padding: 3px 7px;
-        min-width: 26px;
+        border-radius: 5px;
+        padding: 0px;
+        min-width: 22px;
+        min-height: 22px;
+        font-size: 11.5px;
+    }}
+    QFrame#FloatingFormatBar QPushButton:hover {{
+        background-color: #e2e8f0;
     }}
     QFrame#FloatingFormatBar QPushButton:checked {{
         background-color: {accent};
@@ -639,6 +645,29 @@ def build_stylesheet(dark: bool = False, accent: str = "#ea2e3f", accent_hover: 
         background-color: #ffffff;
         color: #0f172a;
         border: 1px solid #cbd5e1;
+        border-radius: 5px;
+        font-size: 11.5px;
+        min-height: 22px;
+    }}
+    QFrame#FloatingFormatBar QComboBox {{
+        padding: 1px 18px 1px 6px;
+    }}
+    QFrame#FloatingFormatBar QComboBox QAbstractItemView {{
+        background-color: #ffffff;
+        color: #0f172a;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        selection-background-color: {accent};
+        selection-color: #ffffff;
+        padding: 3px;
+    }}
+    QFrame#FloatingFormatBar QSpinBox {{
+        padding: 1px 16px 1px 5px;
+    }}
+    QFrame#FloatingFormatBar QCheckBox {{
+        color: #0f172a;
+        font-size: 11px;
+        spacing: 4px;
     }}
     QFrame#FloatingFormatBar QComboBox::down-arrow {{
         image: url({_icon_url("chevron-down-light.svg")});

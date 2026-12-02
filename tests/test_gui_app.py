@@ -2750,3 +2750,54 @@ def test_add_text_click_outside_returns_to_edit_and_reediting(qtbot):
     assert "Corrected Text" in pw0.active_editor.toPlainText()
     pw0.cancel_active_editor()
 
+
+def test_compact_floating_format_bar_sizing_positioning_and_dark_contrast(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.resize(900, 620)
+    win.show()
+
+    tab = win.load_sample_pdf()
+    assert tab is not None
+    pw0 = tab.page_widgets[0]
+    fb = win.floating_bar
+
+    # 1. In Add Text mode, FloatingFormatBar is compact, hides Reflow, and clamps inside viewport
+    win.set_mode("edit")
+    win._set_active_tool("add_text")
+    QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, QPoint(int(100 * pw0.zoom), int(60 * pw0.zoom)))
+    QApplication.processEvents()
+    assert pw0.active_editor is not None
+    assert fb.isVisible()
+    assert fb.width() <= 520
+    assert fb.height() <= 44
+    assert fb.font_combo.maxVisibleItems() <= 10
+    assert not fb.chk_reflow.isVisible()
+    assert fb.geometry().top() >= win.ribbon.geometry().bottom()
+    assert fb.geometry().bottom() <= win.center_host.geometry().bottom()
+    assert fb.geometry().right() <= win.center_host.geometry().right()
+    pw0.cancel_active_editor()
+
+    # 2. In Edit Text mode on an existing block (including dark theme), Reflow is visible and readable
+    win.toggle_theme()
+    blk0 = tab.engine.extract_text_blocks(0)[0]
+    QTest.mouseClick(
+        pw0,
+        Qt.LeftButton,
+        Qt.NoModifier,
+        QPoint(
+            int(((blk0.rect[0] + blk0.rect[2]) / 2.0) * pw0.zoom),
+            int(((blk0.rect[1] + blk0.rect[3]) / 2.0) * pw0.zoom),
+        ),
+    )
+    QApplication.processEvents()
+    assert fb.isVisible()
+    assert fb.chk_reflow.isVisible()
+    assert fb.width() <= 580
+    chk_img = fb.chk_reflow.grab().toImage()
+    dark_px = sum(
+        1 for x in range(chk_img.width()) for y in range(chk_img.height()) if chk_img.pixelColor(x, y).lightness() < 120
+    )
+    assert dark_px > 10
+    pw0.cancel_active_editor()
+

@@ -545,6 +545,7 @@ class MainWindow(QMainWindow):
         tab = self.current_tab()
         if tab and tab.zoom_mode in ("Fit Width", "Fit Page"):
             tab.refresh_all_pages(defer_render=False)
+        if self._get_active_editor() is not None:
             self._position_floating_bar()
 
     def _build_welcome_widget(self) -> QWidget:
@@ -664,6 +665,9 @@ class MainWindow(QMainWindow):
             btn.setIcon(make_icon(icon_name, col, 17))
             btn.setIconSize(QSize(17, 17))
         self._sync_right_rail_buttons()
+        self.floating_bar.adjustSize()
+        if self._get_active_editor() is not None:
+            self._position_floating_bar()
 
     def set_mode(self, mode: str) -> None:
         self.left_rail.set_active_mode(mode)
@@ -1141,6 +1145,7 @@ class MainWindow(QMainWindow):
         editor.destroyed.connect(lambda _obj=None, r=ed_ref: self._on_editor_destroyed(r()))
         editor.formatStateChanged.connect(self._sync_floating_bar)
         editor.heightChanged.connect(lambda _h: self._position_floating_bar())
+        self.floating_bar.set_reflow_visible(not getattr(editor, "is_new_block", False))
         self._sync_floating_bar()
         self._position_floating_bar()
         self.floating_bar.show()
@@ -1178,13 +1183,26 @@ class MainWindow(QMainWindow):
         ed = self._get_active_editor()
         if ed is None or not ed.isVisible():
             return
+        self.floating_bar.adjustSize()
         top_left = ed.mapTo(self, QPoint(0, 0))
-        bar_w = self.floating_bar.sizeHint().width()
-        bar_h = self.floating_bar.sizeHint().height()
-        x = max(8, min(self.width() - bar_w - 8, top_left.x() + (ed.width() - bar_w) // 2))
+        bar_w = self.floating_bar.width()
+        bar_h = self.floating_bar.height()
+        host_rect = self.center_host.geometry()
+        if host_rect.width() > 0 and host_rect.height() > 0:
+            min_x = max(8, host_rect.left() + 6)
+            max_x = max(min_x, host_rect.right() - bar_w - 6)
+            min_y = max(50, host_rect.top() + 4)
+            max_y = max(min_y, host_rect.bottom() - bar_h - 6)
+        else:
+            min_x = 8
+            max_x = max(8, self.width() - bar_w - 8)
+            min_y = max(50, self.ribbon.geometry().bottom() + 4)
+            max_y = max(min_y, self.height() - max(24, self.status_bar.height()) - bar_h - 6)
+        x = max(min_x, min(max_x, top_left.x() + (ed.width() - bar_w) // 2))
         y = top_left.y() - bar_h - 6
-        if y < 50:
+        if y < min_y:
             y = top_left.y() + ed.height() + 6
+        y = max(min_y, min(max_y, y))
         self.floating_bar.move(x, y)
 
     def _hide_floating_bar(self) -> None:
