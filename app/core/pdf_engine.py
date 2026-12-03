@@ -2360,8 +2360,8 @@ def _prepare_word_flow_html_and_archive(
             for img_name, img_bytes in to_embed.items():
                 arch.add(img_bytes, img_name)
 
-    def _protect_paragraph(pm: re.Match[str]) -> str:
-        p_attrs, inner = pm.group(1), pm.group(2)
+    def _protect_block(pm: re.Match[str]) -> str:
+        tag, p_attrs, inner = pm.group(1), pm.group(2), pm.group(3)
         bg_m = re.search(r"background-color\s*:\s*(#[0-9a-fA-F]{6})", p_attrs, re.IGNORECASE)
         if bg_m and PDFDocumentEngine._hex_luminance(bg_m.group(1)) < 0.55:
             if "padding" not in p_attrs.lower():
@@ -2369,7 +2369,7 @@ def _prepare_word_flow_html_and_archive(
                     p_attrs = re.sub(r'(style\s*=\s*")', r"\1padding:6pt 8pt; ", p_attrs, count=1, flags=re.IGNORECASE)
                 else:
                     p_attrs = f'{p_attrs} style="padding:6pt 8pt;"'
-            return f"<p{p_attrs}>{inner}</p>"
+            return f"<{tag}{p_attrs}>{inner}</{tag}>"
 
         def _darken_span_color(cm: re.Match[str]) -> str:
             hx = cm.group(2)
@@ -2384,10 +2384,15 @@ def _prepare_word_flow_html_and_archive(
             return re.sub(r"(?<![a-z-])(color\s*:\s*)(#[0-9a-fA-F]{6})", _darken_span_color, st, flags=re.IGNORECASE)
 
         fixed_inner = re.sub(r"<span\b[^>]*>", _clean_span, inner, flags=re.IGNORECASE)
-        return f"<p{p_attrs}>{fixed_inner}</p>"
+        return f"<{tag}{p_attrs}>{fixed_inner}</{tag}>"
 
-    out_html = re.sub(r"<p\b([^>]*)>(.*?)</p>", _protect_paragraph, out_html, flags=re.DOTALL | re.IGNORECASE)
-    css = base_css + "\nbody { margin: 0; }\np { margin-bottom: 6pt; }\na { text-decoration: underline; }"
+    out_html = re.sub(r"<(p|li)\b([^>]*)>(.*?)</\1>", _protect_block, out_html, flags=re.DOTALL | re.IGNORECASE)
+    css = (
+        base_css
+        + "\nbody { margin: 0; }\np { margin-bottom: 6pt; }\n"
+        + "ul, ol { margin: 2pt 0 4pt 14pt; padding-left: 10pt; }\nli { margin-bottom: 2pt; }\n"
+        + "a { text-decoration: underline; }"
+    )
     return out_html, css, arch
 
 
@@ -2411,11 +2416,18 @@ def _parse_qt_body_chunks(qt_html: str) -> list[dict]:
         @staticmethod
         def _fmt_attrs(attrs: list[tuple[str, str | None]]) -> str:
             parts: list[str] = []
+            styles: list[str] = []
             for k, v in attrs:
-                if v is None:
+                if k.lower() == "style" and v is not None:
+                    s_clean = v.strip().rstrip(";")
+                    if s_clean:
+                        styles.append(s_clean)
+                elif v is None:
                     parts.append(k)
                 else:
                     parts.append(f'{k}="{html_lib.escape(v, quote=True)}"')
+            if styles:
+                parts.append(f'style="{html_lib.escape("; ".join(styles) + ";", quote=True)}"')
             return (" " + " ".join(parts)) if parts else ""
 
         def _flush(self) -> None:

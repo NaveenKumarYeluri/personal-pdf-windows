@@ -896,6 +896,63 @@ def test_reflow_preserves_centered_heading_smask_image_split_dedup_and_toc_save(
     assert wf.initial_html.count("Added paragraph 0 pushing image down.") == 1
 
 
+def test_word_flow_dialog_bullet_list_and_strikethrough_export():
+    from PySide6.QtGui import QTextCursor
+    from PySide6.QtWidgets import QApplication
+    from app.core.pdf_engine import build_word_flow_document, plan_word_flow_edits
+    from app.ui.dialogs import WordFlowDialog
+
+    _app = QApplication.instance() or QApplication([])
+    eng = PDFDocumentEngine(create_sample_pdf_bytes(), "sample.pdf")
+    wf = build_word_flow_document(eng)
+    dlg = WordFlowDialog(wf.initial_html, image_resources=wf.image_resources)
+    assert dlg.btn_strike.isVisibleTo(dlg) or not dlg.btn_strike.isHidden()
+    assert dlg.btn_list.isVisibleTo(dlg) or not dlg.btn_list.isHidden()
+
+    cur = dlg.editor.document().find("Click any paragraph")
+    assert not cur.isNull()
+    dlg.editor.setTextCursor(cur)
+    dlg.btn_list.click()
+    cur.movePosition(QTextCursor.EndOfBlock)
+    cur.insertBlock()
+    cur.insertText("Second bullet point")
+
+    cur2 = dlg.editor.document().find("bold")
+    assert not cur2.isNull()
+    dlg.editor.setTextCursor(cur2)
+    dlg.btn_strike.click()
+
+    changes = plan_word_flow_edits(dlg.get_baseline_html(), dlg.get_html(), wf)
+    assert changes is not None and len(changes) == 1
+    op, _ = changes[0]
+    assert "<ul" in op.new_html and "<li" in op.new_html
+    assert "line-through" in op.new_html
+    assert op.new_html.count("style=") >= 1
+    eng.set_in_place_edit(op)
+    out = eng.build_final_pdf_bytes()
+    d = pymupdf.open(stream=out, filetype="pdf")
+    p0_txt = d[0].get_text("text")
+    assert "Second bullet point" in p0_txt
+    assert len(d[0].get_drawings()) >= 1  # strikethrough vector stroke rendered
+    d.close()
+
+    # Story build also renders bullet lists, strikethrough, and darkens light text in <li>
+    story_pdf = build_pdf_from_word_flow_html(
+        '<div><ul><li><span style="color:#ffffff;">Light bullet item</span></li></ul></div>'
+    )
+    ds = pymupdf.open(stream=story_pdf, filetype="pdf")
+    spans = [
+        sp
+        for b in ds[0].get_text("dict")["blocks"]
+        if b["type"] == 0
+        for ln in b["lines"]
+        for sp in ln["spans"]
+    ]
+    assert any("Light bullet item" in s["text"] and s["color"] != 0xFFFFFF for s in spans)
+    ds.close()
+
+
+
 
 
 

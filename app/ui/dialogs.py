@@ -1297,12 +1297,14 @@ class WordFlowDialog(QDialog):
         self._baseline_qt_html = self.editor.toHtml()
 
         self.fmt_bar = _RichFormatToolbar(
-            self.editor, self, default_size=12, show_strike=False, show_list=False
+            self.editor, self, default_size=12, show_strike=True, show_list=True
         )
         self.font_combo = self.fmt_bar.font_combo
         self.btn_bold = self.fmt_bar.btn_bold
         self.btn_italic = self.fmt_bar.btn_italic
         self.btn_under = self.fmt_bar.btn_under
+        self.btn_strike = self.fmt_bar.btn_strike
+        self.btn_list = self.fmt_bar.btn_list
         self.size_spin = self.fmt_bar.size_spin
         self.btn_col = self.fmt_bar.btn_col
         self.btn_align_l = self.fmt_bar.btn_align_l
