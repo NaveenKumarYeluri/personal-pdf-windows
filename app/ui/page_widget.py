@@ -719,7 +719,7 @@ class PDFPageWidget(QWidget):
                 win.statusBar().showMessage("Reset view rotation to 0° to edit or add text in-place")
             return
 
-        # Check active selection handles & overlay item drag/resize in interactive modes
+        # Check active selection handles, topmost sticky notes, then overlay item drag/resize
         if self.active_tool in ("select", "edit_text", "move", "stamp", "whiteout", "redact"):
             h_item, h_mode = self._hit_selected_handle(px, py)
             if h_item is not None and (
@@ -728,15 +728,17 @@ class PDFPageWidget(QWidget):
             ):
                 self._begin_item_drag(h_item, h_mode, px, py)
                 return
-            hit, mode = self._hit_overlay_item(px, py)
-            if hit is not None:
-                self._begin_item_drag(hit, mode, px, py)
-                return
 
         if self.active_tool in ("select", "note", "edit_text", "move"):
             note = self._find_sticky_note_at(px, py)
             if note is not None:
                 self._begin_item_drag(note, "move_note", px, py)
+                return
+
+        if self.active_tool in ("select", "edit_text", "move", "stamp", "whiteout", "redact"):
+            hit, mode = self._hit_overlay_item(px, py)
+            if hit is not None:
+                self._begin_item_drag(hit, mode, px, py)
                 return
 
         if self.active_tool == "select":
@@ -945,6 +947,14 @@ class PDFPageWidget(QWidget):
                     self.setCursor(Qt.SizeFDiagCursor)
                     QToolTip.hideText()
                 return
+            if self.active_tool in ("select", "move"):
+                note = self._find_sticky_note_at(px, py)
+                if note is not None:
+                    self.setCursor(
+                        Qt.ArrowCursor if getattr(note, "locked", False) else Qt.SizeAllCursor
+                    )
+                    QToolTip.showText(event.globalPosition().toPoint(), self._note_tooltip_text(note), self)
+                    return
             hit, mode = self._hit_overlay_item(px, py)
             if hit is not None and not getattr(hit, "locked", False):
                 if self._hover_block is not None:
@@ -1426,7 +1436,10 @@ class PDFPageWidget(QWidget):
             menu.addAction("Clear Selection", self.clear_text_selection)
             menu.addSeparator()
 
-        hit, _ = self._hit_overlay_item(px, py)
+        note = self._find_sticky_note_at(px, py)
+        hit = None
+        if note is None:
+            hit, _ = self._hit_overlay_item(px, py)
         if hit is not None:
             self.selected_item = hit
             self.itemSelected.emit(self, hit)
@@ -1552,7 +1565,6 @@ class PDFPageWidget(QWidget):
                 act_lock.toggled.connect(_toggle_lock)
             menu.addSeparator()
 
-        note = self._find_sticky_note_at(px, py)
         if note is not None:
             self.selected_item = note
             self.itemSelected.emit(self, note)
@@ -1858,12 +1870,24 @@ class PDFPageWidget(QWidget):
                 if self._nudge_selected_item(dx, dy):
                     event.accept()
                     return
-        if event.key() == Qt.Key_Escape and (self.selected_item is not None or self._selected_quads):
-            self.selected_item = None
-            self.itemSelected.emit(self, None)
-            self.clear_text_selection()
-            self.update()
-            return
+        if event.key() == Qt.Key_Escape:
+            if self._drawing_points or self._shape_start is not None or self._sel_start is not None:
+                self._drawing_points = []
+                self._shape_start = None
+                self._shape_cur = None
+                self._sel_start = None
+                self._sel_cur = None
+                self._sel_dragged = False
+                self.update()
+                event.accept()
+                return
+            if self.selected_item is not None or self._selected_quads:
+                self.selected_item = None
+                self.itemSelected.emit(self, None)
+                self.clear_text_selection()
+                self.update()
+                event.accept()
+                return
         super().keyPressEvent(event)
 
     def _remove_overlay_item(self, item: object) -> None:

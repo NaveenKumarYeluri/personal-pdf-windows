@@ -3102,6 +3102,64 @@ def test_overlay_arrow_nudging_duplicate_and_cross_tab_copy_paste(qtbot):
     assert QApplication.clipboard().text() == "Selected PDF words"
 
 
+def test_sticky_note_z_order_over_watermark_and_esc_tool_cleanup(qtbot):
+    from app.core.models import StampItem, StickyNote
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.load_sample_pdf()
+    assert tab is not None
+    pw0 = tab.page_widgets[0]
+
+    # 1. StickyNote sitting inside a large Watermark must take click & context-menu priority
+    wm = StampItem(
+        page_idx=0,
+        kind="watermark",
+        rect=(80.0, 120.0, 460.0, 320.0),
+        text="CONFIDENTIAL",
+        rotation=0.0,
+        font_size=44.0,
+    )
+    nt = StickyNote(page_idx=0, x=240.0, y=220.0, text="Topmost Note")
+    tab.engine.stamps.setdefault(0, []).append(wm)
+    tab.engine.sticky_notes.setdefault(0, []).append(nt)
+
+    click_pt = QPoint(int(240 * pw0.zoom), int(220 * pw0.zoom))
+    QTest.mousePress(pw0, Qt.LeftButton, Qt.NoModifier, click_pt)
+    QTest.mouseRelease(pw0, Qt.LeftButton, Qt.NoModifier, click_pt)
+    assert pw0.selected_item is nt
+
+    menu = pw0.build_context_menu(QPointF(click_pt))
+    action_texts = [a.text() for a in menu.actions() if a.text()]
+    assert "Edit Sticky Note..." in action_texts
+    assert "Edit Watermark Properties..." not in action_texts
+
+    # 2. Esc cancels transient drawing stroke cleanly, and exits Add Text / Pan back to previous tool
+    win.set_mode("annotate")
+    win._set_active_tool("pen")
+    pw0._drawing_points = [(50.0, 50.0), (90.0, 90.0)]
+    pw0.setFocus()
+    QTest.keyClick(pw0, Qt.Key_Escape)
+    assert pw0._drawing_points == []
+    assert tab.engine.ink_strokes.get(0, []) == []
+
+    win.set_mode("edit")
+    win._set_active_tool("add_text")
+    assert win.tool_state["tool"] == "add_text"
+    pw0.setFocus()
+    QTest.keyClick(pw0, Qt.Key_Escape)
+    assert win.tool_state["tool"] == "edit_text"
+
+    win.left_rail.btn_pan.click()
+    assert win.tool_state["tool"] == "pan"
+    pw0.setFocus()
+    QTest.keyClick(pw0, Qt.Key_Escape)
+    assert win.tool_state["tool"] == "edit_text"
+    assert not win.left_rail.btn_pan.isChecked()
+
+
+
 
 
 

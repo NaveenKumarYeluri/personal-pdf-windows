@@ -2728,6 +2728,14 @@ class MainWindow(QMainWindow):
                 self._clear_selected_items()
                 event.accept()
                 return
+            if self.tool_state.get("tool") == "add_text":
+                self._set_active_tool("edit_text")
+                event.accept()
+                return
+            if self.tool_state.get("tool") == "pan":
+                self._on_tool_action("tool:pan_off", {})
+                event.accept()
+                return
         super().keyPressEvent(event)
 
     def _flush_deferred_fit_render(self) -> None:
