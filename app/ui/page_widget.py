@@ -69,6 +69,7 @@ class PDFPageWidget(QWidget):
     annotationRemoved = Signal(int, str, object)
     annotationModified = Signal(int, str, object, str, object, object)  # (page_idx, kind, item, prop, old_val, new_val)
     itemSelected = Signal(object, object)  # (page_widget, item)
+    duplicateRequested = Signal(object, object)  # (page_widget, item)
     pageInteracted = Signal(int)
     linkClicked = Signal(dict)
     formFieldEdited = Signal(int, int, object, object)  # (page_idx, widget_idx, old_val, new_val)
@@ -1525,6 +1526,10 @@ class PDFPageWidget(QWidget):
 
             menu.addAction("Bring to Front", _bring_to_front)
             menu.addAction("Send to Back", _send_to_back)
+            menu.addAction(
+                "Duplicate",
+                lambda _chk=False, item=hit: self.duplicateRequested.emit(self, item),
+            )
             act_del = menu.addAction(
                 "Delete Overlay",
                 lambda _chk=False, item=hit: self._remove_overlay_item(item),
@@ -1575,6 +1580,10 @@ class PDFPageWidget(QWidget):
             act_edit_nt.setEnabled(not locked_note)
             act_col_nt = menu.addAction("Note Color...", _note_color)
             act_col_nt.setEnabled(not locked_note)
+            menu.addAction(
+                "Duplicate Note",
+                lambda _chk=False, nt=note: self.duplicateRequested.emit(self, nt),
+            )
             act_del_nt = menu.addAction("Delete Sticky Note", _del_note)
             act_del_nt.setEnabled(not locked_note)
 
@@ -1617,6 +1626,11 @@ class PDFPageWidget(QWidget):
                             self.update()
 
                     menu.addAction("Change Color...", _recolor)
+                if isinstance(vhit, (ShapeItem, InkStroke)):
+                    menu.addAction(
+                        "Duplicate Annotation",
+                        lambda _chk=False, item=vhit: self.duplicateRequested.emit(self, item),
+                    )
                 menu.addAction(
                     "Delete Annotation",
                     lambda _chk=False, item=vhit: self._remove_overlay_item(item),
@@ -1772,11 +1786,78 @@ class PDFPageWidget(QWidget):
             cb.setFocus()
             cb.showPopup()
 
+    def _display_delta_to_pdf(self, vx: float, vy: float) -> tuple[float, float]:
+        rot = self.rotation % 360
+        if rot == 90:
+            return vy, -vx
+        if rot == 180:
+            return -vx, -vy
+        if rot == 270:
+            return -vy, vx
+        return vx, vy
+
+    def _nudge_selected_item(self, dx: float, dy: float) -> bool:
+        item = self.selected_item
+        if item is None or getattr(item, "locked", False) or isinstance(item, TextMarkup):
+            return False
+        kind, _ = self._store_for_overlay_item(item)
+        if kind is None:
+            return False
+        if isinstance(item, StickyNote):
+            old_pos = item.pos
+            nx = max(12.0, min(self._page_w_pt - 12.0, old_pos[0] + dx))
+            ny = max(12.0, min(self._page_h_pt - 12.0, old_pos[1] + dy))
+            new_pos = (nx, ny)
+            if new_pos != old_pos:
+                item.pos = new_pos
+                self.annotationModified.emit(self.page_idx, "note", item, "pos", old_pos, new_pos)
+                self.update()
+            return True
+        if isinstance(item, InkStroke) and item.points:
+            old_pts = list(item.points)
+            xs = [p[0] for p in old_pts]
+            ys = [p[1] for p in old_pts]
+            dx_c = max(-min(xs), min(self._page_w_pt - max(xs), dx))
+            dy_c = max(-min(ys), min(self._page_h_pt - max(ys), dy))
+            new_pts = [(x + dx_c, y + dy_c) for x, y in old_pts]
+            if new_pts != old_pts:
+                item.points = new_pts
+                self.annotationModified.emit(self.page_idx, "ink", item, "points", old_pts, list(new_pts))
+                self.update()
+            return True
+        if hasattr(item, "rect"):
+            old_rect = item.rect
+            min_x, max_x = min(old_rect[0], old_rect[2]), max(old_rect[0], old_rect[2])
+            min_y, max_y = min(old_rect[1], old_rect[3]), max(old_rect[1], old_rect[3])
+            dx_c = max(-min_x, min(self._page_w_pt - max_x, dx))
+            dy_c = max(-min_y, min(self._page_h_pt - max_y, dy))
+            new_rect = (
+                old_rect[0] + dx_c,
+                old_rect[1] + dy_c,
+                old_rect[2] + dx_c,
+                old_rect[3] + dy_c,
+            )
+            if new_rect != old_rect:
+                item.rect = new_rect
+                self.annotationModified.emit(self.page_idx, kind, item, "rect", old_rect, new_rect)
+                self.update()
+            return True
+        return False
+
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() in (Qt.Key_Delete, Qt.Key_Backspace) and self.selected_item is not None:
             if not getattr(self.selected_item, "locked", False):
                 self._remove_overlay_item(self.selected_item)
                 return
+        if event.key() in (Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down) and self.selected_item is not None:
+            if not getattr(self.selected_item, "locked", False) and not isinstance(self.selected_item, TextMarkup):
+                step = 10.0 if (event.modifiers() & Qt.ShiftModifier) else 1.0
+                vx = -step if event.key() == Qt.Key_Left else (step if event.key() == Qt.Key_Right else 0.0)
+                vy = -step if event.key() == Qt.Key_Up else (step if event.key() == Qt.Key_Down else 0.0)
+                dx, dy = self._display_delta_to_pdf(vx, vy)
+                if self._nudge_selected_item(dx, dy):
+                    event.accept()
+                    return
         if event.key() == Qt.Key_Escape and (self.selected_item is not None or self._selected_quads):
             self.selected_item = None
             self.itemSelected.emit(self, None)

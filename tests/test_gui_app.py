@@ -3016,6 +3016,93 @@ def test_alignment_sync_on_floating_bar_and_form_commit_on_save(qtbot, tmp_path)
     saved_doc.close()
 
 
+def test_overlay_arrow_nudging_duplicate_and_cross_tab_copy_paste(qtbot):
+    from app.core.models import ShapeItem, StickyNote
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+
+    tab1 = win.load_sample_pdf()
+    assert tab1 is not None
+    pw0 = tab1.page_widgets[0]
+
+    # 1. Place stamp -> arrow-key nudge (1pt) & Shift+Arrow (10pt) with Undo/Redo
+    win.set_mode("annotate")
+    win._on_tool_action("place_stamp", {"label": "APPROVED"})
+    stp = tab1.engine.stamps[0][0]
+    orig_rect = stp.rect
+    pw0.setFocus()
+    QTest.keyClick(pw0, Qt.Key_Right)
+    assert stp.rect == (orig_rect[0] + 1.0, orig_rect[1], orig_rect[2] + 1.0, orig_rect[3])
+    QTest.keyClick(pw0, Qt.Key_Down, Qt.ShiftModifier)
+    assert stp.rect == (orig_rect[0] + 1.0, orig_rect[1] + 10.0, orig_rect[2] + 1.0, orig_rect[3] + 10.0)
+
+    win.undo()
+    assert stp.rect == (orig_rect[0] + 1.0, orig_rect[1], orig_rect[2] + 1.0, orig_rect[3])
+    win.redo()
+    assert stp.rect == (orig_rect[0] + 1.0, orig_rect[1] + 10.0, orig_rect[2] + 1.0, orig_rect[3] + 10.0)
+
+    # Locked stamp ignores arrow nudging
+    stp.locked = True
+    locked_rect = stp.rect
+    QTest.keyClick(pw0, Qt.Key_Left, Qt.ShiftModifier)
+    assert stp.rect == locked_rect
+
+    # 2. Context-menu Duplicate unlocks clone, assigns new ID, offsets cleanly, and supports Undo
+    menu = pw0.build_context_menu(
+        QPointF(((stp.rect[0] + stp.rect[2]) / 2.0) * pw0.zoom, ((stp.rect[1] + stp.rect[3]) / 2.0) * pw0.zoom)
+    )
+    act_dup = next((a for a in menu.actions() if a.text() == "Duplicate"), None)
+    assert act_dup is not None
+    act_dup.trigger()
+    assert len(tab1.engine.stamps[0]) == 2
+    dup = tab1.engine.stamps[0][1]
+    assert dup.item_id != stp.item_id
+    assert dup.locked is False
+    assert pw0.selected_item is dup
+    assert abs(dup.rect[0] - (stp.rect[0] + 16.0)) < 1e-4
+
+    # 3. Ctrl+D duplicates StickyNote & ShapeItem
+    nt = StickyNote(page_idx=0, x=120.0, y=140.0, text="Copyable note")
+    tab1.engine.sticky_notes.setdefault(0, []).append(nt)
+    pw0.selected_item = nt
+    pw0.itemSelected.emit(pw0, nt)
+    win._duplicate_selected_item()
+    assert len(tab1.engine.sticky_notes[0]) == 2
+    assert tab1.engine.sticky_notes[0][1].pos == (136.0, 156.0)
+
+    sh = ShapeItem(page_idx=0, shape_type="rect", rect=(60.0, 60.0, 140.0, 110.0), color_hex="#2563eb")
+    tab1.engine.shapes.setdefault(0, []).append(sh)
+    pw0.selected_item = sh
+    pw0.itemSelected.emit(pw0, sh)
+
+    # 4. Ctrl+C -> switch to new blank tab -> Ctrl+V pastes shape onto Tab 2 with Undo!
+    win._shortcut_copy()
+    assert win._overlay_clipboard is not None and win._overlay_clipboard[0] == "shape"
+
+    tab2 = win.new_blank_pdf()
+    assert tab2 is not None
+    win._shortcut_paste()
+    assert len(tab2.engine.shapes.get(0, [])) == 1
+    pasted = tab2.engine.shapes[0][0]
+    assert pasted.item_id != sh.item_id
+    assert pasted.color_hex == "#2563eb"
+    assert tab2.page_widgets[0].selected_item is pasted
+
+    win.undo()
+    assert tab2.engine.shapes.get(0, []) == []
+    win.redo()
+    assert len(tab2.engine.shapes.get(0, [])) == 1
+
+    # 5. Text selection still wins Ctrl+C over any selected overlay item
+    QApplication.clipboard().setText("")
+    tab2.page_widgets[0]._selected_text = "Selected PDF words"
+    win._shortcut_copy()
+    assert QApplication.clipboard().text() == "Selected PDF words"
+
+
+
 
 
 

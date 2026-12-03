@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import os
+import uuid
 import weakref
 from dataclasses import dataclass
 
@@ -193,6 +194,7 @@ class DocumentTab(QScrollArea):
             pw.annotationRemoved.connect(callbacks["annot_removed"])
             pw.annotationModified.connect(callbacks["annot_modified"])
             pw.itemSelected.connect(callbacks["item_selected"])
+            pw.duplicateRequested.connect(callbacks["duplicate_requested"])
             pw.linkClicked.connect(callbacks["link_clicked"])
             pw.formFieldEdited.connect(callbacks["form_edited"])
             pw.pageInteracted.connect(callbacks["page_interacted"])
@@ -364,6 +366,7 @@ class MainWindow(QMainWindow):
         self._active_editor: InPlaceTextEditor | None = None
         self._active_editor_page: PDFPageWidget | None = None
         self._suppress_add_text_revert: bool = False
+        self._overlay_clipboard: tuple[str, object] | None = None
         self._find_replace_dlg: FindReplaceDialog | None = None
         self._right_rail_buttons: list[tuple[QPushButton, str]] = []
         self._right_rail_tab_buttons: dict[int, tuple[QPushButton, str]] = {}
@@ -606,6 +609,8 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("F3"), self, activated=lambda: self.step_search(1))
         QShortcut(QKeySequence("Shift+F3"), self, activated=lambda: self.step_search(-1))
         QShortcut(QKeySequence("Ctrl+C"), self, activated=self._shortcut_copy)
+        QShortcut(QKeySequence("Ctrl+V"), self, activated=self._shortcut_paste)
+        QShortcut(QKeySequence("Ctrl+D"), self, activated=self._duplicate_selected_item)
         QShortcut(QKeySequence("Ctrl+Z"), self, activated=self._shortcut_undo)
         QShortcut(QKeySequence("Ctrl+Y"), self, activated=self._shortcut_redo)
         QShortcut(QKeySequence("Ctrl+Shift+Z"), self, activated=self._shortcut_redo)
@@ -651,6 +656,114 @@ class MainWindow(QMainWindow):
             if joined:
                 QApplication.clipboard().setText(heal_pdf_text(joined))
                 self.status_bar.showMessage(f"Copied {len(joined)} characters to clipboard")
+                return
+            _pw, item, kind = self._selected_item_context(tab)
+            if item is not None and kind in ("stamp", "shape", "ink", "note", "whiteout", "redact", "textbox"):
+                self._overlay_clipboard = (kind, copy.deepcopy(item))
+                self.status_bar.showMessage("Copied selected item — press Ctrl+V to paste")
+
+    def _shortcut_paste(self) -> None:
+        fw = self._focused_text_input()
+        if fw is not None:
+            fw.paste()
+            return
+        tab = self.current_tab()
+        if tab is None or self._overlay_clipboard is None or tab.engine.page_count <= 0:
+            return
+        kind, src_item = self._overlay_clipboard
+        self._paste_overlay_item(tab, kind, src_item, tab.current_page, offset=16.0)
+
+    def _duplicate_selected_item(self) -> None:
+        if self._focused_text_input() is not None:
+            return
+        tab = self.current_tab()
+        if tab is None:
+            return
+        pw, item, kind = self._selected_item_context(tab)
+        if pw is None or item is None or kind not in ("stamp", "shape", "ink", "note", "whiteout", "redact", "textbox"):
+            return
+        self._paste_overlay_item(tab, kind, item, pw.page_idx, offset=16.0)
+
+    def _on_duplicate_requested(self, tab: DocumentTab, page_widget: PDFPageWidget, item: object) -> None:
+        kind, _ = page_widget._store_for_overlay_item(item)
+        if kind in ("stamp", "shape", "ink", "note", "whiteout", "redact", "textbox"):
+            self._paste_overlay_item(tab, kind, item, page_widget.page_idx, offset=16.0)
+
+    @staticmethod
+    def _shifted_axis_delta(lo: float, hi: float, limit: float, offset: float) -> float:
+        if hi + offset <= limit:
+            return offset
+        if lo - offset >= 0.0:
+            return -offset
+        return max(-lo, min(limit - hi, offset))
+
+    @classmethod
+    def _clone_overlay_for_page(
+        cls,
+        kind: str,
+        src_item: object,
+        target_page: int,
+        page_w: float,
+        page_h: float,
+        offset: float = 16.0,
+    ) -> object:
+        clone = copy.deepcopy(src_item)
+        clone.page_idx = target_page
+        if hasattr(clone, "item_id"):
+            clone.item_id = uuid.uuid4().hex[:12]
+        if hasattr(clone, "locked"):
+            clone.locked = False
+
+        if kind == "note" and isinstance(clone, StickyNote):
+            dx = cls._shifted_axis_delta(clone.x - 12.0, clone.x + 12.0, page_w, offset)
+            dy = cls._shifted_axis_delta(clone.y - 12.0, clone.y + 12.0, page_h, offset)
+            clone.pos = (
+                max(12.0, min(page_w - 12.0, clone.x + dx)),
+                max(12.0, min(page_h - 12.0, clone.y + dy)),
+            )
+        elif kind == "ink" and getattr(clone, "points", None):
+            xs = [p[0] for p in clone.points]
+            ys = [p[1] for p in clone.points]
+            dx = cls._shifted_axis_delta(min(xs), max(xs), page_w, offset)
+            dy = cls._shifted_axis_delta(min(ys), max(ys), page_h, offset)
+            clone.points = [(x + dx, y + dy) for x, y in clone.points]
+        elif hasattr(clone, "rect"):
+            x0, y0, x1, y1 = clone.rect
+            min_x, max_x = min(x0, x1), max(x0, x1)
+            min_y, max_y = min(y0, y1), max(y0, y1)
+            dx = cls._shifted_axis_delta(min_x, max_x, page_w, offset)
+            dy = cls._shifted_axis_delta(min_y, max_y, page_h, offset)
+            clone.rect = (x0 + dx, y0 + dy, x1 + dx, y1 + dy)
+        return clone
+
+    def _paste_overlay_item(
+        self,
+        tab: DocumentTab,
+        kind: str,
+        src_item: object,
+        target_page: int,
+        offset: float = 16.0,
+    ) -> object | None:
+        if not (0 <= target_page < tab.engine.page_count):
+            return None
+        pw_pt, ph_pt = tab.engine.get_page_size(target_page)
+        clone = self._clone_overlay_for_page(kind, src_item, target_page, pw_pt, ph_pt, offset=offset)
+        store = self._store_for_kind(tab.engine, kind)
+        store.setdefault(target_page, []).append(clone)
+        self._on_annot_added(tab, target_page, kind, clone)
+        if 0 <= target_page < len(tab.page_widgets):
+            pw = tab.page_widgets[target_page]
+            self._clear_selected_items(tab, except_pw=pw)
+            pw.selected_item = clone
+            if self.tool_state["tool"] not in ("select", "edit_text", "move"):
+                self._set_active_tool("select")
+            pw.update()
+            bounds = pw._annotation_bounds(clone)
+            if bounds is not None:
+                tab.scroll_to_rect(target_page, bounds)
+        self._sync_selection_bar()
+        self.status_bar.showMessage(f"Placed copy on Page {target_page + 1}")
+        return clone
 
     @staticmethod
     def _as_bool(val: object, default: bool = False) -> bool:
@@ -958,6 +1071,7 @@ class MainWindow(QMainWindow):
                 tab, pno, kind, item, prop, old_v, new_v
             ),
             "item_selected": lambda pw, item: self._on_item_selected(tab, pw, item),
+            "duplicate_requested": lambda pw, item: self._on_duplicate_requested(tab, pw, item),
             "link_clicked": lambda lnk: self._on_link_clicked(tab, lnk),
             "form_edited": lambda pno, w_idx, old_v, new_v: self._on_form_field_edited(
                 tab, pno, w_idx, old_v, new_v
