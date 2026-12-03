@@ -2944,5 +2944,78 @@ def test_word_flow_non_destructive_edit_preserves_images_sql_links_and_undo(qtbo
     assert len(tab.engine.in_place_edits.get(0, {})) == 1
 
 
+def test_alignment_sync_on_floating_bar_and_form_commit_on_save(qtbot, tmp_path):
+    from PySide6.QtWidgets import QLineEdit
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+
+    # 1. Centered PDF block activates C toggle in FloatingFormatBar; clicking L/R updates & syncs
+    tab = win.open_pdf_path(str(SQL_PDF))
+    assert tab is not None
+    win.set_mode("edit")
+    pw0 = tab.page_widgets[0]
+    title_blk = next(b for b in tab.engine.extract_text_blocks(0) if "SQL Server Table Structure" in b.plain_text)
+    QTest.mouseClick(
+        pw0,
+        Qt.LeftButton,
+        Qt.NoModifier,
+        QPoint(
+            int(((title_blk.rect[0] + title_blk.rect[2]) / 2.0) * pw0.zoom),
+            int(((title_blk.rect[1] + title_blk.rect[3]) / 2.0) * pw0.zoom),
+        ),
+    )
+    QApplication.processEvents()
+    fb = win.floating_bar
+    assert fb.isVisible()
+    assert fb.btn_align_c.isChecked()
+    assert not fb.btn_align_l.isChecked()
+    assert not fb.btn_align_r.isChecked()
+
+    fb.btn_align_r.click()
+    assert fb.btn_align_r.isChecked()
+    assert not fb.btn_align_c.isChecked()
+    assert pw0.active_editor.current_format_state()["align"] == "right"
+
+    fb.btn_align_l.click()
+    assert fb.btn_align_l.isChecked()
+    assert not fb.btn_align_r.isChecked()
+    fb.btn_done.click()
+    QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+
+    # Re-opening edited block preserves left alignment in FloatingFormatBar
+    edited_title = next(b for b in tab.engine.extract_text_blocks(0) if "SQL Server Table Structure" in b.plain_text)
+    assert edited_title.align == "left"
+
+    # 2. Typing into an active PDF form QLineEdit and calling save_current_pdf commits & writes the value
+    doc = pymupdf.open()
+    pg = doc.new_page(width=400, height=400)
+    w_txt = pymupdf.Widget()
+    w_txt.field_type = pymupdf.PDF_WIDGET_TYPE_TEXT
+    w_txt.field_name = "applicant"
+    w_txt.rect = pymupdf.Rect(40, 80, 220, 110)
+    pg.add_widget(w_txt)
+    form_path = tmp_path / "active_form.pdf"
+    form_path.write_bytes(doc.tobytes())
+    doc.close()
+
+    win.set_mode("view")
+    tab2 = win.open_pdf_path(str(form_path))
+    assert tab2 is not None
+    pw_f = tab2.page_widgets[0]
+    QTest.mouseClick(pw_f, Qt.LeftButton, Qt.NoModifier, QPoint(int(100 * pw_f.zoom), int(95 * pw_f.zoom)))
+    le = pw_f.findChild(QLineEdit)
+    assert le is not None
+    le.setText("Alice Form")
+    # Save immediately without pressing Enter or clicking away
+    assert win.save_current_pdf() is True
+    QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    saved_doc = pymupdf.open(str(form_path))
+    assert next(w for w in saved_doc[0].widgets() if w.field_name == "applicant").field_value == "Alice Form"
+    saved_doc.close()
+
+
+
 
 

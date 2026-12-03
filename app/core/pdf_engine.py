@@ -1708,7 +1708,7 @@ class PDFDocumentEngine:
                     h_size = op.font_size if op else blk.font_size
                     h_color = op.color_hex if op else blk.color_hex
                     h_ratio = op.line_height_ratio if op else blk.line_height_ratio
-                    h_align = _detect_html_align(h_html, fallback=blk.align)
+                    h_align = _detect_html_align(h_html, fallback="left" if op is not None else blk.align)
 
                     flow_item = _PlacedFlowItem(
                         kind="html",

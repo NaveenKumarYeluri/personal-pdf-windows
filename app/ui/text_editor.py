@@ -316,6 +316,7 @@ class InPlaceTextEditor(QTextEdit):
         self.formatStateChanged.emit()
 
     def set_alignment(self, align: str) -> None:
+        covers_all = self._selection_covers_all()
         cur = self.textCursor()
         if not cur.hasSelection():
             cur.select(QTextCursor.BlockUnderCursor)
@@ -328,7 +329,10 @@ class InPlaceTextEditor(QTextEdit):
         bfmt = QTextBlockFormat()
         bfmt.setAlignment(mapping.get(align, Qt.AlignLeft))
         cur.mergeBlockFormat(bfmt)
+        if covers_all:
+            self.pdf_block.align = align
         self._format_modified = True
+        self.formatStateChanged.emit()
 
     def current_format_state(self) -> dict:
         cur = self.textCursor()
@@ -342,6 +346,15 @@ class InPlaceTextEditor(QTextEdit):
         screen_pt = fmt.fontPointSize() or (self.pdf_block.font_size * self.zoom)
         pdf_pt = round(screen_pt / max(0.1, self.zoom))
         col = fmt.foreground().color().name() if fmt.foreground().style() != Qt.NoBrush else self.pdf_block.color_hex
+        qt_align = cur.blockFormat().alignment()
+        if qt_align & Qt.AlignHCenter:
+            align_str = "center"
+        elif qt_align & Qt.AlignRight:
+            align_str = "right"
+        elif qt_align & Qt.AlignJustify:
+            align_str = "justify"
+        else:
+            align_str = "left"
         return {
             "font_family": fam,
             "size_pt": max(6, int(pdf_pt)),
@@ -350,6 +363,7 @@ class InPlaceTextEditor(QTextEdit):
             "underline": fmt.fontUnderline(),
             "strike": fmt.fontStrikeOut(),
             "color": col,
+            "align": align_str,
         }
 
     def export_unscaled_html(self) -> str:

@@ -140,6 +140,7 @@ class PDFPageWidget(QWidget):
         self._last_render_sig: tuple | None = None
         self._hover_widget: dict | None = None
         self._active_form_editor: QWidget | None = None
+        self._active_form_commit = None
         self._sel_dragged: bool = False
 
         self.active_editor: InPlaceTextEditor | None = None
@@ -297,9 +298,17 @@ class PDFPageWidget(QWidget):
     def close_active_form_editor(self) -> None:
         fe = self._active_form_editor
         self._active_form_editor = None
+        self._active_form_commit = None
         if fe is not None and shiboken6.isValid(fe):
             fe.hide()
             fe.deleteLater()
+
+    def commit_active_form_editor(self) -> None:
+        cb = self._active_form_commit
+        if cb is not None:
+            cb()
+        else:
+            self.close_active_form_editor()
 
     def _find_scroll_area(self) -> QScrollArea | None:
         parent = self.parentWidget()
@@ -694,7 +703,7 @@ class PDFPageWidget(QWidget):
         if prev_tool == "add_text" and (had_active_editor or self.active_tool != "add_text"):
             return
         if self._active_form_editor is not None:
-            self.close_active_form_editor()
+            self.commit_active_form_editor()
 
         if self.active_tool == "pan":
             self._panning = True
@@ -1722,6 +1731,7 @@ class PDFPageWidget(QWidget):
             le.returnPressed.connect(_commit)
             le.editingFinished.connect(_commit)
             self._active_form_editor = le
+            self._active_form_commit = _commit
             le.show()
             le.selectAll()
             le.setFocus()

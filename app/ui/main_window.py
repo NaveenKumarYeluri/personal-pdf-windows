@@ -305,8 +305,11 @@ class DocumentTab(QScrollArea):
 
     def commit_any_active_editor(self) -> None:
         for pw in list(self.page_widgets):
-            if shiboken6.isValid(pw) and pw.active_editor is not None:
+            if not shiboken6.isValid(pw):
+                continue
+            if pw.active_editor is not None:
                 pw.commit_active_editor()
+            pw.commit_active_form_editor()
 
     def wheelEvent(self, event) -> None:
         if event.modifiers() & Qt.ControlModifier:
@@ -983,6 +986,9 @@ class MainWindow(QMainWindow):
             self.doc_stack.blockSignals(False)
 
     def _on_tab_changed(self, idx: int) -> None:
+        prev_tab = self.current_tab()
+        if prev_tab is not None:
+            prev_tab.commit_any_active_editor()
         page = self._get_active_editor_page()
         if page is not None:
             page.commit_active_editor()
@@ -1181,6 +1187,7 @@ class MainWindow(QMainWindow):
             strike=st["strike"],
             color_hex=st["color"],
             reflow_enabled=ed.reflow_enabled,
+            align=st.get("align", "left"),
         )
 
     def _position_floating_bar(self) -> None:

@@ -95,9 +95,12 @@ class FloatingFormatBar(QFrame):
 
         layout.addWidget(self._make_separator())
 
-        self.btn_align_l = self._make_action("L", "Align Left", lambda: self.alignChanged.emit("left"))
-        self.btn_align_c = self._make_action("C", "Align Center", lambda: self.alignChanged.emit("center"))
-        self.btn_align_r = self._make_action("R", "Align Right", lambda: self.alignChanged.emit("right"))
+        self.btn_align_l = self._make_toggle("L", "Align Left")
+        self.btn_align_l.clicked.connect(lambda: self.alignChanged.emit("left"))
+        self.btn_align_c = self._make_toggle("C", "Align Center")
+        self.btn_align_c.clicked.connect(lambda: self.alignChanged.emit("center"))
+        self.btn_align_r = self._make_toggle("R", "Align Right")
+        self.btn_align_r.clicked.connect(lambda: self.alignChanged.emit("right"))
         layout.addWidget(self.btn_align_l)
         layout.addWidget(self.btn_align_c)
         layout.addWidget(self.btn_align_r)
@@ -180,6 +183,7 @@ class FloatingFormatBar(QFrame):
         strike: bool,
         color_hex: str,
         reflow_enabled: bool = True,
+        align: str = "left",
     ) -> None:
         self._syncing = True
         try:
@@ -191,6 +195,10 @@ class FloatingFormatBar(QFrame):
             self.btn_italic.setChecked(italic)
             self.btn_underline.setChecked(underline)
             self.btn_strike.setChecked(strike)
+            al = (align or "left").lower()
+            self.btn_align_l.setChecked(al not in ("center", "right"))
+            self.btn_align_c.setChecked(al == "center")
+            self.btn_align_r.setChecked(al == "right")
             self.set_color_preview(color_hex)
             self.chk_reflow.setChecked(reflow_enabled)
         finally:
