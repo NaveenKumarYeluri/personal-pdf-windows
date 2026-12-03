@@ -785,6 +785,118 @@ def test_search_text_finds_ligature_healed_matches_and_respects_flags():
     assert len(eng.search_text("partition", whole_word=True)) == 8
 
 
+def test_reflow_preserves_centered_heading_smask_image_split_dedup_and_toc_save():
+    import io
+    from PIL import Image
+    from PySide6.QtWidgets import QApplication
+    from app.core.pdf_engine import build_word_flow_document, qt_html_to_clean_html
+    from app.ui.text_editor import InPlaceTextEditor
+
+    _app = QApplication.instance() or QApplication([])
+
+    # 1. Centered heading on Page 4 stays single-line centered after code block reflows it down
+    eng = PDFDocumentEngine(SQL_PDF.read_bytes(), "SQL.pdf")
+    p4 = eng.extract_text_blocks(4)
+    sql_blk = next(b for b in p4 if "SELECT Obj.name" in b.plain_text)
+    ed = InPlaceTextEditor(sql_blk, zoom=1.0)
+    ed.insertPlainText("-- line 1\n-- line 2\n-- line 3\n-- line 4\n-- line 5\n")
+    clean = qt_html_to_clean_html(
+        ed.export_unscaled_html(),
+        default_font=sql_blk.font_family,
+        default_size_pt=sql_blk.font_size,
+        default_color=sql_blk.color_hex,
+        line_height_ratio=sql_blk.line_height_ratio,
+    )
+    eng.set_in_place_edit(
+        TextEditOp(
+            edit_id="sql_grow",
+            page_idx=4,
+            orig_rect=sql_blk.rect,
+            target_rect=sql_blk.rect,
+            original_text=sql_blk.plain_text,
+            original_html=sql_blk.html,
+            new_text=ed.toPlainText().strip(),
+            new_html=clean,
+            font_family=sql_blk.font_family,
+            font_size=sql_blk.font_size,
+            color_hex=sql_blk.color_hex,
+            line_height_ratio=sql_blk.line_height_ratio,
+            block_id=sql_blk.block_id,
+        )
+    )
+    out = eng.build_final_pdf_bytes()
+    d_sql = pymupdf.open(stream=out, filetype="pdf")
+    hdr_block = next(
+        b
+        for b in d_sql[4].get_text("dict")["blocks"]
+        if b["type"] == 0
+        and "SQL Server index structure" in "".join(s["text"] for l in b["lines"] for s in l["spans"])
+    )
+    assert len(hdr_block["lines"]) == 1
+    cx = (hdr_block["bbox"][0] + hdr_block["bbox"][2]) / 2.0
+    assert abs(cx - (d_sql[4].rect.width / 2.0)) < 12.0
+    d_sql.close()
+
+    # 2. Shifted/cascaded transparent RGBA (SMask) image preserves transparency + split block dedup in Word-Flow
+    im = Image.new("RGBA", (120, 80), (0, 0, 0, 0))
+    for x in range(30, 90):
+        for y in range(20, 60):
+            im.putpixel((x, y), (220, 30, 30, 255))
+    img_buf = io.BytesIO()
+    im.save(img_buf, format="PNG")
+
+    doc = pymupdf.open()
+    pg = doc.new_page(width=595, height=400)
+    pg.insert_htmlbox((48, 48, 540, 110), '<p style="font-size:12pt;">Intro paragraph above image.</p>')
+    pg.insert_image((48, 120, 168, 200), stream=img_buf.getvalue())
+    pg.insert_htmlbox(
+        (48, 220, 540, 360),
+        '<p style="font-size:12pt;">' + " ".join(["Long cascade sentence here."] * 14) + "</p>",
+    )
+    # Seed an existing outline and verify appending custom bookmarks preserves valid hierarchy
+    doc.set_toc([[1, "Existing Section", 1]])
+    base_bytes = doc.tobytes()
+    doc.close()
+
+    eng2 = PDFDocumentEngine(base_bytes, "img_cascade.pdf")
+    intro = next(b for b in eng2.extract_text_blocks(0) if "Intro paragraph" in b.plain_text)
+    huge_paras = "".join(f"<p>Added paragraph {i} pushing image down.</p>" for i in range(14))
+    eng2.set_in_place_edit(
+        TextEditOp(
+            edit_id="push_img",
+            page_idx=0,
+            orig_rect=intro.rect,
+            target_rect=intro.rect,
+            original_text=intro.plain_text,
+            original_html=intro.html,
+            new_text="Intro expanded " * 14,
+            new_html=f"<div style=\"font-family:'Arial',sans-serif;font-size:12pt;color:#000000;\">{huge_paras}</div>",
+            font_family=intro.font_family,
+            font_size=intro.font_size,
+            color_hex=intro.color_hex,
+            block_id=intro.block_id,
+        )
+    )
+    eng2.custom_bookmarks.append(("Custom Note", 0))
+    out2 = eng2.build_final_pdf_bytes()
+    d2 = pymupdf.open(stream=out2, filetype="pdf")
+    assert len(d2) >= 2
+    # Image on page 1 keeps transparent border (white paper) and red center
+    img_pg_idx = next(i for i in range(len(d2)) if d2[i].get_image_info())
+    ib = d2[img_pg_idx].get_image_info()[0]["bbox"]
+    pix = d2[img_pg_idx].get_pixmap(dpi=72, alpha=False)
+    assert pix.pixel(int(ib[0] + 4), int(ib[1] + 4)) == (255, 255, 255)
+    rc, gc, bc = pix.pixel(int((ib[0] + ib[2]) / 2), int((ib[1] + ib[3]) / 2))
+    assert rc > 190 and gc < 60 and bc < 60
+    assert any("Custom Note" in entry[1] for entry in d2.get_toc())
+    d2.close()
+
+    # Word-Flow extraction deduplicates split blocks across pages
+    wf = build_word_flow_document(eng2)
+    assert wf.initial_html.count("Added paragraph 0 pushing image down.") == 1
+
+
+
 
 
 

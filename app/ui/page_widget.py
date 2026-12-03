@@ -494,6 +494,7 @@ class PDFPageWidget(QWidget):
             is_italic=blk.is_italic,
             color_hex=blk.color_hex,
             line_height_ratio=blk.line_height_ratio,
+            align=blk.align,
             base_page_idx=blk.base_page_idx,
             base_block_id=blk.base_block_id,
             base_rect=blk.base_rect,

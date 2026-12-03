@@ -341,6 +341,20 @@ def create_sample_pdf_bytes() -> bytes:
     return data
 
 
+def _detect_html_align(html_str: str, fallback: str = "left") -> str:
+    """Detect explicit paragraph horizontal alignment from HTML/CSS attributes."""
+    low = (html_str or "").lower()
+    if "text-align:center" in low or 'align="center"' in low or "align='center'" in low:
+        return "center"
+    if "text-align:right" in low or 'align="right"' in low or "align='right'" in low:
+        return "right"
+    if "text-align:justify" in low or 'align="justify"' in low or "align='justify'" in low:
+        return "justify"
+    if "text-align:left" in low or 'align="left"' in low or "align='left'" in low:
+        return "left"
+    return fallback
+
+
 @dataclass
 class _PlacedFlowItem:
     kind: str  # "html" or "image"
@@ -354,6 +368,7 @@ class _PlacedFlowItem:
     font_size: float = 12.0
     color_hex: str = "#000000"
     line_height_ratio: float = 1.25
+    align: str = "left"
     image_bytes: bytes | None = None
     base_page_idx: int = -1
     base_block_id: str = ""
@@ -1376,6 +1391,7 @@ class PDFDocumentEngine:
                                     font_size=item.font_size,
                                     color_hex=item.color_hex,
                                     line_height_ratio=item.line_height_ratio,
+                                    align=item.align,
                                     base_page_idx=item.base_page_idx,
                                     base_block_id=item.base_block_id,
                                     base_rect=item.base_rect,
@@ -1412,6 +1428,7 @@ class PDFDocumentEngine:
                                         font_size=item.font_size,
                                         color_hex=item.color_hex,
                                         line_height_ratio=item.line_height_ratio,
+                                        align=item.align,
                                         base_page_idx=item.base_page_idx,
                                         base_block_id=item.base_block_id,
                                         base_rect=item.base_rect,
@@ -1434,6 +1451,7 @@ class PDFDocumentEngine:
                                         font_size=item.font_size,
                                         color_hex=item.color_hex,
                                         line_height_ratio=item.line_height_ratio,
+                                        align=item.align,
                                         base_page_idx=item.base_page_idx,
                                         base_block_id=item.base_block_id,
                                         base_rect=item.base_rect,
@@ -1448,9 +1466,8 @@ class PDFDocumentEngine:
                 incoming_placed_height = cursor_y - SAFE_TOP_MARGIN
 
             # Determine how much existing page content must shift due to incoming items
-            orig_min_y = min(
-                [b.rect[1] for b in orig_blocks] + [img["bbox"][1] for img in orig_images] + [SAFE_TOP_MARGIN]
-            )
+            y_candidates = [b.rect[1] for b in orig_blocks] + [float(img["bbox"][1]) for img in orig_images]
+            orig_min_y = min(y_candidates) if y_candidates else SAFE_TOP_MARGIN
             incoming_shift = max(0.0, (cursor_y + PARA_GAP) - orig_min_y) if (has_incoming and incoming_placed_height > 0) else 0.0
 
             # Measure edits and map each original block -> matched edit (if any)
@@ -1462,30 +1479,56 @@ class PDFDocumentEngine:
                 else:
                     matched_edits[op.block_id] = op
 
-            def _effective_edit_bounds(op: TextEditOp) -> tuple[float, float]:
-                tx0, ty0, tx1, ty1 = op.target_rect
-                # Keep wide/centered boxes exact, but allow horizontal headroom for tight single-line spans
-                if (tx1 - tx0) >= page_w * 0.65 or "\n" in (op.original_text or ""):
+            def _expand_block_bounds(
+                rect: tuple[float, float, float, float],
+                align: str,
+                html_str: str,
+                font_size: float,
+                block_id: str,
+                orig_text: str = "",
+            ) -> tuple[float, float]:
+                tx0, ty0, tx1, ty1 = rect
+                eff_align = _detect_html_align(html_str, fallback=align)
+                if (tx1 - tx0) >= page_w * 0.65 or (eff_align == "left" and "\n" in (orig_text or "")):
                     return tx0, max(tx0 + 40.0, tx1)
                 right_limit = page_w - 36.0
+                left_limit = 36.0
                 for ob in orig_blocks:
-                    if ob.block_id == op.block_id:
+                    if ob.block_id == block_id:
                         continue
-                    if ob.rect[3] >= ty0 - 2.0 and ob.rect[1] <= ty1 + 2.0 and ob.rect[0] >= tx1 - 2.0:
-                        right_limit = min(right_limit, ob.rect[0] - 8.0)
+                    if ob.rect[3] >= ty0 - 2.0 and ob.rect[1] <= ty1 + 2.0:
+                        if ob.rect[0] >= tx1 - 2.0:
+                            right_limit = min(right_limit, ob.rect[0] - 8.0)
+                        if ob.rect[2] <= tx0 + 2.0:
+                            left_limit = max(left_limit, ob.rect[2] + 8.0)
                 for img_info in orig_images:
                     ib = img_info["bbox"]
-                    if float(ib[3]) >= ty0 - 2.0 and float(ib[1]) <= ty1 + 2.0 and float(ib[0]) >= tx1 - 2.0:
-                        right_limit = min(right_limit, float(ib[0]) - 8.0)
-                if "text-align:center" in (op.new_html or "").lower() or "align=\"center\"" in (op.new_html or "").lower():
-                    left_limit = 36.0
-                    for ob in orig_blocks:
-                        if ob.block_id != op.block_id and ob.rect[3] >= ty0 - 2.0 and ob.rect[1] <= ty1 + 2.0 and ob.rect[2] <= tx0 + 2.0:
-                            left_limit = max(left_limit, ob.rect[2] + 8.0)
-                    pad = min(14.0, max(0.0, tx0 - left_limit), max(0.0, right_limit - tx1))
+                    if float(ib[3]) >= ty0 - 2.0 and float(ib[1]) <= ty1 + 2.0:
+                        if float(ib[0]) >= tx1 - 2.0:
+                            right_limit = min(right_limit, float(ib[0]) - 8.0)
+                        if float(ib[2]) <= tx0 + 2.0:
+                            left_limit = max(left_limit, float(ib[2]) + 8.0)
+                if eff_align == "center":
+                    want_pad = max(28.0, float(font_size) * 1.8)
+                    pad = min(want_pad, max(0.0, tx0 - left_limit), max(0.0, right_limit - tx1))
                     return tx0 - pad, max(tx0 - pad + 40.0, tx1 + pad)
-                eff_x1 = min(right_limit, tx1 + 24.0) if right_limit > tx1 else tx1
+                if eff_align == "right":
+                    want_pad = max(24.0, float(font_size) * 1.5)
+                    eff_x0 = max(left_limit, tx0 - want_pad) if left_limit < tx0 else tx0
+                    return eff_x0, max(eff_x0 + 40.0, tx1)
+                want_pad = max(24.0, float(font_size) * 1.2)
+                eff_x1 = min(right_limit, tx1 + want_pad) if right_limit > tx1 else tx1
                 return tx0, max(tx0 + 40.0, eff_x1)
+
+            def _effective_edit_bounds(op: TextEditOp) -> tuple[float, float]:
+                return _expand_block_bounds(
+                    op.target_rect,
+                    "left",
+                    op.new_html,
+                    op.font_size,
+                    op.block_id,
+                    op.original_text or "",
+                )
 
             def _next_downstream_y0(op: TextEditOp) -> float | None:
                 ex0, ex1, ey1 = op.orig_rect[0], op.orig_rect[2], op.orig_rect[3]
@@ -1584,6 +1627,7 @@ class PDFDocumentEngine:
                                 font_size=flow_item.font_size,
                                 color_hex=flow_item.color_hex,
                                 line_height_ratio=flow_item.line_height_ratio,
+                                align=flow_item.align,
                                 base_page_idx=flow_item.base_page_idx,
                                 base_block_id=flow_item.base_block_id,
                                 base_rect=flow_item.base_rect,
@@ -1607,6 +1651,7 @@ class PDFDocumentEngine:
                                 font_size=flow_item.font_size,
                                 color_hex=flow_item.color_hex,
                                 line_height_ratio=flow_item.line_height_ratio,
+                                align=flow_item.align,
                                 base_page_idx=flow_item.base_page_idx,
                                 base_block_id=flow_item.base_block_id,
                                 base_rect=flow_item.base_rect,
@@ -1647,8 +1692,14 @@ class PDFDocumentEngine:
                     if op is not None:
                         tx0, tx1 = eff_bounds_by_id.get(op.block_id, (op.target_rect[0], op.target_rect[2]))
                     else:
-                        tx0 = blk.rect[0]
-                        tx1 = min(page_w - 36.0, blk.rect[2] + 12.0)
+                        tx0, tx1 = _expand_block_bounds(
+                            blk.rect,
+                            blk.align,
+                            blk.html,
+                            blk.font_size,
+                            blk.block_id,
+                            blk.plain_text,
+                        )
                     ty0 = (op.target_rect[1] if op else blk.rect[1]) + shift
                     w = max(40.0, tx1 - tx0)
                     h_html = op.new_html if op else blk.html
@@ -1657,6 +1708,7 @@ class PDFDocumentEngine:
                     h_size = op.font_size if op else blk.font_size
                     h_color = op.color_hex if op else blk.color_hex
                     h_ratio = op.line_height_ratio if op else blk.line_height_ratio
+                    h_align = _detect_html_align(h_html, fallback=blk.align)
 
                     flow_item = _PlacedFlowItem(
                         kind="html",
@@ -1670,6 +1722,7 @@ class PDFDocumentEngine:
                         font_size=h_size,
                         color_hex=h_color,
                         line_height_ratio=h_ratio,
+                        align=h_align,
                         base_page_idx=p_idx,
                         base_block_id=blk.block_id,
                         base_rect=blk.rect,
@@ -1685,11 +1738,7 @@ class PDFDocumentEngine:
                     shift = _cumulative_shift(ix0, ix1, iy0)
                     if shift <= 0.5 and not overflow_triggered:
                         continue
-                    xref = img_info.get("xref", 0)
-                    if not xref:
-                        continue
-                    extracted = doc.extract_image(xref)
-                    img_bytes = extracted.get("image") if extracted else None
+                    img_bytes = _extract_image_png_bytes(doc, page, img_info)
                     if not img_bytes:
                         continue
                     old_rect = pymupdf.Rect(ix0, iy0, ix1, iy1)
@@ -1732,6 +1781,7 @@ class PDFDocumentEngine:
                         font_size=op.font_size,
                         color_hex=op.color_hex,
                         line_height_ratio=op.line_height_ratio,
+                        align=_detect_html_align(op.new_html),
                         base_page_idx=op.page_idx,
                         base_block_id=op.block_id,
                         base_rect=op.orig_rect,
@@ -1764,6 +1814,7 @@ class PDFDocumentEngine:
                             font_size=op.font_size,
                             color_hex=op.color_hex,
                             line_height_ratio=op.line_height_ratio,
+                            align=_detect_html_align(op.new_html),
                             base_page_idx=op.page_idx,
                             base_block_id=op.block_id,
                             base_rect=op.orig_rect,
@@ -1822,6 +1873,7 @@ class PDFDocumentEngine:
                                 is_italic=False,
                                 color_hex=item.color_hex,
                                 line_height_ratio=item.line_height_ratio,
+                                align=_detect_html_align(item.full_edit_html or item.html, fallback=item.align),
                                 base_page_idx=item.base_page_idx if item.base_page_idx >= 0 else p_idx,
                                 base_block_id=item.base_block_id,
                                 base_rect=item.base_rect or (item.x0, item.y0, item.x1, item.y1),
@@ -2025,13 +2077,23 @@ class PDFDocumentEngine:
         if self.bates_config:
             apply_bates_to_doc(doc, **self.bates_config)
 
-        # Append custom bookmarks to TOC
+        # Append custom bookmarks to TOC safely (ensuring monotonic valid TOC levels)
         if self.custom_bookmarks:
-            toc = doc.get_toc(simple=True) or []
+            raw_toc = doc.get_toc(simple=True) or []
             for title, p_idx in self.custom_bookmarks:
                 if 0 <= p_idx < len(doc):
-                    toc.append([1, title, p_idx + 1])
-            doc.set_toc(toc)
+                    raw_toc.append([1, title, p_idx + 1])
+            norm_toc: list[list] = []
+            prev_lvl = 0
+            for entry in raw_toc:
+                if not isinstance(entry, (list, tuple)) or len(entry) < 3:
+                    continue
+                lvl = max(1, int(entry[0]))
+                lvl = 1 if not norm_toc else min(lvl, prev_lvl + 1)
+                norm_toc.append([lvl, str(entry[1]), max(1, min(len(doc), int(entry[2])))])
+                prev_lvl = lvl
+            if norm_toc:
+                doc.set_toc(norm_toc)
 
         try:
             doc.subset_fonts()
@@ -2039,7 +2101,7 @@ class PDFDocumentEngine:
             pass
         overlay_source_text = "\n".join(
             [
-                html_lib.unescape(re.sub(r"<[^>]+>", " ", f"{getattr(tb, 'text', '')} {getattr(tb, 'html', '')}"))
+                html_lib.unescape(re.sub(r"<[^>]+>", " ", f"{getattr(tb, 'plain_text', '')} {getattr(tb, 'html', '')}"))
                 for tbs in self.text_boxes.values()
                 for tb in tbs
             ]
@@ -2133,6 +2195,7 @@ def build_word_flow_document(engine: PDFDocumentEngine) -> WordFlowDocument:
     """
     doc = engine._get_preview_doc()
     all_blocks: list[TextBlock] = []
+    seen_block_keys: set[tuple[int, str]] = set()
     image_resources: dict[str, bytes] = {}
     image_order: list[str] = []
     landmark_order: list[tuple[str, object]] = []
@@ -2187,6 +2250,11 @@ def build_word_flow_document(engine: PDFDocumentEngine) -> WordFlowDocument:
             )
 
         for blk in engine.extract_text_blocks(p_idx):
+            bkey = (blk.base_page_idx, blk.base_block_id) if (blk.base_page_idx >= 0 and blk.base_block_id) else None
+            if bkey is not None:
+                if bkey in seen_block_keys:
+                    continue
+                seen_block_keys.add(bkey)
             blk_idx = len(all_blocks)
             all_blocks.append(blk)
             anchored = re.sub(
