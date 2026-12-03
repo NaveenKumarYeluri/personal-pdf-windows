@@ -613,27 +613,103 @@ class PDFDocumentEngine:
         raw_toc = doc.get_toc(simple=True) or []
         return [(lvl, title, max(0, pno - 1)) for lvl, title, pno in raw_toc]
 
+    @staticmethod
+    def _find_healed_line_hits(
+        page: pymupdf.Page,
+        pat: re.Pattern[str],
+    ) -> list[tuple[float, float, float, float]]:
+        """Find matches in healed reading-order lines to catch broken-CMap ligatures."""
+        words = page.get_text("words") or []
+        if not words:
+            return []
+
+        lines_by_key: dict[tuple[int, int], list[tuple]] = {}
+        for w in words:
+            lines_by_key.setdefault((int(w[5]), int(w[6])), []).append(w)
+
+        found: list[tuple[float, float, float, float]] = []
+        for _key, wlist in lines_by_key.items():
+            wlist.sort(key=lambda w: (int(w[7]), float(w[0])))
+            parts: list[str] = []
+            spans: list[tuple[int, int, tuple[float, float, float, float]]] = []
+            pos = 0
+            for w in wlist:
+                hw = heal_pdf_text(str(w[4]))
+                if not hw:
+                    continue
+                if parts:
+                    parts.append(" ")
+                    pos += 1
+                end = pos + len(hw)
+                parts.append(hw)
+                spans.append((pos, end, (float(w[0]), float(w[1]), float(w[2]), float(w[3]))))
+                pos = end
+            if not spans:
+                continue
+            line_txt = "".join(parts)
+            for m in pat.finditer(line_txt):
+                ms, me = m.start(), m.end()
+                if me <= ms:
+                    continue
+                bx0 = by0 = float("inf")
+                bx1 = by1 = float("-inf")
+                for cs, ce, (wx0, wy0, wx1, wy1) in spans:
+                    if ce <= ms or cs >= me:
+                        continue
+                    wlen = max(1, ce - cs)
+                    sub_s = max(0, ms - cs)
+                    sub_e = min(wlen, me - cs)
+                    ww = max(1.0, wx1 - wx0)
+                    sx0 = wx0 + ww * (sub_s / wlen)
+                    sx1 = wx0 + ww * (sub_e / wlen)
+                    bx0 = min(bx0, sx0)
+                    by0 = min(by0, wy0)
+                    bx1 = max(bx1, sx1)
+                    by1 = max(by1, wy1)
+                if bx0 < bx1 and by0 < by1:
+                    found.append((bx0, by0, bx1, by1))
+        return found
+
     def search_text(
         self,
         query: str,
         case_sensitive: bool = False,
         whole_word: bool = False,
     ) -> list[SearchHit]:
-        """Find all matching occurrences across all pages using MuPDF search_for."""
+        """Find all matching occurrences across all pages, including ligature-healed text."""
         q = (query or "").strip()
         if not q or not self.base_pdf_bytes or self.needs_password:
             return []
         doc = self._get_preview_doc()
-        pat = compile_text_pattern(q, case_sensitive=case_sensitive, whole_word=whole_word) if (case_sensitive or whole_word) else None
+        filter_pat = (
+            compile_text_pattern(q, case_sensitive=case_sensitive, whole_word=whole_word)
+            if (case_sensitive or whole_word)
+            else None
+        )
+        line_pat = compile_text_pattern(q, case_sensitive=case_sensitive, whole_word=whole_word)
         hits: list[SearchHit] = []
         for pno, page in enumerate(doc):
-            rects = page.search_for(q)
-            for r in rects:
-                if pat is not None:
+            page_rects: list[pymupdf.Rect] = []
+            for r in page.search_for(q):
+                if filter_pat is not None:
                     clip = pymupdf.Rect(r.x0 - 12.0, r.y0 - 1.0, r.x1 + 12.0, r.y1 + 1.0)
                     txt = heal_pdf_text(page.get_textbox(clip) or "")
-                    if not pat.search(txt):
+                    if not filter_pat.search(txt):
                         continue
+                page_rects.append(pymupdf.Rect(r))
+
+            for cand_tuple in self._find_healed_line_hits(page, line_pat):
+                cand = pymupdf.Rect(cand_tuple)
+                if any(
+                    not (ex & cand).is_empty
+                    and (ex & cand).get_area() / max(1e-3, min(ex.get_area(), cand.get_area())) >= 0.35
+                    for ex in page_rects
+                ):
+                    continue
+                page_rects.append(cand)
+
+            page_rects.sort(key=lambda r: (round(r.y0 / 4.0), r.x0))
+            for r in page_rects:
                 hits.append(SearchHit(page_idx=pno, rect=(r.x0, r.y0, r.x1, r.y1), snippet=q))
         return hits
 

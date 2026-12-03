@@ -769,6 +769,23 @@ def test_plan_word_flow_edits_handles_anchor_overwrite_split_and_image_fallback(
     assert plan_word_flow_edits(dlg.get_baseline_html(), cur_html, wf_doc) is None
 
 
+def test_search_text_finds_ligature_healed_matches_and_respects_flags():
+    eng = PDFDocumentEngine(SQL_PDF.read_bytes(), "SQL.pdf")
+
+    impl_hits = eng.search_text("implementation")
+    assert len(impl_hits) == eng.count_block_matches("implementation") == 1
+    assert impl_hits[0].page_idx == 0
+
+    for term, expected in [("partition", 15), ("allocation", 21), ("specific", 9), ("Physical Implementation", 1)]:
+        hits = eng.search_text(term)
+        assert len(hits) == eng.count_block_matches(term) == expected
+
+    assert len(eng.search_text("Implementation", case_sensitive=True)) == 1
+    assert len(eng.search_text("implementation", case_sensitive=True)) == 0
+    assert len(eng.search_text("partition", whole_word=True)) == 8
+
+
+
 
 
 
