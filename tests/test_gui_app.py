@@ -3567,6 +3567,70 @@ def test_ellipse_perimeter_hit_test_zoom_eraser_and_rotated_thumbnail(qtbot):
     assert 1 in win.sidebar._rendered_thumbs and 0 in win.sidebar._rendered_thumbs
 
 
+def test_non_destructive_metadata_link_targets_and_extract_rotation(qtbot, monkeypatch):
+    from PySide6.QtGui import QDesktopServices
+    from app.core.document_ops import get_metadata
+    from app.core.models import StickyNote
+    from app.ui.dialogs import MetadataDialog, OrganizerDialog
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.load_sample_pdf()
+    assert tab is not None
+
+    # 1. Updating metadata keeps live StickyNotes/annotations editable and supports Undo
+    nt = StickyNote(page_idx=0, x=80.0, y=120.0, text="Must remain editable")
+    tab.engine.sticky_notes[0] = [nt]
+
+    def _mock_meta_exec(dlg_self):
+        dlg_self.title.setText("Updated Suite Title")
+        dlg_self.author.setText("Tester")
+        return MetadataDialog.Accepted
+
+    monkeypatch.setattr(MetadataDialog, "exec", _mock_meta_exec)
+    win.open_metadata_dialog()
+    assert get_metadata(tab.engine.base_pdf_bytes)["title"] == "Updated Suite Title"
+    assert tab.engine.sticky_notes[0] == [nt]
+
+    win.undo()
+    assert get_metadata(tab.engine.base_pdf_bytes)["title"] != "Updated Suite Title"
+    assert tab.engine.sticky_notes[0] == [nt]
+
+    # 2. _on_link_clicked normalizes www URLs, handles LINK_NAMED, and scrolls to LINK_GOTO y-target
+    opened_urls: list[str] = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", staticmethod(lambda u: opened_urls.append(u.toString()) or True))
+    win._on_link_clicked(tab, {"kind": pymupdf.LINK_URI, "uri": "www.example.org/docs"})
+    assert opened_urls == ["https://www.example.org/docs"]
+
+    win._on_link_clicked(tab, {"kind": pymupdf.LINK_NAMED, "name": "NextPage"})
+    assert tab.current_page == 1
+    win._on_link_clicked(tab, {"kind": pymupdf.LINK_NAMED, "name": "PrevPage"})
+    assert tab.current_page == 0
+
+    win._on_link_clicked(tab, {"kind": pymupdf.LINK_GOTO, "page": 1, "to": (72.0, 520.0)})
+    assert tab.current_page == 1
+    assert tab.verticalScrollBar().value() > tab.page_widgets[1].y()
+
+    # 3. Organizer extract preserves rotated page angle in extracted document
+    def _mock_org_extract(dlg_self):
+        dlg_self.grid.setCurrentRow(0)
+        dlg_self.grid.item(0).setSelected(True)
+        dlg_self._rotate(90)
+        dlg_self._extract()
+        return OrganizerDialog.Accepted
+
+    monkeypatch.setattr(OrganizerDialog, "exec", _mock_org_extract)
+    before_tabs = win.tabs.count()
+    win._on_tool_action("open_organizer", {})
+    assert win.tabs.count() == before_tabs + 1
+    ext_tab = win.current_tab()
+    assert ext_tab is not None
+    ext_doc = pymupdf.open(stream=ext_tab.engine.base_pdf_bytes, filetype="pdf")
+    assert len(ext_doc) == 1 and ext_doc[0].rotation == 90
+    ext_doc.close()
+
+
 
 
 

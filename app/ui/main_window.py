@@ -1527,13 +1527,44 @@ class MainWindow(QMainWindow):
         self.status_bar.showMessage(f"Updated form field on Page {page_idx + 1}")
 
     def _on_link_clicked(self, tab: DocumentTab, lnk: dict) -> None:
+        kind = lnk.get("kind")
+        if kind == getattr(pymupdf, "LINK_NAMED", 4):
+            name = str(lnk.get("name") or lnk.get("nameddest") or "").strip().lower()
+            total = tab.engine.page_count
+            if total > 0:
+                if name == "firstpage":
+                    self.go_to_page(0)
+                    return
+                if name == "lastpage":
+                    self.go_to_page(total - 1)
+                    return
+                if name == "nextpage":
+                    self.go_to_page(min(total - 1, tab.current_page + 1))
+                    return
+                if name == "prevpage":
+                    self.go_to_page(max(0, tab.current_page - 1))
+                    return
         page = lnk.get("page")
         if isinstance(page, int) and 0 <= page < tab.engine.page_count:
-            self.go_to_page(page)
+            to_pt = lnk.get("to")
+            tx = ty = 0.0
+            if to_pt is not None:
+                try:
+                    tx, ty = float(to_pt[0]), float(to_pt[1])
+                except Exception:
+                    tx, ty = float(getattr(to_pt, "x", 0.0)), float(getattr(to_pt, "y", 0.0))
+            if tx > 1.0 or ty > 1.0:
+                tab.scroll_to_rect(page, (tx, ty, tx + 40.0, ty + 24.0))
+                self.ribbon.update_page_info(page, tab.engine.page_count)
+                self.sidebar.set_current_page(page)
+            else:
+                self.go_to_page(page)
             self.status_bar.showMessage(f"Jumped to Page {page + 1}")
             return
         uri = str(lnk.get("uri") or "").strip()
         if uri:
+            if uri.lower().startswith("www."):
+                uri = f"https://{uri}"
             url = QUrl(uri)
             if url.isValid() and url.scheme().lower() in ("http", "https", "mailto"):
                 QDesktopServices.openUrl(url)
@@ -2148,7 +2179,12 @@ class MainWindow(QMainWindow):
             dlg = OrganizerDialog(cur_bytes, self)
             if dlg.exec():
                 if dlg.extract_indices is not None:
-                    extracted = organize_pages(cur_bytes, [PageOp(original_index=i) for i in dlg.extract_indices])
+                    ext_ops = (
+                        dlg.extract_ops
+                        if getattr(dlg, "extract_ops", None) is not None
+                        else [PageOp(original_index=i) for i in dlg.extract_indices]
+                    )
+                    extracted = organize_pages(cur_bytes, ext_ops)
                     self.open_pdf_bytes(extracted, f"Extracted_{tab.engine.name}")
                 else:
                     new_bytes = organize_pages(cur_bytes, dlg.get_operations())
@@ -2528,11 +2564,13 @@ class MainWindow(QMainWindow):
         if not tab:
             return
         tab.commit_any_active_editor()
-        cur_bytes = tab.engine.build_final_pdf_bytes()
-        dlg = MetadataDialog(get_metadata(cur_bytes), self)
+        dlg = MetadataDialog(get_metadata(tab.engine.base_pdf_bytes), self)
         if dlg.exec():
-            new_bytes = update_metadata(
-                cur_bytes,
+            before_snap = tab.engine.export_snapshot()
+            prev_base_mod = tab.base_modified
+            prev_page = tab.current_page
+            tab.engine.base_pdf_bytes = update_metadata(
+                tab.engine.base_pdf_bytes,
                 {
                     "title": dlg.title.text(),
                     "author": dlg.author.text(),
@@ -2540,7 +2578,22 @@ class MainWindow(QMainWindow):
                     "keywords": dlg.keywords.text(),
                 },
             )
-            self._replace_tab_document(tab, new_bytes)
+            tab.engine._base_revision += 1
+            tab.engine.invalidate_cache()
+            tab.base_modified = True
+            after_snap = tab.engine.export_snapshot()
+            tab.undo_stack.append(
+                _UndoEntry(
+                    kind="doc_snapshot",
+                    page_idx=prev_page,
+                    payload=(after_snap, True, tab.current_page),
+                    previous_payload=(before_snap, prev_base_mod, prev_page),
+                    action="doc_snapshot",
+                )
+            )
+            tab.redo_stack.clear()
+            self._set_tab_dirty(tab, True)
+            self.status_bar.showMessage("Updated document metadata")
 
     def save_current_pdf(self) -> bool:
         tab = self.current_tab()

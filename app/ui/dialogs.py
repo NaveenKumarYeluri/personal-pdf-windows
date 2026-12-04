@@ -80,6 +80,7 @@ class OrganizerDialog(QDialog):
         self._pdf_bytes = pdf_bytes
         self._engine = PDFDocumentEngine(pdf_bytes)
         self.extract_indices: list[int] | None = None
+        self.extract_ops: list[PageOp] | None = None
 
         root = QVBoxLayout(self)
 
@@ -189,15 +190,18 @@ class OrganizerDialog(QDialog):
             self.grid.takeItem(r)
 
     def _extract(self) -> None:
-        indices = []
+        indices: list[int] = []
+        ops: list[PageOp] = []
         for r in self._selected_rows():
             data = self.grid.item(r).data(Qt.UserRole)
             if data["orig_idx"] is not None:
                 indices.append(data["orig_idx"])
+                ops.append(PageOp(original_index=data["orig_idx"], rotation_delta=int(data.get("rot", 0))))
         if not indices:
             QMessageBox.information(self, "Extract Pages", "Select one or more existing pages first.")
             return
         self.extract_indices = indices
+        self.extract_ops = ops
         self.accept()
 
     def get_operations(self) -> list[PageOp]:
