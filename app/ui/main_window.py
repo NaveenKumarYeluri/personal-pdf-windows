@@ -404,7 +404,7 @@ class MainWindow(QMainWindow):
         self._build_ui()
         self._bind_shortcuts()
         self._apply_theme()
-        self.ribbon.update_recent_files(self._load_recent_files())
+        self._sync_recent_ui(self._load_recent_files())
 
         if initial_file and os.path.isfile(initial_file):
             self.open_pdf_path(initial_file)
@@ -616,10 +616,26 @@ class MainWindow(QMainWindow):
         hint.setAlignment(Qt.AlignCenter)
         hint.setStyleSheet("font-size: 12px; color: #64748b; margin-top: 10px;")
 
+        self._welcome_recent_group = QWidget()
+        self._welcome_recent_layout = QVBoxLayout(self._welcome_recent_group)
+        self._welcome_recent_layout.setContentsMargins(0, 14, 0, 0)
+        self._welcome_recent_layout.setSpacing(6)
+        self._welcome_recent_layout.setAlignment(Qt.AlignCenter)
+        rec_lbl = QLabel("Recent Files")
+        rec_lbl.setAlignment(Qt.AlignCenter)
+        rec_lbl.setStyleSheet("font-size: 12px; font-weight: 600; color: #64748b;")
+        self._welcome_recent_layout.addWidget(rec_lbl)
+        self._welcome_recent_buttons_box = QVBoxLayout()
+        self._welcome_recent_buttons_box.setSpacing(4)
+        self._welcome_recent_buttons_box.setAlignment(Qt.AlignCenter)
+        self._welcome_recent_layout.addLayout(self._welcome_recent_buttons_box)
+        self._welcome_recent_group.hide()
+
         v.addWidget(title)
         v.addWidget(sub)
         v.addLayout(row)
         v.addWidget(hint)
+        v.addWidget(self._welcome_recent_group)
         return w
 
     def _bind_shortcuts(self) -> None:
@@ -643,6 +659,28 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+-"), self, activated=lambda: self.step_zoom(0.85))
         QShortcut(QKeySequence("Ctrl+0"), self, activated=lambda: self.set_zoom_mode("Fit Width"))
         QShortcut(QKeySequence("Ctrl+1"), self, activated=lambda: self.set_zoom_mode("100%"))
+        QShortcut(QKeySequence("Alt+Right"), self, activated=lambda: self._navigate_page("next"))
+        QShortcut(QKeySequence("Ctrl+PgDown"), self, activated=lambda: self._navigate_page("next"))
+        QShortcut(QKeySequence("Alt+Left"), self, activated=lambda: self._navigate_page("prev"))
+        QShortcut(QKeySequence("Ctrl+PgUp"), self, activated=lambda: self._navigate_page("prev"))
+        QShortcut(QKeySequence("Ctrl+Home"), self, activated=lambda: self._navigate_page("first"))
+        QShortcut(QKeySequence("Ctrl+End"), self, activated=lambda: self._navigate_page("last"))
+
+    def _navigate_page(self, direction: str) -> None:
+        if self._focused_text_input() is not None:
+            return
+        tab = self.current_tab()
+        if tab is None or tab.engine.page_count <= 0:
+            return
+        total = tab.engine.page_count
+        if direction == "next":
+            self.go_to_page(min(total - 1, tab.current_page + 1))
+        elif direction == "prev":
+            self.go_to_page(max(0, tab.current_page - 1))
+        elif direction == "first":
+            self.go_to_page(0)
+        elif direction == "last":
+            self.go_to_page(total - 1)
 
     def _focus_search(self) -> None:
         self.ribbon.search_input.setFocus()
@@ -917,6 +955,28 @@ class MainWindow(QMainWindow):
             raw = [raw] if raw else []
         return [p for p in (raw or []) if isinstance(p, str) and os.path.isfile(p)][:8]
 
+    def _sync_recent_ui(self, paths: list[str]) -> None:
+        self.ribbon.update_recent_files(paths)
+        box = getattr(self, "_welcome_recent_buttons_box", None)
+        grp = getattr(self, "_welcome_recent_group", None)
+        if box is None or grp is None:
+            return
+        while box.count():
+            it = box.takeAt(0)
+            w = it.widget()
+            if w is not None:
+                w.deleteLater()
+        if not paths:
+            grp.hide()
+            return
+        for fp in paths[:5]:
+            btn = QPushButton(os.path.basename(fp) or fp)
+            btn.setObjectName("PillBtn")
+            btn.setToolTip(fp)
+            btn.clicked.connect(lambda _chk=False, p=fp: self.open_pdf_path(p))
+            box.addWidget(btn)
+        grp.show()
+
     def _record_recent_file(self, path: str) -> None:
         norm = os.path.abspath(path)
         if not os.path.isfile(norm):
@@ -924,17 +984,17 @@ class MainWindow(QMainWindow):
         cur = [p for p in self._load_recent_files() if os.path.normcase(p) != os.path.normcase(norm)]
         updated = [norm] + cur[:7]
         QSettings("Personal", "Personal PDF Suite").setValue("recentFiles", updated)
-        self.ribbon.update_recent_files(updated)
+        self._sync_recent_ui(updated)
 
     def _remove_recent_file(self, path: str) -> None:
         norm = os.path.normcase(os.path.abspath(path))
         updated = [p for p in self._load_recent_files() if os.path.normcase(p) != norm]
         QSettings("Personal", "Personal PDF Suite").setValue("recentFiles", updated)
-        self.ribbon.update_recent_files(updated)
+        self._sync_recent_ui(updated)
 
     def _clear_recent_files(self) -> None:
         QSettings("Personal", "Personal PDF Suite").setValue("recentFiles", [])
-        self.ribbon.update_recent_files([])
+        self._sync_recent_ui([])
         self.status_bar.showMessage("Cleared recent files list")
 
     def _set_tab_dirty(self, tab: DocumentTab, dirty: bool = True) -> None:
@@ -1467,6 +1527,10 @@ class MainWindow(QMainWindow):
         tab.redo_stack.clear()
         self._set_tab_dirty(tab, True)
         self.sidebar.refresh_annotations()
+        if kind == "redact":
+            self.status_bar.showMessage(
+                "Marked redaction area — right-click area -> Apply Redactions Permanently, or save to burn"
+            )
 
     def _on_annot_removed(self, tab: DocumentTab, page_idx: int, kind: str, item: object) -> None:
         tab.undo_stack.append(_UndoEntry(kind=kind, page_idx=page_idx, payload=item, action="remove"))

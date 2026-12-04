@@ -3662,6 +3662,52 @@ def test_reopened_sticky_note_stays_editable_and_listed_after_save(qtbot, tmp_pa
     assert pymupdf.open(str(pdf_path))[0].first_annot is None
 
 
+def test_welcome_recent_buttons_keyboard_page_navigation_and_redaction_hint(qtbot, tmp_path):
+    from app.core.models import RedactionBox
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    assert not win._welcome_recent_group.isVisibleTo(win)
+
+    sample_file = tmp_path / "recent_target.pdf"
+    sample_file.write_bytes(SQL_PDF.read_bytes())
+
+    tab = win.open_pdf_path(str(sample_file))
+    assert tab is not None
+    assert win._welcome_recent_buttons_box.count() == 1
+    assert win._welcome_recent_buttons_box.itemAt(0).widget().text() == "recent_target.pdf"
+
+    # Keyboard page navigation (next / prev / last / first)
+    assert tab.current_page == 0
+    win._navigate_page("next")
+    assert tab.current_page == 1
+    win._navigate_page("last")
+    assert tab.current_page == tab.engine.page_count - 1
+    win._navigate_page("prev")
+    assert tab.current_page == tab.engine.page_count - 2
+    win._navigate_page("first")
+    assert tab.current_page == 0
+
+    # Status bar guidance on marking RedactionBox
+    rb = RedactionBox(page_idx=0, rect=(50.0, 50.0, 140.0, 80.0))
+    tab.engine.redactions[0] = [rb]
+    win._on_annot_added(tab, 0, "redact", rb)
+    assert "Apply Redactions Permanently" in win.status_bar.currentMessage()
+    win.undo()
+    assert tab.dirty is False
+
+    # Close tab -> welcome screen shows clickable Recent Files button that reopens file
+    win._request_close_tab(0)
+    assert win._welcome_recent_group.isVisibleTo(win)
+    win._welcome_recent_buttons_box.itemAt(0).widget().click()
+    assert win.tabs.count() == 1 and win.current_tab().engine.name == "recent_target.pdf"
+
+    win._clear_recent_files()
+    assert win._welcome_recent_buttons_box.count() == 0
+    assert not win._welcome_recent_group.isVisibleTo(win)
+
+
 
 
 
