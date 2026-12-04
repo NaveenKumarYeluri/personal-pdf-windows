@@ -36,6 +36,10 @@ def _isolate_qsettings(monkeypatch):
             pass
 
     monkeypatch.setattr("app.ui.main_window.QSettings", _IsolatedSettings)
+    monkeypatch.setattr("app.ui.dialogs.QSettings", _IsolatedSettings)
+    from app.ui.dialogs import SignatureDialog
+
+    SignatureDialog._SAVED_SIGNATURES.clear()
     return store
 
 
@@ -3260,6 +3264,60 @@ def test_sidebar_bookmark_add_rename_delete_undo_redo(qtbot, monkeypatch):
     assert tab.engine.custom_bookmarks == [("Renamed First", 0), ("Second Mark", 1)]
     win.undo()
     assert tab.engine.custom_bookmarks == [("Custom Section", 0), ("Second Mark", 1)]
+
+
+def test_saved_signatures_persist_across_qsettings_and_drag_drop_image(qtbot, tmp_path):
+    from PySide6.QtCore import QMimeData, QUrl
+    from PySide6.QtGui import QDragEnterEvent, QDropEvent, QImage
+    from app.ui.dialogs import SignatureDialog
+
+    # 1. Signatures persist via QSettings even when in-memory cache resets (new session)
+    sig1 = SignatureDialog()
+    qtbot.addWidget(sig1)
+    sig1.tabs.setCurrentIndex(1)
+    sig1.type_input.setText("Jane Approver")
+    sig1._on_accept()
+    assert sig1.result() == SignatureDialog.Accepted and sig1.result_png_bytes
+
+    SignatureDialog._SAVED_SIGNATURES.clear()
+    sig2 = SignatureDialog()
+    qtbot.addWidget(sig2)
+    assert sig2.saved_list.count() == 1
+    sig2.tabs.setCurrentIndex(3)
+    sig2._on_accept()
+    assert sig2.result_png_bytes == sig1.result_png_bytes
+
+    sig2._clear_saved()
+    SignatureDialog._SAVED_SIGNATURES.clear()
+    sig3 = SignatureDialog()
+    qtbot.addWidget(sig3)
+    assert sig3.saved_list.count() == 0
+
+    # 2. Drag-and-drop image places centered StampItem onto open document
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.new_blank_pdf()
+    img_path = tmp_path / "dropped_logo.png"
+    img = QImage(120, 60, QImage.Format_ARGB32)
+    img.fill(Qt.blue)
+    assert img.save(str(img_path), "PNG")
+
+    mime = QMimeData()
+    mime.setUrls([QUrl.fromLocalFile(str(img_path))])
+    pos = win.rect().center()
+    drag_ev = QDragEnterEvent(pos, Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier)
+    win.dragEnterEvent(drag_ev)
+    assert drag_ev.isAccepted()
+
+    drop_ev = QDropEvent(pos, Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier)
+    win.dropEvent(drop_ev)
+    stamps = tab.engine.stamps.get(0, [])
+    assert len(stamps) == 1 and stamps[0].kind == "image"
+    out = tab.engine.build_final_pdf_bytes()
+    d = pymupdf.open(stream=out, filetype="pdf")
+    assert len(d[0].get_images()) == 1
+    d.close()
 
 
 

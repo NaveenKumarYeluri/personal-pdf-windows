@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 import pymupdf
 import shiboken6
-from PySide6.QtCore import QPoint, QSettings, QSize, Qt, QTimer, QUrl
+from PySide6.QtCore import QBuffer, QIODevice, QPoint, QSettings, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import (
     QCloseEvent,
     QDesktopServices,
@@ -2808,18 +2808,40 @@ class MainWindow(QMainWindow):
             self._resize_fit_timer.start()
         self._position_floating_bar()
 
+    _IMAGE_DROP_EXTS = (".png", ".jpg", ".jpeg", ".bmp", ".webp")
+
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
         if event.mimeData().hasUrls():
-            if any(u.toLocalFile().lower().endswith(".pdf") for u in event.mimeData().urls()):
-                event.acceptProposedAction()
-                return
+            has_doc = self.current_tab() is not None
+            for url in event.mimeData().urls():
+                low = url.toLocalFile().lower()
+                if low.endswith(".pdf") or (has_doc and low.endswith(self._IMAGE_DROP_EXTS)):
+                    event.acceptProposedAction()
+                    return
         event.ignore()
 
     def dropEvent(self, event: QDropEvent) -> None:
         for url in event.mimeData().urls():
             path = url.toLocalFile()
-            if path.lower().endswith(".pdf"):
+            low = path.lower()
+            if low.endswith(".pdf"):
                 self.open_pdf_path(path)
+            elif low.endswith(self._IMAGE_DROP_EXTS):
+                tab = self.current_tab()
+                if tab is None:
+                    continue
+                try:
+                    raw = open(path, "rb").read()
+                except OSError:
+                    continue
+                if low.endswith((".bmp", ".webp")):
+                    img = QImage.fromData(raw)
+                    if not img.isNull():
+                        buf = QBuffer()
+                        buf.open(QIODevice.WriteOnly)
+                        img.save(buf, "PNG")
+                        raw = bytes(buf.data())
+                self._place_image_overlay(tab, raw, max_w=220.0, max_h=220.0)
 
 
 def QLineEdit_Password():

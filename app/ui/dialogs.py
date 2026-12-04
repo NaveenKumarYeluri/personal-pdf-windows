@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import base64
+import json
 import sys
 import pymupdf
-from PySide6.QtCore import QPoint, QSize, Qt, Signal
+from PySide6.QtCore import QPoint, QSettings, QSize, Qt, Signal
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -293,9 +295,45 @@ class SignatureDialog(QDialog):
     """Draw, type, upload, or reuse electronic signatures with adaptive background removal."""
 
     _SAVED_SIGNATURES: list[tuple[str, bytes]] = []
+    _SETTINGS_KEY = "saved_signatures"
+    _MAX_SAVED = 8
+
+    @classmethod
+    def _load_saved_signatures(cls) -> None:
+        if cls._SAVED_SIGNATURES:
+            return
+        try:
+            raw = QSettings("Personal", "Personal PDF Suite").value(cls._SETTINGS_KEY, "[]")
+            items = json.loads(raw) if isinstance(raw, str) else []
+            loaded: list[tuple[str, bytes]] = []
+            if isinstance(items, list):
+                for entry in items[: cls._MAX_SAVED]:
+                    if isinstance(entry, (list, tuple)) and len(entry) == 2:
+                        lbl, b64 = str(entry[0]), str(entry[1])
+                        png_bytes = base64.b64decode(b64.encode("ascii"), validate=True)
+                        if png_bytes:
+                            loaded.append((lbl, png_bytes))
+            if loaded:
+                cls._SAVED_SIGNATURES[:] = loaded
+        except Exception:
+            pass
+
+    @classmethod
+    def _persist_saved_signatures(cls) -> None:
+        try:
+            payload = json.dumps(
+                [[lbl, base64.b64encode(png).decode("ascii")] for lbl, png in cls._SAVED_SIGNATURES[: cls._MAX_SAVED]],
+                ensure_ascii=True,
+            )
+            settings = QSettings("Personal", "Personal PDF Suite")
+            settings.setValue(cls._SETTINGS_KEY, payload)
+            settings.sync()
+        except Exception:
+            pass
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
+        self._load_saved_signatures()
         self.setWindowTitle("Create Signature")
         self.resize(560, 410)
         self.result_png_bytes: bytes | None = None
@@ -403,7 +441,7 @@ class SignatureDialog(QDialog):
         self._populate_saved_list()
 
         bottom_row = QHBoxLayout()
-        self.chk_save_reuse = QCheckBox("Save signature for quick reuse in this session")
+        self.chk_save_reuse = QCheckBox("Save signature for quick reuse")
         self.chk_save_reuse.setChecked(True)
         bottom_row.addWidget(self.chk_save_reuse)
         bottom_row.addStretch()
@@ -424,6 +462,7 @@ class SignatureDialog(QDialog):
 
     def _clear_saved(self) -> None:
         self._SAVED_SIGNATURES.clear()
+        self._persist_saved_signatures()
         self._populate_saved_list()
 
     def _on_type_style_changed(self, _idx: int) -> None:
@@ -510,7 +549,8 @@ class SignatureDialog(QDialog):
             existing = [b for _, b in self._SAVED_SIGNATURES]
             if self.result_png_bytes not in existing:
                 self._SAVED_SIGNATURES.insert(0, (label, self.result_png_bytes))
-                del self._SAVED_SIGNATURES[8:]
+                del self._SAVED_SIGNATURES[self._MAX_SAVED :]
+                self._persist_saved_signatures()
         self.accept()
 
 
