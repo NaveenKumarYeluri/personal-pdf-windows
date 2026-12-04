@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 import pymupdf
 import shiboken6
-from PySide6.QtCore import QBuffer, QIODevice, QPoint, QSettings, QSize, Qt, QTimer, QUrl
+from PySide6.QtCore import QBuffer, QIODevice, QPoint, QPointF, QSettings, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import (
     QCloseEvent,
     QDesktopServices,
@@ -266,11 +266,32 @@ class DocumentTab(QScrollArea):
         if self.pages_container.width() != target_w or self.pages_container.height() != target_h:
             self.pages_container.resize(target_w, target_h)
         vbar = self.verticalScrollBar()
-        if target_h > vh and vbar.maximum() < (target_h - vh):
-            vbar.setRange(0, target_h - vh)
+        vbar.setRange(0, max(0, target_h - vh))
         hbar = self.horizontalScrollBar()
-        if target_w > vw and hbar.maximum() < (target_w - vw):
-            hbar.setRange(0, target_w - vw)
+        hbar.setRange(0, max(0, target_w - vw))
+
+    def capture_scroll_anchor(self, vp_pos: QPointF | None = None) -> tuple[float, float, float, float]:
+        vp = self.viewport()
+        vw = max(1, vp.width())
+        vh = max(1, vp.height())
+        vx = float(vp_pos.x()) if vp_pos is not None else vw * 0.5
+        vy = float(vp_pos.y()) if vp_pos is not None else vh * 0.5
+        cw = max(1, self.pages_container.width())
+        ch = max(1, self.pages_container.height())
+        rel_x = (self.horizontalScrollBar().value() + vx) / cw
+        rel_y = (self.verticalScrollBar().value() + vy) / ch
+        return (rel_x, rel_y, vx, vy)
+
+    def restore_scroll_anchor(self, anchor: tuple[float, float, float, float]) -> None:
+        rel_x, rel_y, vx, vy = anchor
+        cw = max(1, self.pages_container.width())
+        ch = max(1, self.pages_container.height())
+        self._programmatic_scroll = True
+        try:
+            self.horizontalScrollBar().setValue(max(0, int(round(rel_x * cw - vx))))
+            self.verticalScrollBar().setValue(max(0, int(round(rel_y * ch - vy))))
+        finally:
+            self._programmatic_scroll = False
 
     def scroll_to_page(self, page_idx: int) -> None:
         if not (0 <= page_idx < len(self.page_widgets)):
@@ -318,7 +339,10 @@ class DocumentTab(QScrollArea):
         if event.modifiers() & Qt.ControlModifier:
             win = self.window()
             if hasattr(win, "step_zoom"):
-                win.step_zoom(1.1 if event.angleDelta().y() > 0 else 0.9)
+                win.step_zoom(
+                    1.1 if event.angleDelta().y() > 0 else 0.9,
+                    anchor_pos=event.position(),
+                )
                 event.accept()
                 return
         super().wheelEvent(event)
@@ -2768,22 +2792,28 @@ class MainWindow(QMainWindow):
         tab = self.current_tab()
         if not tab:
             return
+        anchor = tab.capture_scroll_anchor()
         if label in ("Fit Width", "Fit Page"):
             tab.zoom_mode = label
         elif label.endswith("%"):
             tab.zoom_mode = "custom"
             tab.zoom = max(0.25, min(4.0, int(label[:-1]) / 100.0))
-        tab.refresh_all_pages()
+        tab.refresh_all_pages(defer_render=True)
+        tab.restore_scroll_anchor(anchor)
+        tab.refresh_visible_pages(buffer_px=0)
         self.ribbon.set_zoom_label(label)
         self._position_floating_bar()
 
-    def step_zoom(self, factor: float) -> None:
+    def step_zoom(self, factor: float, anchor_pos: QPointF | None = None) -> None:
         tab = self.current_tab()
         if not tab:
             return
+        anchor = tab.capture_scroll_anchor(anchor_pos)
         tab.zoom_mode = "custom"
         tab.zoom = max(0.25, min(4.0, tab.zoom * factor))
-        tab.refresh_all_pages()
+        tab.refresh_all_pages(defer_render=True)
+        tab.restore_scroll_anchor(anchor)
+        tab.refresh_visible_pages(buffer_px=0)
         self.ribbon.set_zoom_label(f"{int(round(tab.zoom * 100))}%")
         self._position_floating_bar()
 

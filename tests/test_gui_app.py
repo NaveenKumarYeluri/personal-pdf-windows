@@ -3459,6 +3459,72 @@ def test_form_tuple_choices_editable_combo_and_rotated_field(qtbot):
     pw0.close_active_form_editor()
 
 
+def test_zoom_preserves_scroll_anchor_editor_undo_and_print_non_fit(qtbot, tmp_path):
+    from PySide6.QtPrintSupport import QPrinter
+    from app.core.models import TextBlock
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import PdfPrintDialog
+    from app.ui.text_editor import InPlaceTextEditor
+
+    # 1. Scroll anchor preserved across zoom steps on multi-page PDF
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.open_pdf_path(str(SQL_PDF))
+    assert tab is not None
+    tab._ensure_scroll_layout()
+    vsb = tab.verticalScrollBar()
+    vh = max(1, tab.viewport().height())
+    assert vsb.maximum() > 200
+    vsb.setValue(int(vsb.maximum() * 0.45))
+    rel_before = (vsb.value() + vh * 0.5) / max(1, tab.pages_container.height())
+
+    win.step_zoom(1.35)
+    rel_after_in = (vsb.value() + vh * 0.5) / max(1, tab.pages_container.height())
+    assert abs(rel_after_in - rel_before) < 0.03
+
+    win.step_zoom(0.70)
+    rel_after_out = (vsb.value() + vh * 0.5) / max(1, tab.pages_container.height())
+    assert abs(rel_after_out - rel_before) < 0.04
+
+    # 2. Editor zoom does not pollute Undo stack before or after typing
+    blk = TextBlock(
+        block_id="zm1",
+        page_idx=0,
+        rect=(48.0, 48.0, 320.0, 100.0),
+        plain_text="Base text",
+        html='<div style="font-family:Arial;font-size:12pt;color:#000000;"><p>Base text</p></div>',
+        font_family="Arial",
+        font_size=12.0,
+        is_bold=False,
+        is_italic=False,
+        color_hex="#000000",
+    )
+    ed = InPlaceTextEditor(blk, zoom=1.0)
+    qtbot.addWidget(ed)
+    assert ed.document().availableUndoSteps() == 0
+    ed.sync_zoom(1.8)
+    assert ed.document().availableUndoSteps() == 0
+
+    ed.insertPlainText("ADDED ")
+    ed.sync_zoom(2.2)
+    ed.undo()
+    assert "ADDED" not in ed.toPlainText()
+    assert "font-size:12.0pt" in ed.export_unscaled_html()
+
+    # 3. PdfPrintDialog non-fit renders crisp PDF without large scaled QImage buffer
+    out_pdf = tmp_path / "print_nofit.pdf"
+    dlg_p = PdfPrintDialog(create_sample_pdf_bytes())
+    qtbot.addWidget(dlg_p)
+    dlg_p.fit_check.setChecked(False)
+    printer = QPrinter(QPrinter.HighResolution)
+    printer.setOutputFormat(QPrinter.PdfFormat)
+    printer.setOutputFileName(str(out_pdf))
+    dlg_p.render_to_printer(printer, indices=[0])
+    dlg_p.close_doc()
+    assert out_pdf.exists() and out_pdf.stat().st_size > 1000
+
+
 
 
 

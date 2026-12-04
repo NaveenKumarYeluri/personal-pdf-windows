@@ -7,6 +7,7 @@ from PySide6.QtGui import (
     QColor,
     QFont,
     QKeyEvent,
+    QKeySequence,
     QTextBlockFormat,
     QTextCharFormat,
     QTextCursor,
@@ -40,9 +41,11 @@ class InPlaceTextEditor(QTextEdit):
         super().__init__(parent)
         self.pdf_block = block
         self.zoom = zoom
+        self._doc_scale_zoom = zoom
         self.is_new_block = is_new_block
         self.reflow_enabled = reflow_enabled
         self._committed = False
+        self._zoom_undo_revs: dict[int, float] = {}
 
         self.setFrameShape(QFrame.Box)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -92,6 +95,7 @@ class InPlaceTextEditor(QTextEdit):
         self._sync_initial_cursor_format()
 
         self.document().setModified(False)
+        self.document().clearUndoRedoStacks()
         self._format_modified = False
         self._initial_plain_text = self.toPlainText().strip()
         self._initial_unscaled_html = self.export_unscaled_html()
@@ -145,10 +149,12 @@ class InPlaceTextEditor(QTextEdit):
             self.heightChanged.emit(new_h)
 
     def sync_zoom(self, new_zoom: float) -> None:
-        """Update visual font sizing and bounds when user zooms."""
+        """Update visual font sizing and bounds when user zooms without polluting Undo."""
         was_modified = self.document().isModified()
-        ratio = new_zoom / max(0.1, self.zoom)
+        old_scale = self._doc_scale_zoom
+        ratio = new_zoom / max(0.1, old_scale)
         self.zoom = new_zoom
+        self._doc_scale_zoom = new_zoom
 
         saved_anchor = self.textCursor().anchor()
         saved_pos = self.textCursor().position()
@@ -158,6 +164,7 @@ class InPlaceTextEditor(QTextEdit):
         self.setFont(base_font)
 
         doc = self.document()
+        before_undo_steps = doc.availableUndoSteps()
         scaled_runs: list[tuple[int, int, float]] = []
         blk = doc.begin()
         while blk.isValid():
@@ -181,6 +188,10 @@ class InPlaceTextEditor(QTextEdit):
                 edit_cur.setPosition(pos + length, QTextCursor.KeepAnchor)
                 edit_cur.mergeCharFormat(cf_upd)
             edit_cur.endEditBlock()
+            if before_undo_steps == 0:
+                doc.clearUndoRedoStacks()
+            else:
+                self._zoom_undo_revs[doc.revision()] = old_scale
 
         restored = QTextCursor(doc)
         restored.setPosition(saved_anchor)
@@ -200,7 +211,24 @@ class InPlaceTextEditor(QTextEdit):
         self._on_contents_changed()
         self.document().setModified(was_modified)
 
+    def undo(self) -> None:
+        doc = self.document()
+        crossed_zoom: float | None = None
+        while doc.availableUndoSteps() > 0 and doc.revision() in self._zoom_undo_revs:
+            crossed_zoom = self._zoom_undo_revs.pop(doc.revision())
+            super().undo()
+        if doc.availableUndoSteps() > 0:
+            super().undo()
+        if crossed_zoom is not None:
+            self._doc_scale_zoom = crossed_zoom
+            if doc.availableUndoSteps() == 0:
+                self.sync_zoom(self.zoom)
+
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.matches(QKeySequence.Undo):
+            event.accept()
+            self.undo()
+            return
         if event.key() == Qt.Key_Escape:
             event.accept()
             self.revertRequested.emit(self)
@@ -343,8 +371,8 @@ class InPlaceTextEditor(QTextEdit):
                 fmt = probe.charFormat()
         fams = fmt.fontFamilies()
         fam = fams[0] if fams else (fmt.font().family() or self.pdf_block.font_family)
-        screen_pt = fmt.fontPointSize() or (self.pdf_block.font_size * self.zoom)
-        pdf_pt = round(screen_pt / max(0.1, self.zoom))
+        screen_pt = fmt.fontPointSize() or (self.pdf_block.font_size * self._doc_scale_zoom)
+        pdf_pt = round(screen_pt / max(0.1, self._doc_scale_zoom))
         col = fmt.foreground().color().name() if fmt.foreground().style() != Qt.NoBrush else self.pdf_block.color_hex
         qt_align = cur.blockFormat().alignment()
         if qt_align & Qt.AlignHCenter:
@@ -371,9 +399,10 @@ class InPlaceTextEditor(QTextEdit):
         import re
 
         raw = self.toHtml()
+        scale = max(0.1, self._doc_scale_zoom)
 
         def _unscale_pt(m: re.Match[str]) -> str:
             val = float(m.group(1))
-            return f"font-size:{max(6.0, val / max(0.1, self.zoom)):.1f}pt"
+            return f"font-size:{max(6.0, val / scale):.1f}pt"
 
         return re.sub(r"font-size\s*:\s*(\d+(?:\.\d+)?)pt", _unscale_pt, raw)

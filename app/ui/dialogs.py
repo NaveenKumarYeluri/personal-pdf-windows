@@ -6,7 +6,7 @@ import base64
 import json
 import sys
 import pymupdf
-from PySide6.QtCore import QPoint, QSettings, QSize, Qt, Signal
+from PySide6.QtCore import QPoint, QRectF, QSettings, QSize, Qt, Signal
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -1584,23 +1584,18 @@ class PdfPrintDialog(QDialog):
                 pix = page.get_pixmap(dpi=dpi, alpha=False)
                 img = QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format_RGB888).copy()
                 if fit:
-                    scaled = img.scaled(
-                        max(1, int(page_rect.width())),
-                        max(1, int(page_rect.height())),
-                        Qt.KeepAspectRatio,
-                        Qt.SmoothTransformation,
+                    ratio = min(
+                        float(page_rect.width()) / max(1.0, float(img.width())),
+                        float(page_rect.height()) / max(1.0, float(img.height())),
                     )
                 else:
-                    scale_factor = float(printer.resolution() or dpi) / float(dpi)
-                    scaled = img.scaled(
-                        max(1, int(round(img.width() * scale_factor))),
-                        max(1, int(round(img.height() * scale_factor))),
-                        Qt.KeepAspectRatio,
-                        Qt.SmoothTransformation,
-                    )
-                dx = max(0, int((page_rect.width() - scaled.width()) // 2))
-                dy = max(0, int((page_rect.height() - scaled.height()) // 2))
-                painter.drawImage(dx, dy, scaled)
+                    ratio = float(printer.resolution() or dpi) / float(dpi)
+                target_w = max(1.0, float(img.width()) * ratio)
+                target_h = max(1.0, float(img.height()) * ratio)
+                dx = max(0.0, (float(page_rect.width()) - target_w) / 2.0)
+                dy = max(0.0, (float(page_rect.height()) - target_h) / 2.0)
+                painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
+                painter.drawImage(QRectF(dx, dy, target_w, target_h), img)
         finally:
             painter.end()
 
@@ -1649,6 +1644,9 @@ class PdfPrintDialog(QDialog):
                 e = max(s, min(self._total_pages, self.printer.toPage()))
                 self.rb_custom.setChecked(True)
                 self.range_input.setText(f"{s}-{e}")
+            elif self.printer.printRange() == QPrinter.CurrentPage:
+                self.rb_current.setChecked(True)
+            self.copies_spin.setValue(max(1, int(self.printer.copyCount())))
             self.used_system_dialog = True
             self.accept()
 
