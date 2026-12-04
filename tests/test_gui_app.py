@@ -1163,6 +1163,24 @@ def test_find_replace_dialog_replaces_vector_text_and_undoes(qtbot):
 
     win.undo()
     assert "Edit & Watermark" in pymupdf.open(stream=tab.engine.build_final_pdf_bytes(), filetype="pdf")[0].get_text("text")
+
+    # Repeated single Replace Next via Enter key in Replace input highlights remaining matches & keeps original baseline
+    fr.find_input.setText("Vector")
+    fr.replace_input.setText("Crisp")
+    fr.replace_input.setFocus()
+    QTest.keyClick(fr.replace_input, Qt.Key_Return)
+    qtbot.wait(15)
+    assert tab.search_spec == ("Vector", False, False)
+    assert len(tab.search_hits) >= 1
+    first_op = next(iter(next(iter(tab.engine.in_place_edits.values())).values()))
+    orig_snapshot_text = first_op.original_text
+
+    # Replace remaining match on the same document/block and confirm baseline original_text stays intact
+    QTest.keyClick(fr.replace_input, Qt.Key_Return)
+    qtbot.wait(15)
+    second_op = tab.engine.in_place_edits.get(first_op.page_idx, {}).get(first_op.block_id)
+    if second_op is not None:
+        assert second_op.original_text == orig_snapshot_text
     fr.close()
 
 

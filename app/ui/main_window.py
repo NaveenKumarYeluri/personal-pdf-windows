@@ -2549,11 +2549,26 @@ class MainWindow(QMainWindow):
         self._set_tab_dirty(tab, True)
         self.sidebar.refresh_annotations()
         self.sidebar.refresh_thumbnails()
+        tab.search_spec = (query, case_sensitive, whole_word)
         self._refresh_tab_search_after_doc_change(tab)
+        replaced_op = changes[0][0]
+        if tab.search_hits:
+            next_idx = next(
+                (i for i, h in enumerate(tab.search_hits) if h.page_idx >= replaced_op.page_idx),
+                0,
+            )
+            tab.search_idx = next_idx
+            tab._apply_search_highlights()
+            self._update_search_label(tab)
+            self._scroll_to_search_hit(tab, tab.search_hits[next_idx])
+        else:
+            tab.scroll_to_rect(replaced_op.page_idx, replaced_op.target_rect)
+            self.ribbon.update_page_info(replaced_op.page_idx, tab.engine.page_count)
+            self.sidebar.set_current_page(replaced_op.page_idx)
         if self._find_replace_dlg is not None and shiboken6.isValid(self._find_replace_dlg):
             rem = tab.engine.count_block_matches(query, case_sensitive=case_sensitive, whole_word=whole_word)
             self._find_replace_dlg.lbl_status.setText(f"Replaced {count} occurrence ({rem} remaining)")
-        self.status_bar.showMessage(f"Replaced {count} occurrence on Page {changes[0][0].page_idx + 1}")
+        self.status_bar.showMessage(f"Replaced {count} occurrence on Page {replaced_op.page_idx + 1}")
 
     def _on_fr_replace_all(self, query: str, repl: str, case_sensitive: bool, whole_word: bool) -> None:
         tab = self.current_tab()
