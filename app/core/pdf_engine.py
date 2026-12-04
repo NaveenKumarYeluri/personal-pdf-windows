@@ -754,14 +754,51 @@ class PDFDocumentEngine:
             return True
         return False
 
+    def _lift_sticky_notes_from_doc(self, doc: pymupdf.Document) -> bool:
+        """Lift native PDF Text annotations into editable StickyNote overlays cleanly."""
+        lifted_any = False
+        for pno, page in enumerate(doc):
+            annots = list(page.annots() or [])
+            for annot in annots:
+                if not annot.type or annot.type[0] != pymupdf.PDF_ANNOT_TEXT:
+                    continue
+                r = annot.rect
+                info = annot.info or {}
+                colors = annot.colors or {}
+                rgb = colors.get("stroke") or colors.get("fill")
+                if isinstance(rgb, (list, tuple)) and len(rgb) >= 3:
+                    hex_col = (
+                        f"#{max(0, min(255, int(round(float(rgb[0]) * 255)))):02x}"
+                        f"{max(0, min(255, int(round(float(rgb[1]) * 255)))):02x}"
+                        f"{max(0, min(255, int(round(float(rgb[2]) * 255)))):02x}"
+                    )
+                else:
+                    hex_col = "#facc15"
+                note = StickyNote(
+                    page_idx=pno,
+                    x=float(r.x0),
+                    y=float(r.y0),
+                    text=str(info.get("content") or ""),
+                    author=str(info.get("title") or "Author"),
+                    color_hex=hex_col,
+                    locked=bool(annot.flags & pymupdf.PDF_ANNOT_IS_LOCKED),
+                )
+                self.sticky_notes.setdefault(pno, []).append(note)
+                page.delete_annot(annot)
+                lifted_any = True
+        return lifted_any
+
     def _open_base_check(self) -> None:
         doc = pymupdf.open(stream=self.base_pdf_bytes, filetype="pdf")
         try:
             if not doc.is_pdf:
                 raise ValueError("The selected file is not a valid PDF document.")
             self.needs_password = bool(doc.needs_pass)
-            if not self.needs_password and self._lift_bates_from_doc(doc):
-                self.base_pdf_bytes = doc.tobytes(deflate=True, garbage=3)
+            if not self.needs_password:
+                changed = self._lift_bates_from_doc(doc)
+                changed = self._lift_sticky_notes_from_doc(doc) or changed
+                if changed:
+                    self.base_pdf_bytes = doc.tobytes(deflate=True, garbage=3)
         finally:
             doc.close()
 
@@ -778,6 +815,7 @@ class PDFDocumentEngine:
         if ok:
             # Normalize to decrypted in-memory bytes so editing/saving works smoothly
             self._lift_bates_from_doc(doc)
+            self._lift_sticky_notes_from_doc(doc)
             self.base_pdf_bytes = doc.tobytes(deflate=True, garbage=3)
             self._password = password
             self.needs_password = False

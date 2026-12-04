@@ -441,4 +441,46 @@ def test_flatten_forms_preserves_annots_and_radio_reordering():
     df.close()
 
 
+def test_sticky_notes_lift_on_reopen_and_resave_without_duplication():
+    from app.core.models import StickyNote
+    from app.core.pdf_engine import create_blank_pdf_bytes
+
+    eng1 = PDFDocumentEngine(create_blank_pdf_bytes(), "notes_rt.pdf")
+    eng1.sticky_notes[0] = [
+        StickyNote(
+            page_idx=0,
+            x=140.0,
+            y=220.0,
+            text="Follow up on clause 3",
+            author="Counsel",
+            color_hex="#22c55e",
+            locked=True,
+        )
+    ]
+    saved_bytes = eng1.build_final_pdf_bytes()
+
+    eng2 = PDFDocumentEngine(saved_bytes, "notes_rt.pdf")
+    notes = eng2.sticky_notes.get(0, [])
+    assert len(notes) == 1
+    nt = notes[0]
+    assert abs(nt.x - 140.0) < 1e-3 and abs(nt.y - 220.0) < 1e-3
+    assert nt.text == "Follow up on clause 3"
+    assert nt.author == "Counsel"
+    assert nt.color_hex == "#22c55e"
+    assert nt.locked is True
+
+    # Base doc inside engine stays free of duplicate native annot until build_final_pdf_bytes()
+    d_base = eng2.get_base_doc()
+    assert len(list(d_base[0].annots())) == 0
+    d_base.close()
+
+    resaved = eng2.build_final_pdf_bytes()
+    d_out = pymupdf.open(stream=resaved, filetype="pdf")
+    annots = list(d_out[0].annots())
+    assert len(annots) == 1
+    assert annots[0].info.get("content") == "Follow up on clause 3"
+    d_out.close()
+
+
+
 

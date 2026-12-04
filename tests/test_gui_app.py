@@ -3631,6 +3631,37 @@ def test_non_destructive_metadata_link_targets_and_extract_rotation(qtbot, monke
     ext_doc.close()
 
 
+def test_reopened_sticky_note_stays_editable_and_listed_after_save(qtbot, tmp_path):
+    from app.core.models import StickyNote
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    pdf_path = tmp_path / "saved_notes.pdf"
+    tab = win.new_blank_pdf()
+    tab.engine.file_path = str(pdf_path)
+    tab.engine.sticky_notes[0] = [
+        StickyNote(page_idx=0, x=150.0, y=180.0, text="Persisted review comment", author="Reviewer", color_hex="#3b82f6")
+    ]
+
+    assert win.save_current_pdf() is True
+    assert tab.dirty is False
+    assert len(tab.engine.sticky_notes.get(0, [])) == 1
+    assert tab.engine.sticky_notes[0][0].text == "Persisted review comment"
+
+    # Reopen saved file in another tab after closing -> listed cleanly in sidebar and delete-able
+    win._request_close_tab(0)
+    tab2 = win.open_pdf_path(str(pdf_path))
+    assert tab2 is not None and tab2.dirty is False
+    assert len(tab2.engine.sticky_notes.get(0, [])) == 1
+    assert win.sidebar.annot_list.count() == 1
+    nt = tab2.engine.sticky_notes[0][0]
+    win._on_sidebar_annot_delete(0, "note", nt)
+    assert tab2.engine.sticky_notes.get(0, []) == []
+    assert win.save_current_pdf() is True
+    assert pymupdf.open(str(pdf_path))[0].first_annot is None
+
+
 
 
 
