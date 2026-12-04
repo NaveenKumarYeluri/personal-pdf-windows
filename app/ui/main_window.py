@@ -920,25 +920,60 @@ class MainWindow(QMainWindow):
                 self.tabs.setTabText(i, title)
                 break
 
+    def _consume_bookmark_before(self) -> list[tuple[str, int]] | None:
+        before = self.sidebar._last_bookmarks_before
+        self.sidebar._last_bookmarks_before = None
+        return list(before) if before is not None else None
+
+    def _record_bookmark_undo(
+        self, tab: DocumentTab, before: list[tuple[str, int]], page_idx: int
+    ) -> None:
+        after = list(tab.engine.custom_bookmarks)
+        tab.undo_stack.append(
+            _UndoEntry(
+                kind="bookmarks",
+                page_idx=page_idx,
+                payload=after,
+                previous_payload=before,
+                action="modify",
+            )
+        )
+        tab.redo_stack.clear()
+        self._set_tab_dirty(tab, tab.base_modified or bool(tab.undo_stack))
+
     def _on_bookmark_added(self, title: str, page_idx: int) -> None:
         tab = self.current_tab()
+        before = self._consume_bookmark_before()
         if tab is not None:
-            tab.base_modified = True
-            self._set_tab_dirty(tab, True)
+            if before is None:
+                before = list(tab.engine.custom_bookmarks)
+                for idx in range(len(before) - 1, -1, -1):
+                    if before[idx] == (title, page_idx):
+                        before.pop(idx)
+                        break
+            self._record_bookmark_undo(tab, before, page_idx)
         self.status_bar.showMessage(f"Bookmark added: {title} (Page {page_idx + 1})")
 
     def _on_bookmark_removed(self, title: str, page_idx: int) -> None:
         tab = self.current_tab()
+        before = self._consume_bookmark_before()
         if tab is not None:
-            tab.base_modified = True
-            self._set_tab_dirty(tab, True)
+            if before is None:
+                before = list(tab.engine.custom_bookmarks) + [(title, page_idx)]
+            self._record_bookmark_undo(tab, before, page_idx)
         self.status_bar.showMessage(f"Bookmark removed: {title} (Page {page_idx + 1})")
 
     def _on_bookmark_renamed(self, old_title: str, new_title: str, page_idx: int) -> None:
         tab = self.current_tab()
+        before = self._consume_bookmark_before()
         if tab is not None:
-            tab.base_modified = True
-            self._set_tab_dirty(tab, True)
+            if before is None:
+                before = list(tab.engine.custom_bookmarks)
+                for idx in range(len(before) - 1, -1, -1):
+                    if before[idx] == (new_title, page_idx):
+                        before[idx] = (old_title, page_idx)
+                        break
+            self._record_bookmark_undo(tab, before, page_idx)
         self.status_bar.showMessage(f"Bookmark renamed: {old_title} -> {new_title} (Page {page_idx + 1})")
 
     def _on_sidebar_page_action(self, action: str, page_idx: int) -> None:
@@ -1450,6 +1485,9 @@ class MainWindow(QMainWindow):
         elif entry.kind == "bates_config":
             tab.engine.set_bates_config(copy.deepcopy(entry.previous_payload))
             self._refresh_after_bates_change(tab)
+        elif entry.kind == "bookmarks":
+            tab.engine.custom_bookmarks = list(entry.previous_payload)
+            self.sidebar.refresh_outline()
         elif entry.kind == "batch_in_place_edits":
             changes = entry.previous_payload if entry.action == "batch_in_place_edits" else entry.payload
             for new_op, prev_op in changes:
@@ -1552,6 +1590,9 @@ class MainWindow(QMainWindow):
         elif entry.kind == "bates_config":
             tab.engine.set_bates_config(copy.deepcopy(entry.payload))
             self._refresh_after_bates_change(tab)
+        elif entry.kind == "bookmarks":
+            tab.engine.custom_bookmarks = list(entry.payload)
+            self.sidebar.refresh_outline()
         elif entry.kind == "batch_in_place_edits":
             changes = entry.previous_payload if entry.action == "batch_in_place_edits" else entry.payload
             for new_op, prev_op in changes:

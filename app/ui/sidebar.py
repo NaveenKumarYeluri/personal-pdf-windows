@@ -37,6 +37,7 @@ class SidebarPanel(QFrame):
         self.setFixedWidth(235)
         self._engine: PDFDocumentEngine | None = None
         self._current_page = 0
+        self._last_bookmarks_before: list[tuple[str, int]] | None = None
         self._thumbs_dirty = False
         self._rendered_thumbs: set[int] = set()
         self._placeholder_icon = self._make_placeholder_icon()
@@ -417,6 +418,7 @@ class SidebarPanel(QFrame):
             self, "Add Bookmark", f"Title for Page {self._current_page + 1}:", text=f"Page {self._current_page + 1}"
         )
         if ok and title.strip():
+            self._last_bookmarks_before = list(self._engine.custom_bookmarks)
             self._engine.custom_bookmarks.append((title.strip(), self._current_page))
             self.refresh_outline()
             self.bookmarkAdded.emit(title.strip(), self._current_page)
@@ -438,10 +440,12 @@ class SidebarPanel(QFrame):
             old_title, pno = self._engine.custom_bookmarks[bm_idx]
             new_title, ok = QInputDialog.getText(self, "Rename Bookmark", "Bookmark title:", text=old_title)
             if ok and new_title.strip() and new_title.strip() != old_title:
+                self._last_bookmarks_before = list(self._engine.custom_bookmarks)
                 self._engine.custom_bookmarks[bm_idx] = (new_title.strip(), pno)
                 self.refresh_outline()
                 self.bookmarkRenamed.emit(old_title, new_title.strip(), pno)
         elif chosen is act_del:
+            self._last_bookmarks_before = list(self._engine.custom_bookmarks)
             title, pno = self._engine.custom_bookmarks.pop(bm_idx)
             self.refresh_outline()
             self.bookmarkRemoved.emit(title, pno)

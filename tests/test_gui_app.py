@@ -3206,6 +3206,62 @@ def test_gui_organize_renumbers_bates_and_supports_undo(qtbot):
     assert tab.engine.bates_config is not None and tab.engine.bates_config["prefix"] == "ORG-"
 
 
+def test_sidebar_bookmark_add_rename_delete_undo_redo(qtbot, monkeypatch):
+    from PySide6.QtWidgets import QInputDialog, QMenu
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.load_sample_pdf()
+    assert tab is not None
+    assert not tab.dirty
+
+    # 1. Add bookmark via SidebarPanel._on_add_bookmark
+    monkeypatch.setattr(QInputDialog, "getText", staticmethod(lambda *a, **kw: ("Custom Section", True)))
+    win.sidebar._on_add_bookmark()
+    assert tab.engine.custom_bookmarks == [("Custom Section", 0)]
+    assert tab.dirty is True
+
+    # Undo back to clean state
+    win.undo()
+    assert tab.engine.custom_bookmarks == []
+    assert tab.dirty is False
+
+    # Redo restores bookmark
+    win.redo()
+    assert tab.engine.custom_bookmarks == [("Custom Section", 0)]
+    assert tab.dirty is True
+
+    # 2. Rename and Delete via outline context menu keep exact index and undo/redo
+    tab.engine.custom_bookmarks.append(("Second Mark", 1))
+    win.sidebar.tabs.setCurrentIndex(1)
+    win.sidebar.refresh_outline()
+    outline_titles = [win.sidebar.outline_list.item(i).text() for i in range(win.sidebar.outline_list.count())]
+    idx0 = next(i for i, t in enumerate(outline_titles) if "Custom Section" in t)
+    item0 = win.sidebar.outline_list.item(idx0)
+    pos0 = win.sidebar.outline_list.visualItemRect(item0).center()
+
+    chosen_idx = [0]
+
+    class _FakeMenu(QMenu):
+        def exec(self, *a, **kw):
+            return self.actions()[chosen_idx[0]]
+
+    monkeypatch.setattr("app.ui.sidebar.QMenu", _FakeMenu)
+    monkeypatch.setattr(QInputDialog, "getText", staticmethod(lambda *a, **kw: ("Renamed First", True)))
+    win.sidebar._on_outline_context_menu(pos0)
+    assert tab.engine.custom_bookmarks == [("Renamed First", 0), ("Second Mark", 1)]
+
+    chosen_idx[0] = 1
+    win.sidebar._on_outline_context_menu(pos0)
+    assert tab.engine.custom_bookmarks == [("Second Mark", 1)]
+
+    win.undo()
+    assert tab.engine.custom_bookmarks == [("Renamed First", 0), ("Second Mark", 1)]
+    win.undo()
+    assert tab.engine.custom_bookmarks == [("Custom Section", 0), ("Second Mark", 1)]
+
+
 
 
 
