@@ -3320,6 +3320,51 @@ def test_saved_signatures_persist_across_qsettings_and_drag_drop_image(qtbot, tm
     d.close()
 
 
+def test_context_menu_apply_redactions_removes_text_and_supports_undo(qtbot, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+    from app.core.models import RedactionBox, StickyNote
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.load_sample_pdf()
+    assert tab is not None
+
+    hits_before = tab.engine.search_text("Vector In-Place Text Editing")
+    assert hits_before
+    target_rect = hits_before[0].rect
+
+    nt = StickyNote(page_idx=0, x=50.0, y=500.0, text="Keep me editable")
+    rb = RedactionBox(page_idx=0, rect=(target_rect[0] - 2, target_rect[1] - 2, target_rect[2] + 2, target_rect[3] + 2))
+    tab.engine.sticky_notes[0] = [nt]
+    tab.engine.redactions[0] = [rb]
+    pw0 = tab.page_widgets[0]
+
+    cx = ((rb.rect[0] + rb.rect[2]) / 2.0) * pw0.zoom
+    cy = ((rb.rect[1] + rb.rect[3]) / 2.0) * pw0.zoom
+    menu = pw0.build_context_menu(QPointF(cx, cy))
+    act = next((a for a in menu.actions() if a.text() == "Apply Redactions Permanently..."), None)
+    assert act is not None
+
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **kw: QMessageBox.Yes))
+    act.trigger()
+    qtbot.wait(15)
+
+    assert not tab.engine.redactions.get(0)
+    assert tab.engine.search_text("Vector In-Place Text Editing") == []
+    assert tab.engine.sticky_notes.get(0) == [nt]
+
+    win.undo()
+    qtbot.wait(15)
+    assert len(tab.engine.redactions.get(0, [])) == 1
+    assert len(tab.engine.search_text("Vector In-Place Text Editing")) >= 1
+
+    win.redo()
+    qtbot.wait(15)
+    assert not tab.engine.redactions.get(0)
+    assert tab.engine.search_text("Vector In-Place Text Editing") == []
+
+
 
 
 

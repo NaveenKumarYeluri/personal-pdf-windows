@@ -2427,6 +2427,55 @@ class PDFDocumentEngine:
         doc.close()
         return out
 
+    def apply_pending_redactions(self) -> int:
+        """
+        Permanently burn all pending RedactionBox areas into base_pdf_bytes while preserving
+        unrelated annotations and restoring cleanly on snapshot Undo. Returns count applied.
+        """
+        total = sum(len(v) for v in self.redactions.values())
+        if total <= 0 or not self.base_pdf_bytes:
+            return 0
+
+        has_overlapping_edit = False
+        for pno, rbs in self.redactions.items():
+            if not rbs:
+                continue
+            edits = self.in_place_edits.get(pno, {})
+            if not edits:
+                continue
+            for rb in rbs:
+                rr = pymupdf.Rect(rb.rect)
+                if any(pymupdf.Rect(op.target_rect or op.orig_rect).intersects(rr) for op in edits.values()):
+                    has_overlapping_edit = True
+                    break
+            if has_overlapping_edit:
+                break
+
+        src_bytes = self.base_pdf_bytes
+        if has_overlapping_edit:
+            src_bytes = self.build_bytes_with_text_edits(self.base_pdf_bytes)
+            self.in_place_edits.clear()
+
+        doc = pymupdf.open(stream=src_bytes, filetype="pdf")
+        for page_idx, redacts in self.redactions.items():
+            if not redacts or not (0 <= page_idx < len(doc)):
+                continue
+            page = doc[page_idx]
+            for rb in redacts:
+                page.add_redact_annot(pymupdf.Rect(rb.rect), fill=(0, 0, 0))
+            page.apply_redactions(
+                images=pymupdf.PDF_REDACT_IMAGE_REMOVE,
+                graphics=pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED,
+            )
+
+        out = doc.tobytes(deflate=True, garbage=3)
+        doc.close()
+        self.base_pdf_bytes = out
+        self.redactions.clear()
+        self._base_revision += 1
+        self.invalidate_cache()
+        return total
+
 
 def _transform_image_overlay(
     raw_bytes: bytes, rect: pymupdf.Rect, rot_deg: float, opacity: float

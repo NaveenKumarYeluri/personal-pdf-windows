@@ -70,6 +70,7 @@ class PDFPageWidget(QWidget):
     annotationModified = Signal(int, str, object, str, object, object)  # (page_idx, kind, item, prop, old_val, new_val)
     itemSelected = Signal(object, object)  # (page_widget, item)
     duplicateRequested = Signal(object, object)  # (page_widget, item)
+    applyRedactionsRequested = Signal()
     pageInteracted = Signal(int)
     linkClicked = Signal(dict)
     formFieldEdited = Signal(int, int, object, object)  # (page_idx, widget_idx, old_val, new_val)
@@ -1510,6 +1511,8 @@ class PDFPageWidget(QWidget):
                         lambda _chk=False, item=hit: self._edit_image_properties(item),
                     )
                     act_img_props.setEnabled(not getattr(hit, "locked", False))
+            elif isinstance(hit, RedactionBox):
+                menu.addAction("Apply Redactions Permanently...", self.applyRedactionsRequested.emit)
 
             def _bring_to_front(_chk: bool = False, item: object = hit, k: str | None = kind) -> None:
                 _, lst = self._store_for_overlay_item(item)

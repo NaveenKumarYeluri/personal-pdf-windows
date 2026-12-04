@@ -195,6 +195,7 @@ class DocumentTab(QScrollArea):
             pw.annotationModified.connect(callbacks["annot_modified"])
             pw.itemSelected.connect(callbacks["item_selected"])
             pw.duplicateRequested.connect(callbacks["duplicate_requested"])
+            pw.applyRedactionsRequested.connect(callbacks["apply_redactions"])
             pw.linkClicked.connect(callbacks["link_clicked"])
             pw.formFieldEdited.connect(callbacks["form_edited"])
             pw.pageInteracted.connect(callbacks["page_interacted"])
@@ -1107,6 +1108,7 @@ class MainWindow(QMainWindow):
             ),
             "item_selected": lambda pw, item: self._on_item_selected(tab, pw, item),
             "duplicate_requested": lambda pw, item: self._on_duplicate_requested(tab, pw, item),
+            "apply_redactions": lambda: self.apply_pending_redactions(tab),
             "link_clicked": lambda lnk: self._on_link_clicked(tab, lnk),
             "form_edited": lambda pno, w_idx, old_v, new_v: self._on_form_field_edited(
                 tab, pno, w_idx, old_v, new_v
@@ -1251,6 +1253,53 @@ class MainWindow(QMainWindow):
             tab.current_page = best
             self.ribbon.update_page_info(best, tab.engine.page_count)
             self.sidebar.set_current_page(best)
+
+    def apply_pending_redactions(self, tab: DocumentTab | None = None, confirm: bool = True) -> int:
+        t = tab or self.current_tab()
+        if t is None:
+            return 0
+        total = sum(len(v) for v in t.engine.redactions.values())
+        if total <= 0:
+            return 0
+        if confirm:
+            ans = QMessageBox.question(
+                self,
+                "Apply Redactions Permanently",
+                f"Permanently remove underlying text and images inside {total} marked redaction area(s)?\n\n"
+                "(You can still undo in this session with Ctrl+Z before saving.)",
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.Yes,
+            )
+            if ans != QMessageBox.Yes:
+                return 0
+        t.commit_any_active_editor()
+        before_snap = t.engine.export_snapshot()
+        prev_base_mod = t.base_modified
+        prev_page = t.current_page
+        applied = t.engine.apply_pending_redactions()
+        if applied <= 0:
+            return 0
+        t.base_modified = True
+        after_snap = t.engine.export_snapshot()
+        t.undo_stack.append(
+            _UndoEntry(
+                kind="doc_snapshot",
+                page_idx=prev_page,
+                payload=(after_snap, True, t.current_page),
+                previous_payload=(before_snap, prev_base_mod, prev_page),
+                action="doc_snapshot",
+            )
+        )
+        t.redo_stack.clear()
+        self._clear_selected_items(t)
+        self._rebuild_tab_pages(t)
+        self._set_tab_dirty(t, True)
+        self.sidebar.refresh_annotations()
+        self.sidebar.refresh_thumbnails()
+        self._refresh_tab_search_after_doc_change(t)
+        self._sync_selection_bar()
+        self.status_bar.showMessage(f"Permanently applied {applied} redaction(s)")
+        return applied
 
     def _on_page_interacted(self, tab: DocumentTab, page_idx: int) -> None:
         active_page = self._get_active_editor_page()
