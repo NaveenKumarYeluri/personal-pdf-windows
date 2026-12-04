@@ -952,6 +952,95 @@ def test_word_flow_dialog_bullet_list_and_strikethrough_export():
     ds.close()
 
 
+def test_split_html_to_fit_and_cascade_preserve_formatting_breaks_and_alignment():
+    from app.core.pdf_engine import split_html_to_fit
+
+    rich = (
+        '<div style="font-family:\'Arial\',sans-serif;font-size:12.0pt;color:#ffffff;'
+        'line-height:1.25;background-color:#2b2b2b;">'
+        '<p style="text-align:center;background-color:#2b2b2b;">'
+        'First line intro<br/>'
+        'Second line with <b>bold phrase</b> and '
+        '<span style="color:#dc2626">crimson highlight</span> and '
+        '<a href="https://example.com">docs link</a> repeated enough times to overflow '
+        + " ".join(f"word{i}" for i in range(45))
+        + "</p></div>"
+    )
+    fit1, over1 = split_html_to_fit(rich, "fallback plain", 380.0, 95.0, "Arial", 12.0, "#ffffff", 1.25)
+    assert fit1 and over1
+    assert "text-align:center" in fit1 and "text-align:center" in over1
+    assert "background-color:#2b2b2b" in fit1 and "background-color:#2b2b2b" in over1
+    assert "<br" in fit1.lower() or "<br" in over1.lower()
+    assert "#dc2626" in fit1 or "#dc2626" in over1
+    assert "https://example.com" in fit1 or "https://example.com" in over1
+    # Ensure no word duplication on a second cascade split even if plain_text is stale
+    fit2, over2 = split_html_to_fit(over1, "STALE_FULL_PLAIN_TEXT", 380.0, 70.0, "Arial", 12.0, "#ffffff", 1.25)
+    assert fit2
+    assert "STALE_FULL_PLAIN_TEXT" not in fit2
+    assert "First line intro" not in fit2
+    if over2:
+        assert "text-align:center" in over2
+
+    # Bullet list preserves <ul>/<li> across split
+    ul_html = (
+        "<div style=\"font-family:'Arial',sans-serif;font-size:12pt;color:#111111;line-height:1.25;\">"
+        "<ul>" + "".join(f"<li>Bullet entry number {i} with details.</li>" for i in range(10)) + "</ul></div>"
+    )
+    u_fit, u_over = split_html_to_fit(ul_html, "", 320.0, 90.0, "Arial", 12.0, "#111111", 1.25)
+    assert u_fit and u_over
+    assert "<ul" in u_fit and "<li" in u_fit
+    assert "<ul" in u_over and "<li" in u_over
+
+    # End-to-end reflow preserves red inline color on Page 2
+    doc = pymupdf.open()
+    pg = doc.new_page(width=500, height=260)
+    pg.insert_htmlbox((44, 44, 456, 120), '<p style="font-size:12pt;">Short starter block.</p>')
+    base = doc.tobytes()
+    doc.close()
+
+    eng = PDFDocumentEngine(base, "overflow_styles.pdf")
+    blk = eng.extract_text_blocks(0)[0]
+    overflow_body = (
+        "Intro sentence.<br/>"
+        + " ".join(f"filler{i}" for i in range(42))
+        + ' <span style="color:#dc2626"><b>RED_OVERFLOW_TOKEN</b></span> tail words.'
+    )
+    eng.set_in_place_edit(
+        TextEditOp(
+            edit_id="ov_styles",
+            page_idx=0,
+            orig_rect=blk.rect,
+            target_rect=blk.rect,
+            original_text=blk.plain_text,
+            original_html=blk.html,
+            new_text="Intro sentence...",
+            new_html=(
+                "<div style=\"font-family:'Arial',sans-serif;font-size:12pt;color:#000000;line-height:1.25;\">"
+                f'<p style="text-align:center;">{overflow_body}</p></div>'
+            ),
+            font_family=blk.font_family,
+            font_size=12.0,
+            color_hex="#000000",
+            block_id=blk.block_id,
+        )
+    )
+    out = eng.build_final_pdf_bytes()
+    d = pymupdf.open(stream=out, filetype="pdf")
+    assert len(d) >= 2
+    red_spans = [
+        sp
+        for pg_i in range(len(d))
+        for b in d[pg_i].get_text("dict")["blocks"]
+        if b["type"] == 0
+        for ln in b["lines"]
+        for sp in ln["spans"]
+        if "RED_OVERFLOW_TOKEN" in sp["text"]
+    ]
+    assert red_spans and (red_spans[0]["color"] >> 16) > 180 and (red_spans[0]["color"] & 0xFF) < 60
+    d.close()
+
+
+
 
 
 

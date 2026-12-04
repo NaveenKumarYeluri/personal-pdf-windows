@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import html as html_lib
+from html.parser import HTMLParser
 import io
 import math
 import re
@@ -185,6 +186,366 @@ def measure_html_height(clean_html: str, width_pt: float) -> float:
     return _measure_html_height_cached(clean_html, int(round(max(30.0, width_pt) * 10.0)))
 
 
+_BLOCK_TAGS = frozenset({"p", "ul", "ol", "div", "blockquote", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "table"})
+_VOID_HTML_TAGS = frozenset({"br", "hr", "img", "input", "meta", "link", "wbr"})
+
+
+class _TopLevelBlockSplitter(HTMLParser):
+    """Split an HTML fragment into top-level block elements without stripping styling."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=False)
+        self.blocks: list[str] = []
+        self._tag_stack: list[str] = []
+        self._current: list[str] = []
+        self._stray: list[str] = []
+
+    def _flush_stray(self) -> None:
+        text = "".join(self._stray).strip()
+        self._stray.clear()
+        if text:
+            self.blocks.append(f"<p>{text}</p>")
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tl = tag.lower()
+        raw = self.get_starttag_text() or f"<{tag}>"
+        if not self._tag_stack and tl in _BLOCK_TAGS:
+            self._flush_stray()
+            self._tag_stack.append(tl)
+            self._current = [raw]
+            return
+        if self._tag_stack:
+            self._current.append(raw)
+            if tl not in _VOID_HTML_TAGS:
+                self._tag_stack.append(tl)
+        else:
+            if tl == "br":
+                self._flush_stray()
+            elif tl in _VOID_HTML_TAGS:
+                self._stray.append(raw)
+            else:
+                self._stray.append(raw)
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        raw = self.get_starttag_text() or f"<{tag}/>"
+        if self._tag_stack:
+            self._current.append(raw)
+        else:
+            self._stray.append(raw)
+
+    def handle_endtag(self, tag: str) -> None:
+        tl = tag.lower()
+        if self._tag_stack:
+            self._current.append(f"</{tag}>")
+            for idx in range(len(self._tag_stack) - 1, -1, -1):
+                if self._tag_stack[idx] == tl:
+                    del self._tag_stack[idx:]
+                    break
+            if not self._tag_stack:
+                self.blocks.append("".join(self._current))
+                self._current = []
+        else:
+            self._stray.append(f"</{tag}>")
+
+    def handle_data(self, data: str) -> None:
+        if self._tag_stack:
+            self._current.append(data)
+        else:
+            self._stray.append(data)
+
+    def handle_entityref(self, name: str) -> None:
+        self.handle_data(f"&{name};")
+
+    def handle_charref(self, name: str) -> None:
+        self.handle_data(f"&#{name};")
+
+    def close(self) -> None:
+        super().close()
+        if self._current:
+            for tag in reversed(self._tag_stack):
+                self._current.append(f"</{tag}>")
+            self.blocks.append("".join(self._current))
+            self._current = []
+            self._tag_stack.clear()
+        self._flush_stray()
+
+
+class _InlineHTMLTokenizer(HTMLParser):
+    """Tokenize inline HTML into (open_tag_stack, raw_token, is_break, is_ws) entries."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=False)
+        self.tokens: list[tuple[tuple[tuple[str, str], ...], str, bool, bool]] = []
+        self._stack: list[tuple[str, str]] = []
+        self._buf: list[str] = []
+
+    def _flush_buf(self) -> None:
+        if not self._buf:
+            return
+        chunk = "".join(self._buf)
+        self._buf.clear()
+        stack_snap = tuple(self._stack)
+        for piece in re.findall(r"[^ \t\r\n]+[ \t\r\n]*|[ \t\r\n]+", chunk):
+            if piece:
+                self.tokens.append((stack_snap, piece, False, piece.strip(" \t\r\n") == ""))
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self._flush_buf()
+        tl = tag.lower()
+        raw = self.get_starttag_text() or f"<{tag}>"
+        if tl in _VOID_HTML_TAGS:
+            self.tokens.append((tuple(self._stack), raw, tl == "br", False))
+        else:
+            self._stack.append((tl, raw))
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self._flush_buf()
+        tl = tag.lower()
+        raw = self.get_starttag_text() or f"<{tag}/>"
+        self.tokens.append((tuple(self._stack), raw, tl == "br", False))
+
+    def handle_endtag(self, tag: str) -> None:
+        self._flush_buf()
+        tl = tag.lower()
+        for idx in range(len(self._stack) - 1, -1, -1):
+            if self._stack[idx][0] == tl:
+                del self._stack[idx:]
+                break
+
+    def handle_data(self, data: str) -> None:
+        self._buf.append(data)
+
+    def handle_entityref(self, name: str) -> None:
+        self._buf.append(f"&{name};")
+
+    def handle_charref(self, name: str) -> None:
+        self._buf.append(f"&#{name};")
+
+    def close(self) -> None:
+        super().close()
+        self._flush_buf()
+
+
+def _parse_top_level_blocks(html_fragment: str) -> list[str]:
+    splitter = _TopLevelBlockSplitter()
+    splitter.feed(html_fragment or "")
+    splitter.close()
+    return splitter.blocks
+
+
+def _extract_outer_html_wrapper(
+    clean_html: str,
+    default_font: str,
+    default_size_pt: float,
+    default_color: str,
+    line_height_ratio: float,
+) -> tuple[str, str, str]:
+    default_open = (
+        f"<div style=\"font-family:'{html_lib.escape(default_font)}',sans-serif;"
+        f'font-size:{default_size_pt:.1f}pt;color:{html_lib.escape(default_color)};'
+        f'line-height:{line_height_ratio:.2f};">'
+    )
+    raw = (clean_html or "").strip()
+    top = _parse_top_level_blocks(raw)
+    if len(top) == 1:
+        m = re.match(r"^(<div\b[^>]*>)(.*)(</div>)$", top[0], re.S | re.I)
+        if m:
+            return m.group(1), m.group(3), m.group(2)
+    return default_open, "</div>", raw
+
+
+def _render_inline_tokens(
+    tokens: list[tuple[tuple[tuple[str, str], ...], str, bool, bool]],
+    *,
+    trim_start: bool = False,
+    trim_end: bool = False,
+) -> str:
+    start = 0
+    end = len(tokens)
+    if trim_start:
+        while start < end and (tokens[start][2] or tokens[start][3]):
+            start += 1
+    if trim_end:
+        while end > start and (tokens[end - 1][2] or tokens[end - 1][3]):
+            end -= 1
+    sliced = list(tokens[start:end])
+    if not sliced:
+        return ""
+    if trim_start:
+        st0, piece0, br0, ws0 = sliced[0]
+        if not br0:
+            sliced[0] = (st0, piece0.lstrip(" \t\r\n"), br0, ws0)
+    if trim_end:
+        stl, piecel, brl, wsl = sliced[-1]
+        if not brl:
+            sliced[-1] = (stl, piecel.rstrip(" \t\r\n"), brl, wsl)
+
+    out: list[str] = []
+    open_stack: list[tuple[str, str]] = []
+    for stack, piece, _is_br, _is_ws in sliced:
+        common = 0
+        limit = min(len(open_stack), len(stack))
+        while common < limit and open_stack[common] == stack[common]:
+            common += 1
+        while len(open_stack) > common:
+            tag_name, _ = open_stack.pop()
+            out.append(f"</{tag_name}>")
+        while common < len(stack):
+            item = stack[common]
+            out.append(item[1])
+            open_stack.append(item)
+            common += 1
+        out.append(piece)
+    while open_stack:
+        tag_name, _ = open_stack.pop()
+        out.append(f"</{tag_name}>")
+    return "".join(out)
+
+
+def _split_inline_html_block(
+    prefix_blocks: list[str],
+    blk_open: str,
+    blk_close: str,
+    inner_html: str,
+    wrap_open: str,
+    wrap_close: str,
+    width_pt: float,
+    avail_height_pt: float,
+) -> tuple[str, str]:
+    tok = _InlineHTMLTokenizer()
+    tok.feed(inner_html or "")
+    tok.close()
+    tokens = tok.tokens
+    if not tokens:
+        return "", f"{blk_open}{inner_html}{blk_close}" if (inner_html or "").strip() else ""
+
+    prefix_joined = "".join(prefix_blocks)
+    lo, hi, best = 0, len(tokens), 0
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        fit_inner = _render_inline_tokens(tokens[:mid], trim_end=True) if mid > 0 else ""
+        if not fit_inner:
+            if mid == 0:
+                lo = mid + 1
+                continue
+            cand_html = f"{wrap_open}{prefix_joined}{wrap_close}"
+        else:
+            cand_html = f"{wrap_open}{prefix_joined}{blk_open}{fit_inner}{blk_close}{wrap_close}"
+        if measure_html_height(cand_html, width_pt) <= avail_height_pt:
+            best = mid
+            lo = mid + 1
+        else:
+            hi = mid - 1
+
+    fit_inner = _render_inline_tokens(tokens[:best], trim_end=True) if best > 0 else ""
+    over_inner = _render_inline_tokens(tokens[best:], trim_start=True) if best < len(tokens) else ""
+    fit_blk = f"{blk_open}{fit_inner}{blk_close}" if fit_inner else ""
+    over_blk = f"{blk_open}{over_inner}{blk_close}" if over_inner else ""
+    return fit_blk, over_blk
+
+
+def _split_single_block_to_fit(
+    prefix_blocks: list[str],
+    block_html: str,
+    wrap_open: str,
+    wrap_close: str,
+    width_pt: float,
+    avail_height_pt: float,
+) -> tuple[str, str]:
+    list_m = re.match(r"^(<(ul|ol)\b[^>]*>)(.*)(</\2>)$", block_html.strip(), re.S | re.I)
+    if list_m:
+        list_open, _list_tag, list_inner, list_close = list_m.groups()
+        li_items = re.findall(r"<li\b[^>]*>.*?</li>", list_inner, re.S | re.I)
+        if li_items:
+            fit_lis: list[str] = []
+            for idx, li in enumerate(li_items):
+                cand_list = f"{list_open}{''.join(fit_lis + [li])}{list_close}"
+                cand_html = f"{wrap_open}{''.join(prefix_blocks)}{cand_list}{wrap_close}"
+                if measure_html_height(cand_html, width_pt) <= avail_height_pt:
+                    fit_lis.append(li)
+                else:
+                    li_m = re.match(r"^(<li\b[^>]*>)(.*)(</li>)$", li, re.S | re.I)
+                    fit_li, over_li = ("", li)
+                    if li_m:
+                        fit_li, over_li = _split_inline_html_block(
+                            [],
+                            li_m.group(1),
+                            li_m.group(3),
+                            li_m.group(2),
+                            f"{wrap_open}{''.join(prefix_blocks)}{list_open}{''.join(fit_lis)}",
+                            f"{list_close}{wrap_close}",
+                            width_pt,
+                            avail_height_pt,
+                        )
+                    fit_all_lis = list(fit_lis) + ([fit_li] if fit_li else [])
+                    fit_part = f"{list_open}{''.join(fit_all_lis)}{list_close}" if fit_all_lis else ""
+                    over_lis = ([over_li] if over_li else []) + li_items[idx + 1 :]
+                    over_part = f"{list_open}{''.join(over_lis)}{list_close}" if over_lis else ""
+                    return fit_part, over_part
+            return f"{list_open}{''.join(fit_lis)}{list_close}", ""
+
+    div_m = re.match(r"^(<div\b[^>]*>)(.*)(</div>)$", block_html.strip(), re.S | re.I)
+    if div_m:
+        sub_blocks = _parse_top_level_blocks(div_m.group(2))
+        if len(sub_blocks) > 1:
+            return _split_block_list_to_fit(
+                sub_blocks,
+                f"{wrap_open}{''.join(prefix_blocks)}{div_m.group(1)}",
+                f"{div_m.group(3)}{wrap_close}",
+                width_pt,
+                avail_height_pt,
+                outer_wrap_for_return=(div_m.group(1), div_m.group(3)),
+            )
+        return _split_inline_html_block(
+            prefix_blocks, div_m.group(1), div_m.group(3), div_m.group(2), wrap_open, wrap_close, width_pt, avail_height_pt
+        )
+
+    blk_m = re.match(
+        r"^(<(?:p|h[1-6]|blockquote|pre)\b[^>]*>)(.*)(</(?:p|h[1-6]|blockquote|pre)>)$",
+        block_html.strip(),
+        re.S | re.I,
+    )
+    if blk_m:
+        return _split_inline_html_block(
+            prefix_blocks, blk_m.group(1), blk_m.group(3), blk_m.group(2), wrap_open, wrap_close, width_pt, avail_height_pt
+        )
+    return _split_inline_html_block(
+        prefix_blocks, "<p>", "</p>", block_html, wrap_open, wrap_close, width_pt, avail_height_pt
+    )
+
+
+def _split_block_list_to_fit(
+    blocks: list[str],
+    wrap_open: str,
+    wrap_close: str,
+    width_pt: float,
+    avail_height_pt: float,
+    outer_wrap_for_return: tuple[str, str] | None = None,
+) -> tuple[str, str]:
+    ret_open, ret_close = outer_wrap_for_return or (wrap_open, wrap_close)
+    fitting_blocks: list[str] = []
+    for idx, blk in enumerate(blocks):
+        cand_html = f"{wrap_open}{''.join(fitting_blocks + [blk])}{wrap_close}"
+        if measure_html_height(cand_html, width_pt) <= avail_height_pt:
+            fitting_blocks.append(blk)
+            continue
+        fit_blk, over_blk = _split_single_block_to_fit(
+            fitting_blocks, blk, wrap_open, wrap_close, width_pt, avail_height_pt
+        )
+        fit_parts = list(fitting_blocks)
+        if fit_blk:
+            fit_parts.append(fit_blk)
+        over_parts: list[str] = []
+        if over_blk:
+            over_parts.append(over_blk)
+        over_parts.extend(blocks[idx + 1 :])
+        return (
+            f"{ret_open}{''.join(fit_parts)}{ret_close}" if fit_parts else "",
+            f"{ret_open}{''.join(over_parts)}{ret_close}" if over_parts else "",
+        )
+    return f"{ret_open}{''.join(fitting_blocks)}{ret_close}" if fitting_blocks else "", ""
+
+
 def split_html_to_fit(
     clean_html: str,
     plain_text: str,
@@ -197,73 +558,27 @@ def split_html_to_fit(
 ) -> tuple[str, str]:
     """
     Split HTML/text cleanly into (fitting_html, overflow_html) when content exceeds
-    available page height. Splits at paragraph or word boundaries while preserving styling.
+    available page height. Splits at block, list-item, or inline word boundaries while
+    preserving inline formatting, line breaks, alignment, and background styling.
     """
     if avail_height_pt < default_size_pt * 1.1:
         return "", clean_html
-    if measure_html_height(clean_html, width_pt) <= avail_height_pt:
+    if clean_html and clean_html.strip() and measure_html_height(clean_html, width_pt) <= avail_height_pt:
         return clean_html, ""
 
-    # Split paragraphs / tokens cleanly and binary-search the prefix that fits
-    # Extract outer wrapper style if present
-    paras = [p for p in re.findall(r"<p\b[^>]*>.*?</p>", clean_html, re.S | re.I)]
-    if len(paras) > 1:
-        # Try splitting at paragraph boundary first
-        fitting_paras: list[str] = []
-        for idx, p_html in enumerate(paras):
-            cand = (
-                f"<div style=\"font-family:'{html_lib.escape(default_font)}',sans-serif;"
-                f'font-size:{default_size_pt:.1f}pt;color:{html_lib.escape(default_color)};'
-                f'line-height:{line_height_ratio:.2f};">'
-                + "".join(fitting_paras + [p_html])
-                + "</div>"
-            )
-            if measure_html_height(cand, width_pt) <= avail_height_pt:
-                fitting_paras.append(p_html)
-            else:
-                # Try splitting inside this paragraph by plain-text words
-                rem_h = avail_height_pt - (
-                    measure_html_height(
-                        f"<div style=\"font-family:'{html_lib.escape(default_font)}',sans-serif;"
-                        f'font-size:{default_size_pt:.1f}pt;color:{html_lib.escape(default_color)};'
-                        f'line-height:{line_height_ratio:.2f};">'
-                        + "".join(fitting_paras)
-                        + "</div>",
-                        width_pt,
-                    )
-                    if fitting_paras
-                    else 0.0
-                )
-                p_text = html_lib.unescape(re.sub(r"<[^>]+>", "", p_html)).strip()
-                p_fit, p_over = _split_plain_words(
-                    p_text, width_pt, max(0.0, rem_h), default_font, default_size_pt, default_color, line_height_ratio
-                )
-                fit_parts = list(fitting_paras)
-                if p_fit:
-                    fit_parts.append(f"<p>{html_lib.escape(p_fit)}</p>")
-                over_parts = []
-                if p_over:
-                    over_parts.append(f"<p>{html_lib.escape(p_over)}</p>")
-                over_parts.extend(paras[idx + 1 :])
-                wrap = (
-                    f"<div style=\"font-family:'{html_lib.escape(default_font)}',sans-serif;"
-                    f'font-size:{default_size_pt:.1f}pt;color:{html_lib.escape(default_color)};'
-                    f'line-height:{line_height_ratio:.2f};">{{}}</div>'
-                )
-                return (wrap.format("".join(fit_parts)) if fit_parts else ""), (
-                    wrap.format("".join(over_parts)) if over_parts else ""
-                )
+    wrap_open, wrap_close, body_inner = _extract_outer_html_wrapper(
+        clean_html, default_font, default_size_pt, default_color, line_height_ratio
+    )
+    blocks = _parse_top_level_blocks(body_inner)
+    if blocks:
+        return _split_block_list_to_fit(blocks, wrap_open, wrap_close, width_pt, avail_height_pt)
 
     p_fit, p_over = _split_plain_words(
         plain_text, width_pt, avail_height_pt, default_font, default_size_pt, default_color, line_height_ratio
     )
-    wrap = (
-        f"<div style=\"font-family:'{html_lib.escape(default_font)}',sans-serif;"
-        f'font-size:{default_size_pt:.1f}pt;color:{html_lib.escape(default_color)};'
-        f'line-height:{line_height_ratio:.2f};"><p>{{}}</p></div>'
-    )
-    return (wrap.format(html_lib.escape(p_fit)) if p_fit else ""), (
-        wrap.format(html_lib.escape(p_over)) if p_over else ""
+    return (
+        f"{wrap_open}<p>{html_lib.escape(p_fit)}</p>{wrap_close}" if p_fit else "",
+        f"{wrap_open}<p>{html_lib.escape(p_over)}</p>{wrap_close}" if p_over else "",
     )
 
 
