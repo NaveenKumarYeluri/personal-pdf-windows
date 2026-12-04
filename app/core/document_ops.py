@@ -129,7 +129,10 @@ def merge_pdfs(pdf_bytes_list: list[bytes]) -> bytes:
 def organize_pages(pdf_bytes: bytes, operations: list[PageOp]) -> bytes:
     """Rebuild PDF according to reorder, rotation, deletion, duplication, and blank-page ops."""
     src = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    bates_cfg = strip_bates_from_doc(src)
+    old_toc = src.get_toc(simple=True)
     out_doc = pymupdf.open()
+    old_to_new: dict[int, int] = {}
 
     for op in operations:
         if op.original_index is None:
@@ -141,9 +144,26 @@ def organize_pages(pdf_bytes: bytes, operations: list[PageOp]) -> bytes:
             page = out_doc[-1]
             if op.rotation_delta:
                 page.set_rotation((page.rotation + op.rotation_delta) % 360)
+            old_to_new.setdefault(op.original_index + 1, len(out_doc))
 
     if len(out_doc) == 0:
         out_doc.new_page(width=A4_WIDTH, height=A4_HEIGHT)
+
+    if old_toc and old_to_new:
+        remapped_toc: list[list] = []
+        prev_lvl = 0
+        for item in old_toc:
+            lvl, title, p1 = int(item[0]), item[1], int(item[2])
+            if p1 not in old_to_new:
+                continue
+            safe_lvl = 1 if prev_lvl == 0 else max(1, min(lvl, prev_lvl + 1))
+            remapped_toc.append([safe_lvl, title, old_to_new[p1]])
+            prev_lvl = safe_lvl
+        if remapped_toc:
+            out_doc.set_toc(remapped_toc)
+
+    if bates_cfg:
+        apply_bates_to_doc(out_doc, **bates_cfg)
 
     data = out_doc.tobytes(deflate=True, garbage=3)
     out_doc.close()

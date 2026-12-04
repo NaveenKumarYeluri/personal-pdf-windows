@@ -366,3 +366,44 @@ def test_bates_update_replaces_without_overlap_and_strips_cleanly():
     assert "Page 50" not in txt_cleared
     assert "SQL" in txt_cleared or len(txt_cleared.strip()) > 0
 
+
+def test_organize_pages_renumbers_bates_and_remaps_toc():
+    doc = pymupdf.open()
+    p0 = doc.new_page(width=595, height=842)
+    p0.insert_text((72, 100), "Alpha Page Zero")
+    p1 = doc.new_page(width=595, height=842)
+    p1.insert_text((72, 100), "Beta Page One")
+    doc.set_toc([[1, "Alpha Chapter", 1], [2, "Alpha Detail", 1], [1, "Beta Chapter", 2]])
+    base_bytes = doc.tobytes()
+    doc.close()
+
+    bates_bytes = apply_bates_numbering(
+        base_bytes,
+        fmt="Page {page} of {total}",
+        position="bottom-center",
+        start_number=10,
+        prefix="DOC-",
+    )
+    organized = organize_pages(
+        bates_bytes,
+        [PageOp(original_index=1, rotation_delta=90), PageOp(original_index=None), PageOp(original_index=0)],
+    )
+    d = pymupdf.open(stream=organized, filetype="pdf")
+    assert len(d) == 3
+    p0_txt = d[0].get_text("text")
+    p1_txt = d[1].get_text("text")
+    p2_txt = d[2].get_text("text")
+    assert "Beta Page One" in p0_txt and "DOC- Page 10 of 12" in p0_txt and "Page 11" not in p0_txt
+    assert "DOC- Page 11 of 12" in p1_txt
+    assert "Alpha Page Zero" in p2_txt and "DOC- Page 12 of 12" in p2_txt and "Page 10" not in p2_txt
+    assert d[0].rotation == 90
+    toc = d.get_toc()
+    assert [t[1:] for t in toc] == [["Alpha Chapter", 3], ["Alpha Detail", 3], ["Beta Chapter", 1]]
+    d.close()
+
+    eng = PDFDocumentEngine(organized, "organized_bates.pdf")
+    assert eng.bates_config is not None
+    assert eng.bates_config["prefix"] == "DOC-"
+    assert eng.bates_config["start_number"] == 10
+
+

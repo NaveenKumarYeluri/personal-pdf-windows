@@ -3159,6 +3159,35 @@ def test_sticky_note_z_order_over_watermark_and_esc_tool_cleanup(qtbot):
     assert not win.left_rail.btn_pan.isChecked()
 
 
+def test_gui_organize_renumbers_bates_and_supports_undo(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.load_sample_pdf()
+    assert tab is not None
+    assert tab.engine.page_count == 2
+
+    tab.engine.set_bates_config({"fmt": "Page {page} of {total}", "prefix": "ORG-", "start_number": 1})
+    tab.base_modified = True
+
+    win._on_sidebar_page_action("insert_blank_after", 0)
+    qtbot.wait(15)
+    assert tab.engine.page_count == 3
+    assert tab.engine.bates_config is not None and tab.engine.bates_config["prefix"] == "ORG-"
+    built = tab.engine.build_final_pdf_bytes()
+    d = pymupdf.open(stream=built, filetype="pdf")
+    assert "ORG- Page 1 of 3" in d[0].get_text("text")
+    assert "ORG- Page 2 of 3" in d[1].get_text("text")
+    assert "ORG- Page 3 of 3" in d[2].get_text("text")
+    assert "Page 2 of 2" not in d[2].get_text("text")
+    d.close()
+
+    win.undo()
+    qtbot.wait(15)
+    assert tab.engine.page_count == 2
+    assert tab.engine.bates_config is not None and tab.engine.bates_config["prefix"] == "ORG-"
+
+
 
 
 
