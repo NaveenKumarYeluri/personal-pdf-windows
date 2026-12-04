@@ -69,27 +69,44 @@ def compile_text_pattern(query: str, case_sensitive: bool = False, whole_word: b
     return re.compile(escaped, flags)
 
 
+_HTML_BLOCK_BREAK_RE = re.compile(
+    r"^<\s*(?:/?(?:p|div|li|tr|td|th|h[1-6]|blockquote|pre)|br)\b", re.I
+)
+
+
 def _replace_in_html_text(
     html_str: str,
     pattern: re.Pattern[str],
     replacement: str,
     replace_all: bool = True,
+    match_index: int = 0,
 ) -> tuple[str, int]:
-    """Replace regex matches across HTML text nodes while preserving inline formatting tags."""
+    """Replace regex matches across inline HTML tags while preserving block/line boundaries."""
     tokens = re.split(r"(<[^>]+>)", html_str or "")
-    raw_segs = [tok for idx, tok in enumerate(tokens) if idx % 2 == 0]
-    plain_segs = [html_lib.unescape(seg) for seg in raw_segs]
+    raw_segs: list[str] = []
+    plain_segs: list[str] = []
     offsets: list[tuple[int, int]] = []
+    joined_parts: list[str] = []
     pos = 0
-    for ps in plain_segs:
-        offsets.append((pos, pos + len(ps)))
-        pos += len(ps)
-    joined = "".join(plain_segs)
+    for idx, tok in enumerate(tokens):
+        if idx % 2 == 1:
+            if _HTML_BLOCK_BREAK_RE.match(tok) and pos > 0 and not joined_parts[-1].endswith("\n"):
+                joined_parts.append("\n")
+                pos += 1
+        else:
+            raw_segs.append(tok)
+            ps = html_lib.unescape(tok)
+            plain_segs.append(ps)
+            offsets.append((pos, pos + len(ps)))
+            joined_parts.append(ps)
+            pos += len(ps)
+    joined = "".join(joined_parts)
     matches = list(pattern.finditer(joined))
     if not matches:
         return html_str, 0
     if not replace_all:
-        matches = matches[:1]
+        pick = match_index if 0 <= match_index < len(matches) else 0
+        matches = [matches[pick]]
 
     modified = [False] * len(plain_segs)
     for m in reversed(matches):
@@ -1011,21 +1028,35 @@ class PDFDocumentEngine:
         if not q or not self.base_pdf_bytes or self.needs_password:
             return []
         doc = self._get_preview_doc()
-        filter_pat = (
-            compile_text_pattern(q, case_sensitive=case_sensitive, whole_word=whole_word)
-            if (case_sensitive or whole_word)
-            else None
-        )
+        case_pat = re.compile(re.escape(q)) if case_sensitive else None
+        word_pat = compile_text_pattern(q, case_sensitive=case_sensitive, whole_word=True) if whole_word else None
         line_pat = compile_text_pattern(q, case_sensitive=case_sensitive, whole_word=whole_word)
+        q_has_space = any(ch.isspace() for ch in q)
         hits: list[SearchHit] = []
         for pno, page in enumerate(doc):
+            words = page.get_text("words") or [] if (case_sensitive or whole_word) else []
             page_rects: list[pymupdf.Rect] = []
             for r in page.search_for(q):
-                if filter_pat is not None:
-                    clip = pymupdf.Rect(r.x0 - 12.0, r.y0 - 1.0, r.x1 + 12.0, r.y1 + 1.0)
-                    txt = heal_pdf_text(page.get_textbox(clip) or "")
-                    if not filter_pat.search(txt):
+                if case_pat is not None:
+                    box = pymupdf.Rect(r.x0 - 1.5, r.y0 - 1.5, r.x1 + 1.5, r.y1 + 1.5)
+                    box_txt = re.sub(r"\s+", " ", heal_pdf_text(page.get_textbox(box) or ""))
+                    if not case_pat.search(box_txt):
                         continue
+                if word_pat is not None:
+                    ry_pad = min(2.0, max(0.2, (r.y1 - r.y0) * 0.15))
+                    r_inner = pymupdf.Rect(r.x0 + 0.2, r.y0 + ry_pad, max(r.x0 + 0.4, r.x1 - 0.2), max(r.y0 + ry_pad + 0.2, r.y1 - ry_pad))
+                    w_hits = [heal_pdf_text(str(w[4])) for w in words if pymupdf.Rect(w[:4]).intersects(r_inner)]
+                    joined_w = " ".join(w_hits)
+                    if w_hits and not word_pat.search(joined_w):
+                        if not q_has_space:
+                            continue
+                        first_tok = q.split()[0]
+                        last_tok = q.split()[-1]
+                        if not (
+                            re.search(rf"\b{re.escape(first_tok)}$", joined_w, 0 if case_sensitive else re.IGNORECASE)
+                            or re.search(rf"^{re.escape(last_tok)}\b", joined_w, 0 if case_sensitive else re.IGNORECASE)
+                        ):
+                            continue
                 page_rects.append(pymupdf.Rect(r))
 
             for cand_tuple in self._find_healed_line_hits(page, line_pat):
@@ -1551,6 +1582,8 @@ class PDFDocumentEngine:
         whole_word: bool = False,
         replace_all: bool = True,
         start_page: int = 0,
+        target_rect: tuple[float, float, float, float] | None = None,
+        match_index: int = 0,
     ) -> tuple[list[tuple[TextEditOp, TextEditOp | None]], int]:
         """
         Replace vector text occurrences inside structural TextBlocks while preserving
@@ -1572,15 +1605,24 @@ class PDFDocumentEngine:
         total_count = 0
 
         for pno in page_order:
-            for blk in self.extract_text_blocks(pno):
+            blocks = self.extract_text_blocks(pno)
+            t_rect = pymupdf.Rect(target_rect) if (not replace_all and target_rect is not None and pno == start) else None
+            if t_rect is not None:
+                blocks = sorted(blocks, key=lambda b: (0 if pymupdf.Rect(b.rect).intersects(t_rect) else 1))
+            for blk in blocks:
                 target_page_idx = blk.base_page_idx if blk.base_page_idx >= 0 else pno
                 target_block_id = blk.base_block_id or blk.block_id
                 if (target_page_idx, target_block_id) in seen_keys:
                     continue
                 src_html = blk.full_edit_html if blk.full_edit_html is not None else blk.html
                 src_text = blk.full_edit_text if blk.full_edit_text is not None else blk.plain_text
+                use_match_idx = (
+                    match_index
+                    if (t_rect is not None and pymupdf.Rect(blk.rect).intersects(t_rect))
+                    else 0
+                )
                 new_html, n_hits = _replace_in_html_text(
-                    src_html, pat, replacement, replace_all=replace_all
+                    src_html, pat, replacement, replace_all=replace_all, match_index=use_match_idx
                 )
                 if n_hits <= 0:
                     continue

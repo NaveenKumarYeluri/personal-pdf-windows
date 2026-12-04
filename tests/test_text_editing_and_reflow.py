@@ -1040,6 +1040,31 @@ def test_split_html_to_fit_and_cascade_preserve_formatting_breaks_and_alignment(
     d.close()
 
 
+def test_replace_in_html_respects_br_and_block_boundaries_and_large_heading_search():
+    from app.core.pdf_engine import _replace_in_html_text, compile_text_pattern
+
+    src_html = "<p>SELECT <b>name</b><br/>FROM users</p><p>END</p>"
+    pat_name = compile_text_pattern("name", whole_word=True)
+    res_html, cnt = _replace_in_html_text(src_html, pat_name, "col_name", replace_all=True)
+    assert cnt == 1 and "SELECT <b>col_name</b><br/>FROM users" in res_html
+
+    # Words across <br/> or </p><p> must never falsely merge into "nameFROM" or "usersEND"
+    assert _replace_in_html_text(src_html, compile_text_pattern("nameFROM"), "X")[1] == 0
+    assert _replace_in_html_text(src_html, compile_text_pattern("usersEND"), "X")[1] == 0
+
+    # Large 28pt heading whole-word search does not clip adjacent chars
+    doc = pymupdf.open()
+    pg = doc.new_page(width=595, height=400)
+    pg.insert_text((44, 90), "WWW TITLE XXX", fontname="hebo", fontsize=28, color=(0, 0, 0))
+    pdf_bytes = doc.tobytes()
+    doc.close()
+
+    eng = PDFDocumentEngine(pdf_bytes, "big_hdr.pdf")
+    assert len(eng.search_text("TITLE", case_sensitive=True, whole_word=True)) == 1
+    assert len(eng.search_text("TITL", case_sensitive=True, whole_word=True)) == 0
+
+
+
 
 
 

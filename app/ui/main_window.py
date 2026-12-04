@@ -2613,13 +2613,36 @@ class MainWindow(QMainWindow):
         if not tab or not query:
             return
         tab.commit_any_active_editor()
+        spec = (query.strip(), bool(case_sensitive), bool(whole_word))
+        start_page = tab.current_page
+        target_rect = None
+        match_index = 0
+        prev_search_idx = tab.search_idx
+        if tab.search_spec == spec and 0 <= tab.search_idx < len(tab.search_hits):
+            active_hit = tab.search_hits[tab.search_idx]
+            start_page = active_hit.page_idx
+            target_rect = active_hit.rect
+            hr = pymupdf.Rect(active_hit.rect)
+            blk = next(
+                (b for b in tab.engine.extract_text_blocks(start_page) if pymupdf.Rect(b.rect).intersects(hr)),
+                None,
+            )
+            if blk is not None:
+                br = pymupdf.Rect(blk.rect)
+                match_index = sum(
+                    1
+                    for h in tab.search_hits[: tab.search_idx]
+                    if h.page_idx == start_page and br.intersects(pymupdf.Rect(h.rect))
+                )
         changes, count = tab.engine.replace_text_in_blocks(
             query,
             repl,
             case_sensitive=case_sensitive,
             whole_word=whole_word,
             replace_all=False,
-            start_page=tab.current_page,
+            start_page=start_page,
+            target_rect=target_rect,
+            match_index=match_index,
         )
         if not changes:
             if self._find_replace_dlg is not None and shiboken6.isValid(self._find_replace_dlg):
@@ -2639,14 +2662,17 @@ class MainWindow(QMainWindow):
         self._set_tab_dirty(tab, True)
         self.sidebar.refresh_annotations()
         self.sidebar.refresh_thumbnails()
-        tab.search_spec = (query, case_sensitive, whole_word)
+        tab.search_spec = spec
         self._refresh_tab_search_after_doc_change(tab)
         replaced_op = changes[0][0]
         if tab.search_hits:
-            next_idx = next(
-                (i for i, h in enumerate(tab.search_hits) if h.page_idx >= replaced_op.page_idx),
-                0,
-            )
+            if prev_search_idx >= 0 and target_rect is not None:
+                next_idx = min(prev_search_idx, len(tab.search_hits) - 1)
+            else:
+                next_idx = next(
+                    (i for i, h in enumerate(tab.search_hits) if h.page_idx >= replaced_op.page_idx),
+                    0,
+                )
             tab.search_idx = next_idx
             tab._apply_search_highlights()
             self._update_search_label(tab)

@@ -3365,6 +3365,33 @@ def test_context_menu_apply_redactions_removes_text_and_supports_undo(qtbot, mon
     assert tab.engine.search_text("Vector In-Place Text Editing") == []
 
 
+def test_find_next_then_replace_next_targets_selected_occurrence(qtbot):
+    doc = pymupdf.open()
+    pg = doc.new_page(width=595, height=400)
+    pg.insert_htmlbox((48, 60, 520, 140), '<p style="font-size:12pt;">alpha one, alpha two, alpha three</p>')
+    pdf_bytes = doc.tobytes()
+    doc.close()
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.open_pdf_bytes(pdf_bytes, "multi_occ.pdf")
+    fr = win.open_find_replace_dialog()
+    assert fr is not None
+
+    fr.find_input.setText("alpha")
+    fr.replace_input.setText("BETA")
+    fr.btn_find.click()  # highlights match 1 ("alpha one")
+    fr.btn_find.click()  # advances to match 2 ("alpha two")
+    assert tab.search_idx == 1
+
+    fr.btn_replace.click()
+    qtbot.wait(15)
+    out_txt = pymupdf.open(stream=tab.engine.build_final_pdf_bytes(), filetype="pdf")[0].get_text("text")
+    assert "alpha one, BETA two, alpha three" in " ".join(out_txt.split())
+    fr.close()
+
+
 
 
 
