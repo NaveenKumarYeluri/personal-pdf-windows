@@ -465,7 +465,7 @@ def flatten_form_fields(pdf_bytes: bytes) -> tuple[bytes, int]:
     if widget_count == 0:
         doc.close()
         return pdf_bytes, 0
-    doc.bake()
+    doc.bake(annots=False, widgets=True)
     out = doc.tobytes(deflate=True, garbage=3)
     doc.close()
     return out, widget_count

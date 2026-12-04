@@ -407,3 +407,38 @@ def test_organize_pages_renumbers_bates_and_remaps_toc():
     assert eng.bates_config["start_number"] == 10
 
 
+def test_flatten_forms_preserves_annots_and_radio_reordering():
+    from app.core.document_ops import flatten_form_fields
+
+    doc = pymupdf.open()
+    pg = doc.new_page(width=500, height=500)
+    pg.add_text_annot((40, 40), "Preserve sticky annot")
+
+    for name, rect in [("opt_a", (40, 100, 60, 120)), ("opt_b", (40, 140, 60, 160))]:
+        w = pymupdf.Widget()
+        w.field_type = pymupdf.PDF_WIDGET_TYPE_TEXT
+        w.field_name = name
+        w.field_value = name
+        w.rect = pymupdf.Rect(*rect)
+        pg.add_widget(w)
+
+    pdf_bytes = doc.tobytes()
+    doc.close()
+
+    # Repeated set_form_value updates key order to last updated
+    eng = PDFDocumentEngine(pdf_bytes, "forms_order.pdf")
+    eng.set_form_value(0, 0, "A1")
+    eng.set_form_value(0, 1, "B1")
+    eng.set_form_value(0, 0, "A2")
+    assert list(eng.form_values.keys()) == [(0, 1), (0, 0)]
+    assert eng.form_values[(0, 0)] == "A2"
+
+    flattened, count = flatten_form_fields(pdf_bytes)
+    assert count == 2
+    df = pymupdf.open(stream=flattened, filetype="pdf")
+    assert len(list(df[0].widgets())) == 0
+    assert len(list(df[0].annots())) == 1
+    df.close()
+
+
+

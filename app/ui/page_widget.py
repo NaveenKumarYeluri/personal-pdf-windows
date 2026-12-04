@@ -1726,6 +1726,12 @@ class PDFPageWidget(QWidget):
             return
 
         rect = self._pdf_rect_to_display_qrect(fw["rect"])
+        if (self.rotation % 360) in (90, 270) and rect.width() < rect.height():
+            ew = max(120, min(self.width() - max(4, rect.x()), rect.height()))
+            eh = max(24, min(32, rect.width()))
+            ex = max(4, min(rect.x(), max(4, self.width() - ew - 4)))
+            ey = max(4, min(rect.y(), max(4, self.height() - eh - 4)))
+            rect = QRect(ex, ey, ew, eh)
         if ft == pymupdf.PDF_WIDGET_TYPE_TEXT:
             le = QLineEdit(str(old_val or ""), self)
             le.setGeometry(rect)
@@ -1767,39 +1773,74 @@ class PDFPageWidget(QWidget):
             return
 
         if ft in (pymupdf.PDF_WIDGET_TYPE_COMBOBOX, pymupdf.PDF_WIDGET_TYPE_LISTBOX) and fw["choices"]:
+            is_editable = ft == pymupdf.PDF_WIDGET_TYPE_COMBOBOX and bool(
+                fw.get("field_flags", 0) & getattr(pymupdf, "PDF_CH_FIELD_IS_EDIT", 1 << 18)
+            )
+
             class _FormComboBox(QComboBox):
                 def hidePopup(self_cb) -> None:
                     super().hidePopup()
-                    QTimer.singleShot(
-                        0,
-                        lambda: self.close_active_form_editor()
-                        if self._active_form_editor is self_cb
-                        else None,
-                    )
+                    if not is_editable:
+                        QTimer.singleShot(
+                            0,
+                            lambda: self.close_active_form_editor()
+                            if self._active_form_editor is self_cb
+                            else None,
+                        )
 
             cb = _FormComboBox(self)
-            cb.addItems([str(c) for c in fw["choices"]])
-            cur_idx = cb.findText(str(old_val or ""))
+            for c in fw["choices"]:
+                if isinstance(c, (tuple, list)) and len(c) >= 2:
+                    export_val, label = str(c[0]), str(c[1])
+                else:
+                    export_val = label = str(c)
+                cb.addItem(label, export_val)
+
+            old_str = str(old_val or "")
+            cur_idx = -1
+            for i in range(cb.count()):
+                if str(cb.itemData(i)) == old_str or cb.itemText(i) == old_str:
+                    cur_idx = i
+                    break
             if cur_idx >= 0:
                 cb.setCurrentIndex(cur_idx)
+            if is_editable:
+                cb.setEditable(True)
+                if cur_idx < 0 and old_str:
+                    cb.setEditText(old_str)
+
             cb.setGeometry(rect)
             cb.setStyleSheet(
                 f"background:#ffffff; color:#0f172a; border:2px solid {self.accent_color}; border-radius:2px;"
             )
+            cb_state = {"done": False}
+
+            def _commit_combo_val(new_choice: str) -> None:
+                if cb_state["done"]:
+                    return
+                cb_state["done"] = True
+                self.close_active_form_editor()
+                if new_choice != old_str:
+                    self.engine.set_form_value(self.page_idx, w_idx, new_choice)
+                    self.refresh_render()
+                    self.formFieldEdited.emit(self.page_idx, w_idx, old_val, new_choice)
 
             def _picked(idx: int) -> None:
-                choice = cb.itemText(idx)
-                self.close_active_form_editor()
-                if choice != str(old_val or ""):
-                    self.engine.set_form_value(self.page_idx, w_idx, choice)
-                    self.refresh_render()
-                    self.formFieldEdited.emit(self.page_idx, w_idx, old_val, choice)
+                data = cb.itemData(idx)
+                val = str(data) if data is not None else cb.itemText(idx)
+                _commit_combo_val(val)
 
             cb.activated.connect(_picked)
+            if is_editable and cb.lineEdit() is not None:
+                le_cb = cb.lineEdit()
+                le_cb.returnPressed.connect(lambda: _commit_combo_val(cb.currentText()))
+                le_cb.editingFinished.connect(lambda: _commit_combo_val(cb.currentText()))
+                self._active_form_commit = lambda: _commit_combo_val(cb.currentText())
             self._active_form_editor = cb
             cb.show()
             cb.setFocus()
-            cb.showPopup()
+            if not is_editable:
+                cb.showPopup()
 
     def _display_delta_to_pdf(self, vx: float, vy: float) -> tuple[float, float]:
         rot = self.rotation % 360

@@ -3392,6 +3392,73 @@ def test_find_next_then_replace_next_targets_selected_occurrence(qtbot):
     fr.close()
 
 
+def test_form_tuple_choices_editable_combo_and_rotated_field(qtbot):
+    from PySide6.QtWidgets import QLineEdit
+
+    doc = pymupdf.open()
+    pg = doc.new_page(width=500, height=600)
+
+    w_cb = pymupdf.Widget()
+    w_cb.field_type = pymupdf.PDF_WIDGET_TYPE_COMBOBOX
+    w_cb.field_name = "color_pair"
+    w_cb.choice_values = [("r", "Red Label"), ("b", "Blue Label")]
+    w_cb.field_value = "r"
+    w_cb.rect = pymupdf.Rect(40, 80, 200, 108)
+    pg.add_widget(w_cb)
+
+    w_ed = pymupdf.Widget()
+    w_ed.field_type = pymupdf.PDF_WIDGET_TYPE_COMBOBOX
+    w_ed.field_name = "editable_role"
+    w_ed.field_flags = pymupdf.PDF_CH_FIELD_IS_EDIT
+    w_ed.choice_values = ["Viewer", "Reviewer"]
+    w_ed.field_value = "Viewer"
+    w_ed.rect = pymupdf.Rect(40, 140, 200, 168)
+    pg.add_widget(w_ed)
+
+    w_txt = pymupdf.Widget()
+    w_txt.field_type = pymupdf.PDF_WIDGET_TYPE_TEXT
+    w_txt.field_name = "note_line"
+    w_txt.rect = pymupdf.Rect(40, 200, 220, 226)
+    pg.add_widget(w_txt)
+
+    pdf_bytes = doc.tobytes()
+    doc.close()
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.open_pdf_bytes(pdf_bytes, "choice_forms.pdf")
+    pw0 = tab.page_widgets[0]
+
+    # 1. Tuple (export, label) displays "Blue Label" and exports "b"
+    cb_pt = pw0._to_display_pt(100.0, 94.0).toPoint()
+    QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, cb_pt)
+    cb = pw0.findChild(QComboBox)
+    assert cb is not None
+    assert cb.itemText(1) == "Blue Label" and cb.itemData(1) == "b"
+    cb.activated.emit(1)
+    QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    assert tab.engine.form_values[(0, 0)] == "b"
+
+    # 2. Editable combo allows custom text input
+    ed_pt = pw0._to_display_pt(100.0, 154.0).toPoint()
+    QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, ed_pt)
+    cb2 = pw0.findChild(QComboBox)
+    assert cb2 is not None and cb2.isEditable()
+    cb2.setEditText("Custom Admin")
+    QTest.keyClick(cb2.lineEdit(), Qt.Key_Return)
+    QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    assert tab.engine.form_values[(0, 1)] == "Custom Admin"
+
+    # 3. Rotated view maintains wide usable form field geometry
+    win.rotate_clockwise()
+    txt_pt = pw0._to_display_pt(120.0, 213.0).toPoint()
+    QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, txt_pt)
+    le = pw0.findChild(QLineEdit)
+    assert le is not None and le.width() >= 120
+    pw0.close_active_form_editor()
+
+
 
 
 

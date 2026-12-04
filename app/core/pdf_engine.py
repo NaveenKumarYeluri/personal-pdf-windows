@@ -1117,6 +1117,7 @@ class PDFDocumentEngine:
                     "value": w.field_value,
                     "on_state": on_state,
                     "choices": list(w.choice_values or []),
+                    "field_flags": int(w.field_flags),
                     "is_readonly": bool(w.field_flags & pymupdf.PDF_FIELD_IS_READ_ONLY),
                 }
             )
@@ -1131,7 +1132,9 @@ class PDFDocumentEngine:
         return None
 
     def set_form_value(self, page_idx: int, widget_idx: int, value: object) -> None:
-        self.form_values[(page_idx, widget_idx)] = value
+        key = (page_idx, widget_idx)
+        self.form_values.pop(key, None)
+        self.form_values[key] = value
         self.invalidate_cache()
 
     def remove_form_value(self, page_idx: int, widget_idx: int) -> None:
