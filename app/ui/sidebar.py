@@ -37,6 +37,7 @@ class SidebarPanel(QFrame):
         self.setFixedWidth(235)
         self._engine: PDFDocumentEngine | None = None
         self._current_page = 0
+        self._rotation = 0
         self._last_bookmarks_before: list[tuple[str, int]] | None = None
         self._thumbs_dirty = False
         self._rendered_thumbs: set[int] = set()
@@ -103,10 +104,30 @@ class SidebarPanel(QFrame):
         p.end()
         return QIcon(pm)
 
-    def set_engine(self, engine: PDFDocumentEngine | None, current_page: int = 0) -> None:
+    def set_engine(
+        self, engine: PDFDocumentEngine | None, current_page: int = 0, rotation: int = 0
+    ) -> None:
         self._engine = engine
         self._current_page = current_page
+        self._rotation = rotation % 360
         self.refresh_all()
+
+    def set_rotation(self, rotation: int) -> None:
+        rot = rotation % 360
+        if rot == self._rotation:
+            return
+        self._rotation = rot
+        self.refresh_thumbnails()
+
+    def refresh_thumbnail(self, page_idx: int) -> None:
+        if self._engine is None or self._engine.needs_password:
+            return
+        if self._thumbs_dirty or not self.isVisible() or self.tabs.currentIndex() != 0:
+            self._thumbs_dirty = True
+            return
+        if 0 <= page_idx < self.thumb_list.count():
+            self._rendered_thumbs.discard(page_idx)
+            self._render_thumb_for_page(page_idx)
 
     def set_current_page(self, page_idx: int) -> None:
         self._current_page = page_idx
@@ -163,7 +184,9 @@ class SidebarPanel(QFrame):
             return
         if not (0 <= pno < self.thumb_list.count()):
             return
-        samples, w, h, stride = self._engine.render_thumbnail_rgb(pno, max_width=132)
+        samples, w, h, stride = self._engine.render_thumbnail_rgb(
+            pno, max_width=132, rotation=self._rotation
+        )
         qimg = QImage(samples, w, h, stride, QImage.Format_RGB888).copy()
         self.thumb_list.item(pno).setIcon(QIcon(QPixmap.fromImage(qimg)))
         self._rendered_thumbs.add(pno)

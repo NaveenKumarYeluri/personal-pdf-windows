@@ -1187,7 +1187,7 @@ class MainWindow(QMainWindow):
             fit_z = tab.calculate_fit_zoom()
             if abs(fit_z - tab.zoom) > 1e-3:
                 tab.refresh_all_pages(defer_render=False)
-        self.sidebar.set_engine(tab.engine, tab.current_page)
+        self.sidebar.set_engine(tab.engine, tab.current_page, rotation=tab.rotation)
         self.ribbon.update_page_info(tab.current_page, tab.engine.page_count)
         self.ribbon.set_zoom_label(
             tab.zoom_mode if tab.zoom_mode in ("Fit Width", "Fit Page") else f"{int(round(tab.zoom * 100))}%"
@@ -1523,6 +1523,7 @@ class MainWindow(QMainWindow):
         tab.redo_stack.clear()
         self._set_tab_dirty(tab, True)
         self.sidebar.refresh_annotations()
+        self.sidebar.refresh_thumbnail(page_idx)
         self.status_bar.showMessage(f"Updated form field on Page {page_idx + 1}")
 
     def _on_link_clicked(self, tab: DocumentTab, lnk: dict) -> None:
@@ -1553,7 +1554,7 @@ class MainWindow(QMainWindow):
             tab.base_modified = bool(was_base_mod)
             tab.current_page = min(target_page, max(0, tab.engine.page_count - 1))
             self._rebuild_tab_pages(tab)
-            self.sidebar.set_engine(tab.engine, tab.current_page)
+            self.sidebar.set_engine(tab.engine, tab.current_page, rotation=tab.rotation)
             self._refresh_tab_search_after_doc_change(tab)
         elif entry.kind == "bates_config":
             tab.engine.set_bates_config(copy.deepcopy(entry.previous_payload))
@@ -1597,7 +1598,7 @@ class MainWindow(QMainWindow):
                 tab.engine.remove_form_value(entry.page_idx, w_idx)
             if 0 <= entry.page_idx < len(tab.page_widgets):
                 tab.page_widgets[entry.page_idx].refresh_render()
-            self.sidebar.refresh_thumbnails()
+            self.sidebar.refresh_thumbnail(entry.page_idx)
         elif entry.kind == "stamp_batch":
             for p_idx, stp in entry.payload:
                 lst = tab.engine.stamps.get(p_idx, [])
@@ -1658,7 +1659,7 @@ class MainWindow(QMainWindow):
             tab.base_modified = bool(mark_dirty_flag)
             tab.current_page = min(target_page, max(0, tab.engine.page_count - 1))
             self._rebuild_tab_pages(tab)
-            self.sidebar.set_engine(tab.engine, tab.current_page)
+            self.sidebar.set_engine(tab.engine, tab.current_page, rotation=tab.rotation)
             self._refresh_tab_search_after_doc_change(tab)
         elif entry.kind == "bates_config":
             tab.engine.set_bates_config(copy.deepcopy(entry.payload))
@@ -1697,7 +1698,7 @@ class MainWindow(QMainWindow):
                 tab.engine.set_form_value(entry.page_idx, w_idx, entry.new_value)
             if 0 <= entry.page_idx < len(tab.page_widgets):
                 tab.page_widgets[entry.page_idx].refresh_render()
-            self.sidebar.refresh_thumbnails()
+            self.sidebar.refresh_thumbnail(entry.page_idx)
         elif entry.kind == "stamp_batch":
             for p_idx, stp in entry.payload:
                 lst = tab.engine.stamps.setdefault(p_idx, [])
@@ -2519,7 +2520,7 @@ class MainWindow(QMainWindow):
                 break
         self._rebuild_tab_pages(tab)
         if tab is self.current_tab():
-            self.sidebar.set_engine(tab.engine, tab.current_page)
+            self.sidebar.set_engine(tab.engine, tab.current_page, rotation=tab.rotation)
             self._refresh_tab_search_after_doc_change(tab)
 
     def open_metadata_dialog(self) -> None:
@@ -2824,6 +2825,7 @@ class MainWindow(QMainWindow):
         tab.commit_any_active_editor()
         tab.rotation = (tab.rotation + 90) % 360
         tab.refresh_all_pages()
+        self.sidebar.set_rotation(tab.rotation)
 
     def _scroll_to_search_hit(self, tab: DocumentTab, hit: SearchHit) -> None:
         tab.scroll_to_rect(hit.page_idx, hit.rect)

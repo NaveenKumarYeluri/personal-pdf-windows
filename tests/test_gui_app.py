@@ -3525,6 +3525,48 @@ def test_zoom_preserves_scroll_anchor_editor_undo_and_print_non_fit(qtbot, tmp_p
     assert out_pdf.exists() and out_pdf.stat().st_size > 1000
 
 
+def test_ellipse_perimeter_hit_test_zoom_eraser_and_rotated_thumbnail(qtbot):
+    from app.core.models import ShapeItem
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.load_sample_pdf()
+    pw0 = tab.page_widgets[0]
+
+    # 1. Ellipse hits only perimeter band, NOT center or outer bbox corners
+    oval = ShapeItem(page_idx=0, shape_type="ellipse", rect=(100.0, 100.0, 300.0, 220.0), stroke_width=2.0)
+    assert pw0._hits_shape(oval, 200.0, 160.0, 6.0) is False  # hollow interior
+    assert pw0._hits_shape(oval, 105.0, 105.0, 6.0) is False  # outside bbox corner
+    assert pw0._hits_shape(oval, 200.0, 100.0, 6.0) is True   # top apex
+    assert pw0._hits_shape(oval, 300.0, 160.0, 6.0) is True   # right apex
+
+    # Eraser inside ellipse interior leaves ellipse intact; clicking perimeter deletes it
+    tab.engine.shapes[0] = [oval]
+    win.set_zoom_mode("50%")
+    pw0._erase_at(200.0, 160.0)
+    assert len(tab.engine.shapes[0]) == 1
+    pw0._erase_at(200.0, 114.0)  # within 10/0.5=20pt zoom-scaled eraser tolerance on perimeter
+    assert tab.engine.shapes[0] == []
+
+    # 2. Sidebar thumbnail tracks view rotation & supports single-page refresh
+    win._toggle_sidebar_tab(0)
+    assert win.sidebar.isVisible()
+    win.sidebar.refresh_thumbnails(force=True)
+    pm0_before = win.sidebar.thumb_list.item(0).icon().pixmap(200, 200)
+    assert pm0_before.width() < pm0_before.height()
+
+    win.rotate_clockwise()
+    assert win.sidebar._rotation == 90
+    pm0_rot = win.sidebar.thumb_list.item(0).icon().pixmap(200, 200)
+    assert pm0_rot.width() > pm0_rot.height()
+
+    assert 1 in win.sidebar._rendered_thumbs
+    win.sidebar._rendered_thumbs.add(1)
+    win.sidebar.refresh_thumbnail(0)
+    assert 1 in win.sidebar._rendered_thumbs and 0 in win.sidebar._rendered_thumbs
+
+
 
 
 

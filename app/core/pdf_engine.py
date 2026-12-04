@@ -938,11 +938,16 @@ class PDFDocumentEngine:
         pix = page.get_pixmap(matrix=mat, alpha=True)
         return pix.samples, pix.width, pix.height
 
-    def render_thumbnail_rgb(self, page_idx: int, max_width: int = 150) -> tuple[bytes, int, int, int]:
+    def render_thumbnail_rgb(
+        self, page_idx: int, max_width: int = 150, rotation: int = 0
+    ) -> tuple[bytes, int, int, int]:
         doc = self._get_preview_doc()
         page = doc[max(0, min(page_idx, len(doc) - 1))]
-        zoom = max_width / max(1.0, page.rect.width)
-        pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+        rot = rotation % 360
+        disp_w = page.rect.height if rot in (90, 270) else page.rect.width
+        zoom = max_width / max(1.0, disp_w)
+        mat = pymupdf.Matrix(zoom, zoom).prerotate(rot)
+        pix = page.get_pixmap(matrix=mat, alpha=False)
         return pix.samples, pix.width, pix.height, pix.stride
 
     def render_thumbnail_rgba(self, page_idx: int, max_width: int = 150) -> tuple[bytes, int, int]:

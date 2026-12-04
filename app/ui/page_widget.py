@@ -434,9 +434,21 @@ class PDFPageWidget(QWidget):
         x1, y1 = max(r[0], r[2]), max(r[1], r[3])
         if not ((x0 - tol) <= px <= (x1 + tol) and (y0 - tol) <= py <= (y1 + tol)):
             return False
+        if sh.shape_type == "ellipse":
+            rx = (x1 - x0) / 2.0
+            ry = (y1 - y0) / 2.0
+            if rx <= tol or ry <= tol:
+                return True
+            cx = (x0 + x1) / 2.0
+            cy = (y0 + y1) / 2.0
+            dx = px - cx
+            dy = py - cy
+            in_outer = (dx / (rx + tol)) ** 2 + (dy / (ry + tol)) ** 2 <= 1.0
+            out_inner = (dx / (rx - tol)) ** 2 + (dy / (ry - tol)) ** 2 >= 1.0
+            return in_outer and out_inner
         on_h_edge = abs(px - x0) <= tol or abs(px - x1) <= tol
         on_v_edge = abs(py - y0) <= tol or abs(py - y1) <= tol
-        return sh.shape_type == "ellipse" or on_h_edge or on_v_edge
+        return on_h_edge or on_v_edge
 
     @classmethod
     def _hits_ink_stroke(cls, st: InkStroke, px: float, py: float, tol: float) -> bool:
@@ -1945,7 +1957,7 @@ class PDFPageWidget(QWidget):
             self.update()
 
     def _erase_at(self, px: float, py: float) -> None:
-        tol = 10.0
+        tol = 10.0 / max(0.25, self.zoom)
         for st in reversed(self.engine.ink_strokes.get(self.page_idx, [])):
             if self._hits_ink_stroke(st, px, py, tol + st.stroke_width):
                 self._remove_overlay_item(st)
@@ -2050,16 +2062,17 @@ class PDFPageWidget(QWidget):
             painter.drawRect(self._to_widget_rect(self._hover_widget["rect"]))
 
         # 4. Text markups (highlight / underline / strikethrough)
+        mk_stroke = max(1.0, 1.6 * self.zoom)
         for mk in self.engine.markups.get(self.page_idx, []):
             for r in mk.rects:
                 wr = self._to_widget_rect(r)
                 if mk.markup_type == "highlight":
                     painter.fillRect(wr, _qcolor(mk.color_hex, mk.opacity))
                 elif mk.markup_type == "underline":
-                    painter.setPen(QPen(_qcolor(mk.color_hex), 2.0))
+                    painter.setPen(QPen(_qcolor(mk.color_hex), mk_stroke))
                     painter.drawLine(wr.bottomLeft(), wr.bottomRight())
                 elif mk.markup_type == "strikethrough":
-                    painter.setPen(QPen(_qcolor(mk.color_hex), 2.0))
+                    painter.setPen(QPen(_qcolor(mk.color_hex), mk_stroke))
                     ym = (wr.top() + wr.bottom()) / 2.0
                     painter.drawLine(QPointF(wr.left(), ym), QPointF(wr.right(), ym))
 
