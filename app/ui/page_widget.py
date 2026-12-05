@@ -1164,14 +1164,36 @@ class PDFPageWidget(QWidget):
                 return note
         return None
 
+    @staticmethod
+    def _coalesce_line_quads(
+        quads: list[tuple[float, float, float, float]],
+    ) -> list[tuple[float, float, float, float]]:
+        """Merge word-level selection boxes on the same visual line into continuous spans."""
+        if not quads:
+            return []
+        merged: list[tuple[float, float, float, float]] = [quads[0]]
+        for q in quads[1:]:
+            cx0, cy0, cx1, cy1 = merged[-1]
+            qx0, qy0, qx1, qy1 = q
+            ch = max(1.0, cy1 - cy0)
+            qh = max(1.0, qy1 - qy0)
+            same_line = abs(((cy0 + cy1) * 0.5) - ((qy0 + qy1) * 0.5)) <= max(4.0, 0.55 * min(ch, qh))
+            close_x = (qx0 >= cx0 - 8.0) and ((qx0 - cx1) <= max(36.0, 2.5 * ch))
+            if same_line and close_x:
+                merged[-1] = (min(cx0, qx0), min(cy0, qy0), max(cx1, qx1), max(cy1, qy1))
+            else:
+                merged.append(q)
+        return merged
+
     def _create_markup_from_selection(self, mtype: str) -> None:
         if not self._selected_quads:
             return
         color = "#eab308" if mtype == "highlight" and self.active_tool == "select" else self.tool_color
+        merged_rects = self._coalesce_line_quads(self._selected_quads)
         mk = TextMarkup(
             page_idx=self.page_idx,
             markup_type=mtype,
-            rects=list(self._selected_quads),
+            rects=merged_rects,
             color_hex=color,
             opacity=0.35 if mtype == "highlight" else 1.0,
         )
@@ -1992,11 +2014,61 @@ class PDFPageWidget(QWidget):
             self._selected_quads = []
             self._selected_text = ""
             return
-        words = page.get_text("words")
-        matched = [w for w in words if pymupdf.Rect(w[:4]).intersects(sel_rect)]
-        matched.sort(key=lambda w: (round(w[1] / 6.0), w[0]))
+        words = page.get_text("words") or []
+        words_sorted = sorted(words, key=lambda w: (int(w[5]), int(w[6]), round(w[1] / 6.0), float(w[0])))
+        rect_hits = [w for w in words_sorted if pymupdf.Rect(w[:4]).intersects(sel_rect)]
+        if not rect_hits:
+            self._selected_quads = []
+            self._selected_text = ""
+            return
+
+        # Group hit blocks and visual lines in reading order for natural multi-line stream selection
+        touched_blocks = {int(w[5]) for w in rect_hits}
+        stream_words = [w for w in words_sorted if int(w[5]) in touched_blocks]
+        line_keys: list[tuple[int, int]] = []
+        by_line: dict[tuple[int, int], list[tuple]] = {}
+        for w in stream_words:
+            lk = (int(w[5]), int(w[6]))
+            if lk not in by_line:
+                by_line[lk] = []
+                line_keys.append(lk)
+            by_line[lk].append(w)
+
+        def _line_mid_y(lk: tuple[int, int]) -> float:
+            ws = by_line[lk]
+            return sum((w[1] + w[3]) * 0.5 for w in ws) / max(1, len(ws))
+
+        line_keys.sort(key=lambda lk: (_line_mid_y(lk), lk[0], lk[1]))
+        hit_lines = {
+            lk for lk in line_keys
+            if any(
+                (w[3] >= sel_rect.y0) and (w[1] <= sel_rect.y1)
+                for w in by_line[lk]
+            )
+        }
+        ordered_hits = [lk for lk in line_keys if lk in hit_lines]
+        if len(ordered_hits) <= 1:
+            matched = sorted(rect_hits, key=lambda w: (round(w[1] / 6.0), float(w[0])))
+        else:
+            start_pt = (x0, y0) if y0 <= y1 else (x1, y1)
+            end_pt = (x1, y1) if y0 <= y1 else (x0, y0)
+            ax, _ay = start_pt
+            bx, _by = end_pt
+            first_lk, last_lk = ordered_hits[0], ordered_hits[-1]
+            matched = []
+            for lk in ordered_hits:
+                ws = sorted(by_line[lk], key=lambda w: float(w[0]))
+                if lk == first_lk:
+                    tail = [w for w in ws if float(w[2]) >= ax]
+                    matched.extend(tail if tail else ws[-1:])
+                elif lk == last_lk:
+                    head = [w for w in ws if float(w[0]) <= bx]
+                    matched.extend(head if head else ws[:1])
+                else:
+                    matched.extend(ws)
+
         self._selected_quads = [(float(w[0]), float(w[1]), float(w[2]), float(w[3])) for w in matched]
-        self._selected_text = heal_pdf_text(" ".join(w[4] for w in matched))
+        self._selected_text = heal_pdf_text(" ".join(str(w[4]) for w in matched))
 
     def paintEvent(self, event) -> None:
         if self._pixmap is None or self._pixmap_rotation != (self.rotation % 360) or (

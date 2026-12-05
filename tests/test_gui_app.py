@@ -3708,6 +3708,45 @@ def test_welcome_recent_buttons_keyboard_page_navigation_and_redaction_hint(qtbo
     assert not win._welcome_recent_group.isVisibleTo(win)
 
 
+def test_multiline_stream_selection_and_continuous_markup_rects(qtbot):
+    doc = pymupdf.open()
+    pg = doc.new_page(width=595, height=400)
+    pg.insert_htmlbox(
+        (48, 48, 520, 200),
+        '<p style="font-size:12pt;">LineOneStart alpha beta<br/>'
+        'LineTwoFirst LineTwoMiddle LineTwoLast<br/>'
+        'LineThreeLeft gamma delta</p>',
+    )
+    pdf_bytes = doc.tobytes()
+    doc.close()
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.open_pdf_bytes(pdf_bytes, "stream_sel.pdf")
+    pw0 = tab.page_widgets[0]
+
+    # Locate exact coordinates of "alpha" (middle of line 1) and "LineThreeLeft" (start of line 3)
+    w_alpha = next(w for w in pymupdf.open(stream=pdf_bytes, filetype="pdf")[0].get_text("words") if "alpha" in w[4])
+    w_l3 = next(w for w in pymupdf.open(stream=pdf_bytes, filetype="pdf")[0].get_text("words") if "LineThreeLeft" in w[4])
+
+    # Drag diagonally from "alpha" on Line 1 down-left to "LineThreeLeft" on Line 3:
+    # LineTwoMiddle and LineTwoLast (to the right of both endpoints) must be included in stream selection!
+    pw0._sel_start = (float(w_alpha[0]) + 2.0, (w_alpha[1] + w_alpha[3]) * 0.5)
+    pw0._sel_cur = (float(w_l3[2]) - 2.0, (w_l3[1] + w_l3[3]) * 0.5)
+    pw0._update_text_selection()
+    sel = pw0.get_selected_text()
+    assert "LineOneStart" not in sel
+    assert "alpha" in sel and "beta" in sel
+    assert "LineTwoFirst" in sel and "LineTwoMiddle" in sel and "LineTwoLast" in sel
+    assert "LineThreeLeft" in sel and "delta" not in sel
+
+    # Applying underline coalesces word quads into 1 continuous span per line (3 total lines)
+    pw0._create_markup_from_selection("underline")
+    assert len(tab.engine.markups[0]) == 1
+    assert len(tab.engine.markups[0][0].rects) == 3
+
+
 
 
 
