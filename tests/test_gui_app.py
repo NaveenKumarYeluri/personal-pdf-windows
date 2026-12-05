@@ -3747,6 +3747,39 @@ def test_multiline_stream_selection_and_continuous_markup_rects(qtbot):
     assert len(tab.engine.markups[0][0].rects) == 3
 
 
+def test_saving_password_protected_pdf_preserves_encryption(qtbot, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QInputDialog
+    from app.core.document_ops import encrypt_pdf_aes256
+    from app.core.models import StickyNote
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    enc_path = tmp_path / "locked_doc.pdf"
+    enc_bytes = encrypt_pdf_aes256(create_sample_pdf_bytes(), "OpenPass99", allow_print=True, allow_copy=False)
+    enc_path.write_bytes(enc_bytes)
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+
+    monkeypatch.setattr(QInputDialog, "getText", staticmethod(lambda *a, **kw: ("OpenPass99", True)))
+    tab = win.open_pdf_path(str(enc_path))
+    assert tab is not None
+    assert tab.engine._password == "OpenPass99"
+
+    tab.engine.sticky_notes[0] = [StickyNote(page_idx=0, x=90.0, y=90.0, text="Encrypted note")]
+    assert win.save_current_pdf() is True
+    assert tab.engine._password == "OpenPass99"
+
+    reopened = pymupdf.open(str(enc_path))
+    assert bool(reopened.needs_pass) is True
+    assert reopened.authenticate("WrongPass") == 0
+    assert reopened.authenticate("OpenPass99") != 0
+    pt, pv = reopened.xref_get_key(-1, "Encrypt/P")
+    assert pt == "int" and not (int(pv) & pymupdf.PDF_PERM_COPY)
+    assert len(list(reopened[0].annots())) == 1
+    reopened.close()
+
+
 
 
 

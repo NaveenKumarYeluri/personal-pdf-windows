@@ -113,14 +113,31 @@ def split_pdf_every_n(
 
 
 def merge_pdfs(pdf_bytes_list: list[bytes]) -> bytes:
-    """Concatenate multiple PDFs into one document."""
+    """Concatenate multiple PDFs into one document while preserving/offsetting outlines."""
     if not pdf_bytes_list:
         raise ValueError("At least one PDF is required to merge.")
     merged = pymupdf.open()
+    combined_toc: list[list] = []
     for raw in pdf_bytes_list:
         part = pymupdf.open(stream=raw, filetype="pdf")
+        if part.needs_pass:
+            part.close()
+            merged.close()
+            raise ValueError("Password-protected PDFs must be unlocked before combining.")
+        page_offset = len(merged)
+        part_toc = part.get_toc(simple=True) or []
         merged.insert_pdf(part)
         part.close()
+        prev_lvl = 0
+        for item in part_toc:
+            if not isinstance(item, (list, tuple)) or len(item) < 3:
+                continue
+            lvl = max(1, int(item[0]))
+            lvl = 1 if prev_lvl == 0 else min(lvl, prev_lvl + 1)
+            combined_toc.append([lvl, str(item[1]), page_offset + max(1, int(item[2]))])
+            prev_lvl = lvl
+    if combined_toc:
+        merged.set_toc(combined_toc)
     out = merged.tobytes(deflate=True, garbage=3)
     merged.close()
     return out
@@ -446,8 +463,8 @@ def encrypt_pdf_aes256(
     allow_copy: bool = True,
 ) -> bytes:
     """Password-protect a PDF using AES-256 encryption."""
-    pw = (password or "").strip()
-    if not pw:
+    pw = password or ""
+    if not pw.strip():
         raise ValueError("A non-empty password is required to encrypt the PDF.")
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     perms = pymupdf.PDF_PERM_ACCESSIBILITY

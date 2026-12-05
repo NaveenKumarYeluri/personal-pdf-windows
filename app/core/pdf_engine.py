@@ -719,6 +719,7 @@ class PDFDocumentEngine:
         self.file_path: str | None = file_path
         self.needs_password: bool = False
         self._password: str | None = None
+        self._encryption_perms: int | None = None
 
         # Non-destructive overlay state (all coordinates in PDF points)
         self.in_place_edits: dict[int, dict[str, TextEditOp]] = {}  # page_idx -> {block_id: TextEditOp}
@@ -814,6 +815,8 @@ class PDFDocumentEngine:
         ok = bool(doc.authenticate(password))
         if ok:
             # Normalize to decrypted in-memory bytes so editing/saving works smoothly
+            pt, pv = doc.xref_get_key(-1, "Encrypt/P")
+            self._encryption_perms = int(pv) if pt == "int" else int(doc.permissions)
             self._lift_bates_from_doc(doc)
             self._lift_sticky_notes_from_doc(doc)
             self.base_pdf_bytes = doc.tobytes(deflate=True, garbage=3)
@@ -857,6 +860,8 @@ class PDFDocumentEngine:
             "custom_bookmarks": list(self.custom_bookmarks),
             "form_values": dict(self.form_values),
             "bates_config": copy.deepcopy(self.bates_config),
+            "_password": self._password,
+            "_encryption_perms": self._encryption_perms,
         }
 
     def restore_snapshot(self, snap: dict) -> None:
@@ -874,6 +879,8 @@ class PDFDocumentEngine:
         self.custom_bookmarks = list(snap["custom_bookmarks"])
         self.form_values = dict(snap["form_values"])
         self.bates_config = copy.deepcopy(snap.get("bates_config"))
+        self._password = snap.get("_password")
+        self._encryption_perms = snap.get("_encryption_perms")
         self.needs_password = False
         self._base_revision += 1
         self.invalidate_cache()

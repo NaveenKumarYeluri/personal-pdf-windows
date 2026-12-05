@@ -2585,11 +2585,16 @@ class MainWindow(QMainWindow):
             self._hide_floating_bar()
         old_path = tab.engine.file_path
         old_name = tab.engine.name
+        prev_pw = tab.engine._password
+        prev_perms = getattr(tab.engine, "_encryption_perms", None)
         prev_page = tab.current_page
         prev_base_mod = tab.base_modified
         before_snap = tab.engine.export_snapshot() if record_undo else None
 
         tab.engine = PDFDocumentEngine(new_bytes, name=old_name, file_path=old_path)
+        if prev_pw:
+            tab.engine._password = prev_pw
+            tab.engine._encryption_perms = prev_perms
         tab.current_page = min(tab.current_page, max(0, tab.engine.page_count - 1))
         if record_undo and before_snap is not None:
             after_snap = tab.engine.export_snapshot()
@@ -2659,6 +2664,16 @@ class MainWindow(QMainWindow):
             self._set_tab_dirty(tab, True)
             self.status_bar.showMessage("Updated document metadata")
 
+    @staticmethod
+    def _finalize_bytes_for_disk(tab: DocumentTab, raw_bytes: bytes) -> bytes:
+        pw = tab.engine._password
+        if not pw:
+            return raw_bytes
+        perms = getattr(tab.engine, "_encryption_perms", None)
+        allow_print = True if perms is None else bool(perms & pymupdf.PDF_PERM_PRINT)
+        allow_copy = True if perms is None else bool(perms & pymupdf.PDF_PERM_COPY)
+        return encrypt_pdf_aes256(raw_bytes, pw, allow_print=allow_print, allow_copy=allow_copy)
+
     def save_current_pdf(self) -> bool:
         tab = self.current_tab()
         if not tab:
@@ -2668,7 +2683,7 @@ class MainWindow(QMainWindow):
             return self.save_as_current_pdf()
         try:
             out_bytes = tab.engine.build_final_pdf_bytes()
-            write_bytes_atomic(tab.engine.file_path, out_bytes)
+            write_bytes_atomic(tab.engine.file_path, self._finalize_bytes_for_disk(tab, out_bytes))
         except OSError as err:
             QMessageBox.critical(self, "Save PDF", f"Could not save file:\n{err}")
             return False
@@ -2689,7 +2704,7 @@ class MainWindow(QMainWindow):
             path += ".pdf"
         try:
             out_bytes = tab.engine.build_final_pdf_bytes()
-            write_bytes_atomic(path, out_bytes)
+            write_bytes_atomic(path, self._finalize_bytes_for_disk(tab, out_bytes))
         except OSError as err:
             QMessageBox.critical(self, "Save PDF As", f"Could not save file:\n{err}")
             return False

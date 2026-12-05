@@ -531,6 +531,34 @@ def test_rotated_pages_bates_and_watermark_positioning():
     dw.close()
 
 
+def test_merge_preserves_outlines_and_rejects_encrypted():
+    import pytest
+
+    d1 = pymupdf.open()
+    p1 = d1.new_page(width=400, height=500)
+    p1.insert_text((40, 40), "Doc1")
+    d1.set_toc([[1, "Part One", 1]])
+    b1 = d1.tobytes()
+    d1.close()
+
+    d2 = pymupdf.open()
+    p2 = d2.new_page(width=400, height=500)
+    p2.insert_text((40, 40), "Doc2")
+    d2.set_toc([[1, "Part Two", 1]])
+    b2 = d2.tobytes()
+    d2.close()
+
+    merged = merge_pdfs([b1, b2])
+    dm = pymupdf.open(stream=merged, filetype="pdf")
+    assert [t[1:] for t in dm.get_toc()] == [["Part One", 1], ["Part Two", 2]]
+    dm.close()
+
+    enc = encrypt_pdf_aes256(b2, "Secret42")
+    with pytest.raises(ValueError, match="unlocked"):
+        merge_pdfs([b1, enc])
+
+
+
 
 
 
