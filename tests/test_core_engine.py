@@ -482,5 +482,55 @@ def test_sticky_notes_lift_on_reopen_and_resave_without_duplication():
     d_out.close()
 
 
+def test_rotated_pages_bates_and_watermark_positioning():
+    from app.core.document_ops import apply_bates_numbering, apply_watermark
+
+    doc = pymupdf.open()
+    for rot in (90, 180, 270):
+        pg = doc.new_page(width=400, height=700)
+        pg.set_rotation(rot)
+    base_bytes = doc.tobytes()
+    doc.close()
+
+    # 1. Bates bottom-right stays inside visible display bounds and right-side-up on rotated pages
+    bates = apply_bates_numbering(base_bytes, fmt="Page {page} of {total}", position="bottom-right", prefix="R-")
+    db = pymupdf.open(stream=bates, filetype="pdf")
+    for idx, rot in enumerate((90, 180, 270)):
+        page = db[idx]
+        txt = page.get_text("text")
+        assert f"R- Page {idx + 1} of 3" in txt
+        lines = [ln for b in page.get_text("dict")["blocks"] if b["type"] == 0 for ln in b["lines"]]
+        assert lines
+        rm = page.rotation_matrix
+        rl = pymupdf.Matrix(rm.a, rm.b, rm.c, rm.d, 0, 0)
+        disp_dir = pymupdf.Point(lines[0]["dir"]) * rl
+        assert abs(disp_dir.x - 1.0) < 1e-3 and abs(disp_dir.y) < 1e-3
+        disp_box = pymupdf.Rect(lines[0]["bbox"]) * rm
+        assert disp_box.x0 > page.rect.width * 0.5 and disp_box.y0 > page.rect.height * 0.8
+    db.close()
+
+    # Updating Bates on rotated pages replaces cleanly without duplication
+    bates2 = apply_bates_numbering(bates, fmt="P{page}", position="top-left", prefix="NEW-")
+    db2 = pymupdf.open(stream=bates2, filetype="pdf")
+    for idx in range(3):
+        t2 = db2[idx].get_text("text")
+        assert f"NEW- P{idx + 1}" in t2 and "R-" not in t2
+    db2.close()
+
+    # 2. Watermark centers cleanly and stays upright/readable across 90/180/270 rotated pages
+    wm = apply_watermark(base_bytes, "CONFIDENTIAL", font_size=28, angle=30)
+    dw = pymupdf.open(stream=wm, filetype="pdf")
+    for idx in range(3):
+        page = dw[idx]
+        assert "CONFIDENTIAL" in page.get_text("text")
+        lines = [ln for b in page.get_text("dict")["blocks"] if b["type"] == 0 for ln in b["lines"]]
+        disp_box = pymupdf.Rect(lines[0]["bbox"]) * page.rotation_matrix
+        cx, cy = (disp_box.x0 + disp_box.x1) / 2.0, (disp_box.y0 + disp_box.y1) / 2.0
+        assert abs(cx - page.rect.width / 2.0) < 12.0
+        assert abs(cy - page.rect.height / 2.0) < 12.0
+    dw.close()
+
+
+
 
 

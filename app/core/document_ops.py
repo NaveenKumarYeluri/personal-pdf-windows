@@ -197,7 +197,6 @@ def apply_watermark(
     rgb = _hex_to_rgb01(color_hex)
     opac = max(0.05, min(1.0, float(opacity)))
     fsize = max(10, min(160, int(font_size)))
-    rad = math.radians(angle)
 
     font = (
         pymupdf.Font("helv")
@@ -211,14 +210,22 @@ def apply_watermark(
         rect = page.rect
         cx = rect.width / 2.0
         cy = rect.height / 2.0
-        # Counter-clockwise angle in PDF coordinates; y increases downward in MuPDF
-        dx = -(text_w / 2.0) * math.cos(rad) + (text_h / 2.0) * math.sin(rad)
-        dy = (text_w / 2.0) * math.sin(rad) + (text_h / 2.0) * math.cos(rad)
-        origin = pymupdf.Point(cx + dx, cy + dy)
-        mat = pymupdf.Matrix(math.cos(-rad), math.sin(-rad), -math.sin(-rad), math.cos(-rad), 0, 0)
-        tw = pymupdf.TextWriter(page.rect)
-        tw.append(origin, label, font=font, fontsize=fsize)
-        tw.write_text(page, color=rgb, opacity=opac, morph=(origin, mat))
+        ctr = pymupdf.Point(cx, cy)
+        orig = pymupdf.Point(cx - text_w / 2.0, cy + text_h / 2.0)
+        mat = pymupdf.Matrix(float(angle))
+        rot = int(page.rotation or 0) % 360
+        if rot == 0:
+            tw = pymupdf.TextWriter(page.rect)
+            tw.append(orig, label, font=font, fontsize=fsize)
+            tw.write_text(page, color=rgb, opacity=opac, morph=(ctr, mat))
+        else:
+            td = pymupdf.open()
+            tp = td.new_page(width=rect.width, height=rect.height)
+            tw = pymupdf.TextWriter(tp.rect)
+            tw.append(orig, label, font=font, fontsize=fsize)
+            tw.write_text(tp, color=rgb, opacity=opac, morph=(ctr, mat))
+            page.show_pdf_page(page.mediabox, td, 0, rotate=rot)
+            td.close()
 
     out = doc.tobytes(deflate=True, garbage=3)
     doc.close()
@@ -370,7 +377,9 @@ def apply_bates_to_doc(
         else:  # bottom-center
             x, y = max(20.0, (w - tw) / 2.0), h - 24.0
 
-        page.insert_text((x, y), label, fontname="helv", fontsize=fsize, color=rgb, oc=oc_xref)
+        rot = int(page.rotation or 0) % 360
+        pt_raw = pymupdf.Point(x, y) * page.derotation_matrix if rot else pymupdf.Point(x, y)
+        page.insert_text(pt_raw, label, fontname="helv", fontsize=fsize, color=rgb, rotate=rot, oc=oc_xref)
         placed[idx] = (label, (x - 4.0, y - fsize * 1.4, x + tw + 4.0, y + fsize * 0.6))
     return placed
 
