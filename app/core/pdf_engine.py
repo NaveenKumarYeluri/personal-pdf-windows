@@ -1298,6 +1298,10 @@ class PDFDocumentEngine:
 
         page = doc[page_idx]
         raw_dict = page.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT)
+        rot_lin = None
+        if page.rotation % 360:
+            rm = page.rotation_matrix
+            rot_lin = pymupdf.Matrix(rm.a, rm.b, rm.c, rm.d, 0, 0)
         page_w, bg_fills, page_links = self._extract_page_visual_meta(page)
         if use_base:
             doc.close()
@@ -1306,7 +1310,9 @@ class PDFDocumentEngine:
         for b_idx, blk in enumerate(raw_dict.get("blocks", [])):
             if blk.get("type") != 0:
                 continue
-            lines = blk.get("lines", [])
+            lines = [
+                ln for ln in blk.get("lines", []) if self._is_horizontal_line(ln, rot_lin)
+            ]
             if not lines:
                 continue
 
@@ -1333,6 +1339,14 @@ class PDFDocumentEngine:
         if not use_base:
             self._text_blocks_cache[page_idx] = blocks
         return blocks
+
+    @staticmethod
+    def _is_horizontal_line(ln: dict, rot_lin: pymupdf.Matrix | None = None) -> bool:
+        d = ln.get("dir", (1.0, 0.0))
+        pt = pymupdf.Point(float(d[0]), float(d[1]))
+        if rot_lin is not None:
+            pt = pt * rot_lin
+        return pt.x >= 0.7 and abs(pt.y) < 0.5
 
     def _split_block_on_heading_change(self, lines: list[dict]) -> list[list[dict]]:
         def _line_text(ln: dict) -> str:

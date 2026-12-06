@@ -1096,6 +1096,25 @@ def test_split_html_handles_nested_lists_tables_and_spaced_text_align():
     assert "<table" in t_over and "<thead>" in t_over and "Row 11" in t_over
 
 
+def test_vertical_and_diagonal_labels_guarded_from_horizontal_block_extraction():
+    from app.core.document_ops import apply_watermark
+
+    doc = pymupdf.open()
+    pg = doc.new_page(width=500, height=500)
+    pg.insert_text((80, 100), "Horizontal Body Paragraph", fontsize=12)
+    pg.insert_text((30, 320), "Vertical Y-Axis Label", fontsize=11, rotate=90)
+    raw = doc.tobytes()
+    doc.close()
+
+    with_wm = apply_watermark(raw, "DRAFT", angle=45, font_size=36)
+    eng = PDFDocumentEngine(with_wm, "chart.pdf")
+    texts = [b.plain_text for b in eng.extract_text_blocks(0)]
+    assert any("Horizontal Body Paragraph" in t for t in texts)
+    assert not any("Vertical Y-Axis Label" in t for t in texts)
+    assert not any("DRAFT" in t for t in texts)
+
+
+
 
 
 
