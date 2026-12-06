@@ -3780,6 +3780,51 @@ def test_saving_password_protected_pdf_preserves_encryption(qtbot, tmp_path, mon
     reopened.close()
 
 
+def test_word_flow_numbered_list_justify_and_story_rebuild_preserves_bates_bookmarks(qtbot, monkeypatch):
+    from PySide6.QtGui import QTextCursor
+    from app.core.document_ops import get_metadata, update_metadata
+    from app.ui.dialogs import WordFlowDialog
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.load_sample_pdf()
+    tab.engine.base_pdf_bytes = update_metadata(tab.engine.base_pdf_bytes, {"title": "Preserved Title"})
+    tab.engine.set_bates_config({"fmt": "P{page}", "prefix": "WF-", "start_number": 1})
+    tab.engine.custom_bookmarks = [("Important Section", 0)]
+
+    def _mock_wf_exec(dlg_self):
+        cur = dlg_self.editor.textCursor()
+        cur.movePosition(QTextCursor.End)
+        dlg_self.editor.setTextCursor(cur)
+        dlg_self.btn_olist.click()
+        assert dlg_self.btn_olist.isChecked() and not dlg_self.btn_list.isChecked()
+        cur = dlg_self.editor.textCursor()
+        cur.insertText("Numbered Step One")
+        cur.insertBlock()
+        cur.insertText("Numbered Step Two")
+        dlg_self.btn_align_j.click()
+        assert dlg_self.btn_align_j.isChecked()
+        # Trigger Story rebuild path cleanly by replacing HTML without wf_blk anchors
+        edited_html = dlg_self.editor.toHtml()
+        dlg_self.editor.setHtml(edited_html.replace('name="wf_blk_', 'name="detached_'))
+        return WordFlowDialog.Accepted
+
+    monkeypatch.setattr(WordFlowDialog, "exec", _mock_wf_exec)
+    win._on_tool_action("open_word_flow", {})
+
+    assert tab.engine.bates_config is not None and tab.engine.bates_config["prefix"] == "WF-"
+    assert tab.engine.custom_bookmarks == [("Important Section", 0)]
+    assert get_metadata(tab.engine.base_pdf_bytes)["title"] == "Preserved Title"
+    out_txt = pymupdf.open(stream=tab.engine.build_final_pdf_bytes(), filetype="pdf")[0].get_text("text")
+    assert "Numbered Step One" in out_txt and "Numbered Step Two" in out_txt
+    assert "WF- P1" in out_txt
+
+    win.undo()
+    assert tab.engine.page_count == 2
+    assert tab.engine.bates_config["prefix"] == "WF-"
+
+
 
 
 

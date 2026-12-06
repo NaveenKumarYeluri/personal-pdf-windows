@@ -2451,13 +2451,42 @@ class MainWindow(QMainWindow):
                         f"Applied Word-Flow changes to {len(planned_changes)} text block(s)."
                     )
                 else:
+                    prev_bates = copy.deepcopy(tab.engine.bates_config)
+                    prev_bookmarks = list(tab.engine.custom_bookmarks)
+                    prev_meta = get_metadata(tab.engine.base_pdf_bytes)
                     pw_pt, ph_pt = tab.engine.get_page_size(0)
                     new_pdf = build_pdf_from_word_flow_html(
                         dlg.get_html(),
                         page_size=(pw_pt, ph_pt),
                         image_resources=wf_doc.image_resources,
                     )
+                    meta_patch = {
+                        k: str(prev_meta.get(k, ""))
+                        for k in ("title", "author", "subject", "keywords")
+                        if prev_meta.get(k)
+                    }
+                    if meta_patch:
+                        new_pdf = update_metadata(new_pdf, meta_patch)
                     self._replace_tab_document(tab, new_pdf)
+                    if prev_bates is not None or prev_bookmarks:
+                        if prev_bates is not None:
+                            tab.engine.set_bates_config(prev_bates)
+                        if prev_bookmarks and tab.engine.page_count > 0:
+                            max_p = tab.engine.page_count - 1
+                            tab.engine.custom_bookmarks = [
+                                (t, max(0, min(max_p, p))) for t, p in prev_bookmarks
+                            ]
+                        if tab.undo_stack and tab.undo_stack[-1].kind == "doc_snapshot":
+                            prev_entry = tab.undo_stack[-1]
+                            tab.undo_stack[-1] = _UndoEntry(
+                                kind="doc_snapshot",
+                                page_idx=prev_entry.page_idx,
+                                payload=(tab.engine.export_snapshot(), True, tab.current_page),
+                                previous_payload=prev_entry.previous_payload,
+                                action="doc_snapshot",
+                            )
+                        self._rebuild_tab_pages(tab)
+                        self.sidebar.set_engine(tab.engine, tab.current_page, rotation=tab.rotation)
 
         elif action == "export_png":
             cur_bytes = tab.engine.build_final_pdf_bytes()

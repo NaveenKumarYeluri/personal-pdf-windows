@@ -1121,19 +1121,31 @@ class _RichFormatToolbar(QWidget):
         self.btn_col.clicked.connect(self._pick_color)
 
         self.btn_align_l = QPushButton("L")
+        self.btn_align_l.setCheckable(True)
         self.btn_align_l.setToolTip("Align Left")
         self.btn_align_l.clicked.connect(lambda: self.editor.setAlignment(Qt.AlignLeft))
         self.btn_align_c = QPushButton("C")
+        self.btn_align_c.setCheckable(True)
         self.btn_align_c.setToolTip("Align Center")
         self.btn_align_c.clicked.connect(lambda: self.editor.setAlignment(Qt.AlignHCenter))
         self.btn_align_r = QPushButton("R")
+        self.btn_align_r.setCheckable(True)
         self.btn_align_r.setToolTip("Align Right")
         self.btn_align_r.clicked.connect(lambda: self.editor.setAlignment(Qt.AlignRight))
+        self.btn_align_j = QPushButton("J")
+        self.btn_align_j.setCheckable(True)
+        self.btn_align_j.setToolTip("Justify")
+        self.btn_align_j.clicked.connect(lambda: self.editor.setAlignment(Qt.AlignJustify))
 
         self.btn_list = QPushButton("• List")
         self.btn_list.setCheckable(True)
         self.btn_list.setToolTip("Toggle Bullet List")
-        self.btn_list.clicked.connect(self._toggle_bullets)
+        self.btn_list.clicked.connect(lambda chk: self._toggle_list_style(QTextListFormat.ListDisc, chk))
+
+        self.btn_olist = QPushButton("1. List")
+        self.btn_olist.setCheckable(True)
+        self.btn_olist.setToolTip("Toggle Numbered List")
+        self.btn_olist.clicked.connect(lambda chk: self._toggle_list_style(QTextListFormat.ListDecimal, chk))
 
         widgets: list[QWidget] = [
             self.font_combo,
@@ -1145,11 +1157,14 @@ class _RichFormatToolbar(QWidget):
             widgets.append(self.btn_strike)
         else:
             self.btn_strike.hide()
-        widgets.extend([self.size_spin, self.btn_col, self.btn_align_l, self.btn_align_c, self.btn_align_r])
+        widgets.extend(
+            [self.size_spin, self.btn_col, self.btn_align_l, self.btn_align_c, self.btn_align_r, self.btn_align_j]
+        )
         if show_list:
-            widgets.append(self.btn_list)
+            widgets.extend([self.btn_list, self.btn_olist])
         else:
             self.btn_list.hide()
+            self.btn_olist.hide()
 
         for w in widgets:
             bar.addWidget(w)
@@ -1190,18 +1205,19 @@ class _RichFormatToolbar(QWidget):
         if c.isValid():
             self.editor.setTextColor(c)
 
-    def _toggle_bullets(self, checked: bool) -> None:
+    def _toggle_list_style(self, style: QTextListFormat.Style, checked: bool) -> None:
         if self._syncing:
             return
         cur = self.editor.textCursor()
         if checked:
-            cur.createList(QTextListFormat.ListDisc)
+            cur.createList(style)
         elif cur.currentList() is not None:
             cur.currentList().remove(cur.block())
             bf = cur.blockFormat()
             bf.setObjectIndex(-1)
             bf.setIndent(0)
             cur.setBlockFormat(bf)
+        self.sync_from_editor()
 
     def sync_from_editor(self, *_args) -> None:
         self._syncing = True
@@ -1219,7 +1235,15 @@ class _RichFormatToolbar(QWidget):
             self.btn_italic.setChecked(fmt.fontItalic())
             self.btn_under.setChecked(fmt.fontUnderline())
             self.btn_strike.setChecked(fmt.fontStrikeOut())
-            self.btn_list.setChecked(self.editor.textCursor().currentList() is not None)
+            cur_list = self.editor.textCursor().currentList()
+            cur_style = cur_list.format().style() if cur_list is not None else None
+            self.btn_list.setChecked(cur_style == QTextListFormat.ListDisc)
+            self.btn_olist.setChecked(cur_style == QTextListFormat.ListDecimal)
+            al = self.editor.alignment()
+            self.btn_align_c.setChecked(bool(al & Qt.AlignHCenter))
+            self.btn_align_r.setChecked(bool(al & Qt.AlignRight))
+            self.btn_align_j.setChecked(bool(al & Qt.AlignJustify))
+            self.btn_align_l.setChecked(not (al & (Qt.AlignHCenter | Qt.AlignRight | Qt.AlignJustify)))
         finally:
             self._syncing = False
 
@@ -1349,11 +1373,13 @@ class WordFlowDialog(QDialog):
         self.btn_under = self.fmt_bar.btn_under
         self.btn_strike = self.fmt_bar.btn_strike
         self.btn_list = self.fmt_bar.btn_list
+        self.btn_olist = self.fmt_bar.btn_olist
         self.size_spin = self.fmt_bar.size_spin
         self.btn_col = self.fmt_bar.btn_col
         self.btn_align_l = self.fmt_bar.btn_align_l
         self.btn_align_c = self.fmt_bar.btn_align_c
         self.btn_align_r = self.fmt_bar.btn_align_r
+        self.btn_align_j = self.fmt_bar.btn_align_j
 
         root.addWidget(self.fmt_bar)
         root.addWidget(self.editor, stretch=1)
