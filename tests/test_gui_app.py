@@ -3825,6 +3825,47 @@ def test_word_flow_numbered_list_justify_and_story_rebuild_preserves_bates_bookm
     assert tab.engine.bates_config["prefix"] == "WF-"
 
 
+def test_shift_wheel_horizontal_scroll_and_ctrl_shift_h_highlight(qtbot):
+    from PySide6.QtGui import QWheelEvent
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.load_sample_pdf()
+    win.set_zoom_mode("250%")
+    tab._ensure_scroll_layout()
+
+    hbar = tab.horizontalScrollBar()
+    assert hbar.maximum() > 0
+    before_x = hbar.value()
+    ev = QWheelEvent(
+        QPointF(100.0, 100.0),
+        QPointF(100.0, 100.0),
+        QPoint(0, 0),
+        QPoint(0, -120),
+        Qt.NoButton,
+        Qt.ShiftModifier,
+        Qt.NoScrollPhase,
+        False,
+    )
+    tab.wheelEvent(ev)
+    assert ev.isAccepted()
+    assert hbar.value() > before_x
+
+    # Highlight selected text via _highlight_current_selection (Ctrl+Shift+H target)
+    pw0 = tab.page_widgets[0]
+    blk0 = tab.engine.extract_text_blocks(0)[0]
+    pw0._sel_start = (blk0.rect[0] + 2.0, (blk0.rect[1] + blk0.rect[3]) * 0.5)
+    pw0._sel_cur = (blk0.rect[2] - 2.0, (blk0.rect[1] + blk0.rect[3]) * 0.5)
+    pw0._update_text_selection()
+    assert pw0.get_selected_quads()
+
+    win._highlight_current_selection()
+    assert len(tab.engine.markups.get(0, [])) == 1
+    assert tab.engine.markups[0][0].markup_type == "highlight"
+    assert not pw0.get_selected_quads()
+
+
 
 
 

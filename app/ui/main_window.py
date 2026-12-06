@@ -345,6 +345,13 @@ class DocumentTab(QScrollArea):
                 )
                 event.accept()
                 return
+        if event.modifiers() & Qt.ShiftModifier:
+            hbar = self.horizontalScrollBar()
+            delta = event.angleDelta().y() or event.angleDelta().x()
+            if hbar.maximum() > 0 and delta:
+                hbar.setValue(hbar.value() - delta)
+                event.accept()
+                return
         super().wheelEvent(event)
 
 
@@ -665,6 +672,21 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+PgUp"), self, activated=lambda: self._navigate_page("prev"))
         QShortcut(QKeySequence("Ctrl+Home"), self, activated=lambda: self._navigate_page("first"))
         QShortcut(QKeySequence("Ctrl+End"), self, activated=lambda: self._navigate_page("last"))
+        QShortcut(QKeySequence("Ctrl+Shift+H"), self, activated=self._highlight_current_selection)
+
+    def _highlight_current_selection(self) -> None:
+        if self._focused_text_input() is not None:
+            return
+        tab = self.current_tab()
+        if tab is None:
+            return
+        any_marked = False
+        for pw in tab.page_widgets:
+            if shiboken6.isValid(pw) and pw.get_selected_quads():
+                pw._create_markup_from_selection("highlight")
+                any_marked = True
+        if any_marked:
+            self.status_bar.showMessage("Highlighted selected text")
 
     def _navigate_page(self, direction: str) -> None:
         if self._focused_text_input() is not None:
