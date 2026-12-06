@@ -1064,6 +1064,39 @@ def test_replace_in_html_respects_br_and_block_boundaries_and_large_heading_sear
     assert len(eng.search_text("TITL", case_sensitive=True, whole_word=True)) == 0
 
 
+def test_split_html_handles_nested_lists_tables_and_spaced_text_align():
+    from app.core.pdf_engine import _detect_html_align, split_html_to_fit
+
+    assert _detect_html_align('<p style="text-align: center;">Hi</p>') == "center"
+    assert _detect_html_align('<p style="TEXT-ALIGN : right;">Hi</p>') == "right"
+    assert _detect_html_align("<p align='justify'>Hi</p>") == "justify"
+
+    nested_ul = (
+        '<div style="font-family:\'Arial\',sans-serif;font-size:12pt;color:#000000;line-height:1.25;">'
+        "<ul>"
+        "<li>Top One<ul><li>Sub A</li><li>Sub B</li></ul></li>"
+        "<li>Top Two<ul><li>Sub C</li><li>Sub D</li></ul></li>"
+        "<li>Top Three<ul><li>Sub E</li></ul></li>"
+        "</ul></div>"
+    )
+    n_fit, n_over = split_html_to_fit(nested_ul, "", 320.0, 95.0, "Arial", 12.0, "#000000", 1.25)
+    assert n_fit and n_over
+    assert "Top One" in n_fit and "Sub B" in n_fit
+    assert "Top Three" in n_over and "Sub E" in n_over
+
+    tbl_html = (
+        '<div style="font-family:\'Arial\',sans-serif;font-size:11pt;color:#000000;line-height:1.25;">'
+        "<table><thead><tr><th>Col A</th><th>Col B</th></tr></thead><tbody>"
+        + "".join(f"<tr><td>Row {i}</td><td>Value {i}</td></tr>" for i in range(12))
+        + "</tbody></table></div>"
+    )
+    t_fit, t_over = split_html_to_fit(tbl_html, "", 340.0, 95.0, "Arial", 11.0, "#000000", 1.25)
+    assert t_fit and t_over
+    assert "<table" in t_fit and "<thead>" in t_fit
+    assert "<table" in t_over and "<thead>" in t_over and "Row 11" in t_over
+
+
+
 
 
 

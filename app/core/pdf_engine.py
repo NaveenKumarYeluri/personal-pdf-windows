@@ -461,6 +461,70 @@ def _split_inline_html_block(
     return fit_blk, over_blk
 
 
+class _TagElementExtractor(HTMLParser):
+    """Extract top-level balanced <target_tag>...</target_tag> elements even when nested."""
+
+    def __init__(self, target_tag: str) -> None:
+        super().__init__(convert_charrefs=False)
+        self._target = target_tag.lower()
+        self.items: list[str] = []
+        self._depth = 0
+        self._buf: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tl = tag.lower()
+        raw = self.get_starttag_text() or f"<{tag}>"
+        if self._depth == 0:
+            if tl == self._target:
+                self._depth = 1
+                self._buf = [raw]
+            return
+        self._buf.append(raw)
+        if tl == self._target and tl not in _VOID_HTML_TAGS:
+            self._depth += 1
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if self._depth > 0:
+            self._buf.append(self.get_starttag_text() or f"<{tag}/>")
+
+    def handle_endtag(self, tag: str) -> None:
+        if self._depth == 0:
+            return
+        self._buf.append(f"</{tag}>")
+        if tag.lower() == self._target:
+            self._depth -= 1
+            if self._depth == 0:
+                self.items.append("".join(self._buf))
+                self._buf = []
+
+    def handle_data(self, data: str) -> None:
+        if self._depth > 0:
+            self._buf.append(data)
+
+    def handle_entityref(self, name: str) -> None:
+        if self._depth > 0:
+            self._buf.append(f"&{name};")
+
+    def handle_charref(self, name: str) -> None:
+        if self._depth > 0:
+            self._buf.append(f"&#{name};")
+
+    def close(self) -> None:
+        super().close()
+        if self._depth > 0 and self._buf:
+            self._buf.append(f"</{self._target}>" * self._depth)
+            self.items.append("".join(self._buf))
+            self._buf = []
+            self._depth = 0
+
+
+def _extract_balanced_elements(html_str: str, tag_name: str) -> list[str]:
+    ext = _TagElementExtractor(tag_name)
+    ext.feed(html_str or "")
+    ext.close()
+    return ext.items
+
+
 def _split_single_block_to_fit(
     prefix_blocks: list[str],
     block_html: str,
@@ -472,7 +536,7 @@ def _split_single_block_to_fit(
     list_m = re.match(r"^(<(ul|ol)\b[^>]*>)(.*)(</\2>)$", block_html.strip(), re.S | re.I)
     if list_m:
         list_open, _list_tag, list_inner, list_close = list_m.groups()
-        li_items = re.findall(r"<li\b[^>]*>.*?</li>", list_inner, re.S | re.I)
+        li_items = _extract_balanced_elements(list_inner, "li")
         if li_items:
             fit_lis: list[str] = []
             for idx, li in enumerate(li_items):
@@ -483,7 +547,7 @@ def _split_single_block_to_fit(
                 else:
                     li_m = re.match(r"^(<li\b[^>]*>)(.*)(</li>)$", li, re.S | re.I)
                     fit_li, over_li = ("", li)
-                    if li_m:
+                    if li_m and not re.search(r"<(?:ul|ol)\b", li_m.group(2), re.I):
                         fit_li, over_li = _split_inline_html_block(
                             [],
                             li_m.group(1),
@@ -500,6 +564,35 @@ def _split_single_block_to_fit(
                     over_part = f"{list_open}{''.join(over_lis)}{list_close}" if over_lis else ""
                     return fit_part, over_part
             return f"{list_open}{''.join(fit_lis)}{list_close}", ""
+
+    tbl_m = re.match(r"^(<table\b[^>]*>)(.*)(</table>)$", block_html.strip(), re.S | re.I)
+    if tbl_m:
+        tbl_open, tbl_inner, tbl_close = tbl_m.groups()
+        thead_m = re.search(r"<thead\b[^>]*>.*?</thead>", tbl_inner, re.S | re.I)
+        thead_html = thead_m.group(0) if thead_m else ""
+        body_src = tbl_inner.replace(thead_html, "") if thead_html else tbl_inner
+        rows = _extract_balanced_elements(body_src, "tr")
+        if rows:
+            fit_rows: list[str] = []
+            for idx, tr in enumerate(rows):
+                cand_tbl = f"{tbl_open}{thead_html}<tbody>{''.join(fit_rows + [tr])}</tbody>{tbl_close}"
+                cand_html = f"{wrap_open}{''.join(prefix_blocks)}{cand_tbl}{wrap_close}"
+                if measure_html_height(cand_html, width_pt) <= avail_height_pt:
+                    fit_rows.append(tr)
+                else:
+                    fit_part = (
+                        f"{tbl_open}{thead_html}<tbody>{''.join(fit_rows)}</tbody>{tbl_close}"
+                        if fit_rows
+                        else ""
+                    )
+                    rem_rows = rows[idx:]
+                    over_part = (
+                        f"{tbl_open}{thead_html}<tbody>{''.join(rem_rows)}</tbody>{tbl_close}"
+                        if rem_rows
+                        else ""
+                    )
+                    return fit_part, over_part
+            return f"{tbl_open}{thead_html}<tbody>{''.join(fit_rows)}</tbody>{tbl_close}", ""
 
     div_m = re.match(r"^(<div\b[^>]*>)(.*)(</div>)$", block_html.strip(), re.S | re.I)
     if div_m:
@@ -676,15 +769,8 @@ def create_sample_pdf_bytes() -> bytes:
 def _detect_html_align(html_str: str, fallback: str = "left") -> str:
     """Detect explicit paragraph horizontal alignment from HTML/CSS attributes."""
     low = (html_str or "").lower()
-    if "text-align:center" in low or 'align="center"' in low or "align='center'" in low:
-        return "center"
-    if "text-align:right" in low or 'align="right"' in low or "align='right'" in low:
-        return "right"
-    if "text-align:justify" in low or 'align="justify"' in low or "align='justify'" in low:
-        return "justify"
-    if "text-align:left" in low or 'align="left"' in low or "align='left'" in low:
-        return "left"
-    return fallback
+    m = re.search(r"(?:text-align\s*:\s*|align\s*=\s*['\"]?)(center|right|justify|left)\b", low)
+    return m.group(1) if m else fallback
 
 
 @dataclass
