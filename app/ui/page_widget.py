@@ -2009,11 +2009,19 @@ class PDFPageWidget(QWidget):
         page = doc[self.page_idx]
         x0, y0 = self._sel_start
         x1, y1 = self._sel_cur
-        sel_rect = pymupdf.Rect(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
-        if sel_rect.width < 2 and sel_rect.height < 2:
+        sx0, sx1 = min(x0, x1), max(x0, x1)
+        sy0, sy1 = min(y0, y1), max(y0, y1)
+        if (sx1 - sx0) < 2 and (sy1 - sy0) < 2:
             self._selected_quads = []
             self._selected_text = ""
             return
+        if (sx1 - sx0) < 1.0:
+            mx = (sx0 + sx1) * 0.5
+            sx0, sx1 = mx - 0.5, mx + 0.5
+        if (sy1 - sy0) < 1.0:
+            my = (sy0 + sy1) * 0.5
+            sy0, sy1 = my - 0.5, my + 0.5
+        sel_rect = pymupdf.Rect(sx0, sy0, sx1, sy1)
         words = page.get_text("words") or []
         words_sorted = sorted(words, key=lambda w: (int(w[5]), int(w[6]), round(w[1] / 6.0), float(w[0])))
         rect_hits = [w for w in words_sorted if pymupdf.Rect(w[:4]).intersects(sel_rect)]
