@@ -2453,6 +2453,150 @@ class PDFDocumentEngine:
         finally:
             doc.close()
 
+    @staticmethod
+    def _apply_redactions_to_page(page: pymupdf.Page, redacts: list[RedactionBox]) -> None:
+        """Apply RedactionBox rectangles in display coords onto a PyMuPDF page."""
+        if not redacts:
+            return
+        rot = int(page.rotation or 0) % 360
+        derot_m = page.derotation_matrix if rot else None
+        for rb in redacts:
+            rr = pymupdf.Rect(rb.rect) * derot_m if derot_m is not None else pymupdf.Rect(rb.rect)
+            page.add_redact_annot(rr, fill=(0, 0, 0))
+        page.apply_redactions(
+            images=pymupdf.PDF_REDACT_IMAGE_REMOVE,
+            graphics=pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED,
+        )
+
+    def _render_page_overlays_on_page(self, target_page: pymupdf.Page, page_idx: int) -> None:
+        """Render display-coordinate whiteouts, markups, ink, shapes, text boxes, and stamps."""
+        # Whiteout rectangles
+        for wb in self.whiteouts.get(page_idx, []):
+            target_page.draw_rect(pymupdf.Rect(wb.rect), color=(1, 1, 1), fill=(1, 1, 1))
+
+        # Text markups (highlight, underline, strikethrough)
+        for mk in self.markups.get(page_idx, []):
+            col = _hex_to_rgb01(mk.color_hex)
+            for r in mk.rects:
+                rect = pymupdf.Rect(r)
+                if mk.markup_type == "highlight":
+                    target_page.draw_rect(rect, color=None, fill=col, fill_opacity=mk.opacity)
+                elif mk.markup_type == "underline":
+                    y = rect.y1 - 1.5
+                    target_page.draw_line((rect.x0, y), (rect.x1, y), color=col, width=1.6)
+                elif mk.markup_type == "strikethrough":
+                    y = (rect.y0 + rect.y1) / 2.0
+                    target_page.draw_line((rect.x0, y), (rect.x1, y), color=col, width=1.6)
+
+        # Ink & highlighter strokes
+        for st in self.ink_strokes.get(page_idx, []):
+            if len(st.points) < 2:
+                continue
+            col = _hex_to_rgb01(st.color_hex)
+            pts = [pymupdf.Point(px, py) for px, py in st.points]
+            shape = target_page.new_shape()
+            shape.draw_polyline(pts)
+            shape.finish(
+                color=col,
+                width=st.stroke_width,
+                stroke_opacity=st.opacity,
+                lineCap=1,
+                lineJoin=1,
+            )
+            shape.commit()
+
+        # Geometric shapes
+        for sh in self.shapes.get(page_idx, []):
+            col = _hex_to_rgb01(sh.color_hex)
+            r = pymupdf.Rect(sh.rect)
+            shape = target_page.new_shape()
+            if sh.shape_type == "rect":
+                shape.draw_rect(r)
+            elif sh.shape_type == "ellipse":
+                shape.draw_oval(r)
+            elif sh.shape_type in ("line", "arrow"):
+                p0 = pymupdf.Point(sh.rect[0], sh.rect[1])
+                p1 = pymupdf.Point(sh.rect[2], sh.rect[3])
+                shape.draw_line(p0, p1)
+                if sh.shape_type == "arrow":
+                    ang = math.atan2(p1.y - p0.y, p1.x - p0.x)
+                    head_len = max(8.0, sh.stroke_width * 3.2)
+                    for sign in (-1, 1):
+                        hx = p1.x - head_len * math.cos(ang + sign * 0.45)
+                        hy = p1.y - head_len * math.sin(ang + sign * 0.45)
+                        shape.draw_line(p1, pymupdf.Point(hx, hy))
+            shape.finish(color=col, width=sh.stroke_width, stroke_opacity=sh.opacity)
+            shape.commit()
+
+        # Floating typewriter rich text boxes
+        for tb in self.text_boxes.get(page_idx, []):
+            r = pymupdf.Rect(tb.rect)
+            html_str = qt_html_to_clean_html(
+                tb.html,
+                default_font=tb.font_family,
+                default_size_pt=tb.font_size,
+                default_color=tb.color_hex,
+            )
+            tb_css, tb_arch = get_font_resources_for_html(html_str)
+            target_page.insert_htmlbox(r, html_str, css=tb_css, archive=tb_arch)
+
+        # Stamps, signatures, and inserted images
+        for stp in self.stamps.get(page_idx, []):
+            r = pymupdf.Rect(stp.rect)
+            if stp.kind == "image" and stp.image_bytes:
+                rot_deg = float(getattr(stp, "rotation", 0.0) or 0.0)
+                opac = max(0.05, min(1.0, float(getattr(stp, "opacity", 1.0))))
+                rem90 = abs(rot_deg % 90.0)
+                if (rem90 <= 1e-3 or abs(rem90 - 90.0) <= 1e-3) and opac >= 0.999:
+                    # Qt rotates clockwise whereas MuPDF insert_image(rotate=...) rotates counter-clockwise
+                    mupdf_rot = (-int(round(rot_deg / 90.0) * 90)) % 360
+                    target_r = r
+                    if mupdf_rot in (90, 270):
+                        cx, cy = (r.x0 + r.x1) / 2.0, (r.y0 + r.y1) / 2.0
+                        target_r = pymupdf.Rect(
+                            cx - r.height / 2.0,
+                            cy - r.width / 2.0,
+                            cx + r.height / 2.0,
+                            cy + r.width / 2.0,
+                        )
+                    target_page.insert_image(target_r, stream=stp.image_bytes, rotate=mupdf_rot, keep_proportion=False)
+                else:
+                    img_stream, target_r = _transform_image_overlay(stp.image_bytes, r, rot_deg, opac)
+                    target_page.insert_image(target_r, stream=img_stream, keep_proportion=False)
+            elif stp.kind in ("stamp", "watermark") and stp.text:
+                col = _hex_to_rgb01(stp.color_hex)
+                cx = (r.x0 + r.x1) / 2.0
+                cy = (r.y0 + r.y1) / 2.0
+                theta = math.radians(stp.rotation)
+                cos_t, sin_t = math.cos(theta), math.sin(theta)
+                if stp.kind == "stamp":
+                    hw, hh = max(4.0, r.width / 2.0), max(4.0, r.height / 2.0)
+                    corners = [
+                        pymupdf.Point(cx + lx * cos_t - ly * sin_t, cy + lx * sin_t + ly * cos_t)
+                        for lx, ly in [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)]
+                    ]
+                    shape = target_page.new_shape()
+                    shape.draw_polyline(corners)
+                    shape.finish(color=col, width=2.5, stroke_opacity=stp.opacity, closePath=True)
+                    shape.commit()
+                tw = pymupdf.TextWriter(target_page.rect)
+                font = resolve_mupdf_font(getattr(stp, "font_family", "Arial"), bold=True)
+                fsize = max(6.0, float(stp.font_size))
+                text_w = font.text_length(stp.text, fontsize=fsize)
+                max_w = max(12.0, r.width - (10.0 if stp.kind == "stamp" else 4.0))
+                while text_w > max_w and fsize > 6.0:
+                    fsize = max(6.0, fsize - 1.0)
+                    text_w = font.text_length(stp.text, fontsize=fsize)
+                lx = -(text_w / 2.0)
+                ly = fsize * 0.35
+                origin = pymupdf.Point(
+                    cx + lx * cos_t - ly * sin_t,
+                    cy + lx * sin_t + ly * cos_t,
+                )
+                mat = pymupdf.Matrix(cos_t, -sin_t, sin_t, cos_t, 0, 0)
+                tw.append(origin, stp.text, font=font, fontsize=fsize)
+                tw.write_text(target_page, color=col, opacity=stp.opacity, morph=(origin, mat))
+
     def build_final_pdf_bytes(self) -> bytes:
         """
         Bake ALL edits (in-place text edits/reflow, ink, shapes, markups, sticky notes,
@@ -2471,147 +2615,45 @@ class PDFDocumentEngine:
 
         for page_idx in range(len(doc)):
             page = doc[page_idx]
+            rot = int(page.rotation or 0) % 360
+            derot_m = page.derotation_matrix if rot else None
 
             # 1. Permanent true redactions (remove underlying text & images in box)
-            redacts = self.redactions.get(page_idx, [])
-            if redacts:
-                for rb in redacts:
-                    page.add_redact_annot(pymupdf.Rect(rb.rect), fill=(0, 0, 0))
-                page.apply_redactions(
-                    images=pymupdf.PDF_REDACT_IMAGE_REMOVE,
-                    graphics=pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED,
+            self._apply_redactions_to_page(page, self.redactions.get(page_idx, []))
+
+            # 2-7. Vector/rich overlays drawn in display coords (composited when rotated)
+            has_overlays = any(
+                bool(bucket.get(page_idx))
+                for bucket in (
+                    self.whiteouts,
+                    self.markups,
+                    self.ink_strokes,
+                    self.shapes,
+                    self.text_boxes,
+                    self.stamps,
                 )
-
-            # 2. Whiteout rectangles
-            for wb in self.whiteouts.get(page_idx, []):
-                page.draw_rect(pymupdf.Rect(wb.rect), color=(1, 1, 1), fill=(1, 1, 1))
-
-            # 3. Text markups (highlight, underline, strikethrough)
-            for mk in self.markups.get(page_idx, []):
-                col = _hex_to_rgb01(mk.color_hex)
-                for r in mk.rects:
-                    rect = pymupdf.Rect(r)
-                    if mk.markup_type == "highlight":
-                        page.draw_rect(rect, color=None, fill=col, fill_opacity=mk.opacity)
-                    elif mk.markup_type == "underline":
-                        y = rect.y1 - 1.5
-                        page.draw_line((rect.x0, y), (rect.x1, y), color=col, width=1.6)
-                    elif mk.markup_type == "strikethrough":
-                        y = (rect.y0 + rect.y1) / 2.0
-                        page.draw_line((rect.x0, y), (rect.x1, y), color=col, width=1.6)
-
-            # 4. Ink & highlighter strokes
-            for st in self.ink_strokes.get(page_idx, []):
-                if len(st.points) < 2:
-                    continue
-                col = _hex_to_rgb01(st.color_hex)
-                pts = [pymupdf.Point(px, py) for px, py in st.points]
-                shape = page.new_shape()
-                shape.draw_polyline(pts)
-                shape.finish(
-                    color=col,
-                    width=st.stroke_width,
-                    stroke_opacity=st.opacity,
-                    lineCap=1,
-                    lineJoin=1,
-                )
-                shape.commit()
-
-            # 5. Geometric shapes
-            for sh in self.shapes.get(page_idx, []):
-                col = _hex_to_rgb01(sh.color_hex)
-                r = pymupdf.Rect(sh.rect)
-                shape = page.new_shape()
-                if sh.shape_type == "rect":
-                    shape.draw_rect(r)
-                elif sh.shape_type == "ellipse":
-                    shape.draw_oval(r)
-                elif sh.shape_type in ("line", "arrow"):
-                    p0 = pymupdf.Point(sh.rect[0], sh.rect[1])
-                    p1 = pymupdf.Point(sh.rect[2], sh.rect[3])
-                    shape.draw_line(p0, p1)
-                    if sh.shape_type == "arrow":
-                        ang = math.atan2(p1.y - p0.y, p1.x - p0.x)
-                        head_len = max(8.0, sh.stroke_width * 3.2)
-                        for sign in (-1, 1):
-                            hx = p1.x - head_len * math.cos(ang + sign * 0.45)
-                            hy = p1.y - head_len * math.sin(ang + sign * 0.45)
-                            shape.draw_line(p1, pymupdf.Point(hx, hy))
-                shape.finish(color=col, width=sh.stroke_width, stroke_opacity=sh.opacity)
-                shape.commit()
-
-            # 6. Floating typewriter rich text boxes
-            for tb in self.text_boxes.get(page_idx, []):
-                r = pymupdf.Rect(tb.rect)
-                html_str = qt_html_to_clean_html(
-                    tb.html,
-                    default_font=tb.font_family,
-                    default_size_pt=tb.font_size,
-                    default_color=tb.color_hex,
-                )
-                tb_css, tb_arch = get_font_resources_for_html(html_str)
-                page.insert_htmlbox(r, html_str, css=tb_css, archive=tb_arch)
-
-            # 7. Stamps, signatures, and inserted images
-            for stp in self.stamps.get(page_idx, []):
-                r = pymupdf.Rect(stp.rect)
-                if stp.kind == "image" and stp.image_bytes:
-                    rot_deg = float(getattr(stp, "rotation", 0.0) or 0.0)
-                    opac = max(0.05, min(1.0, float(getattr(stp, "opacity", 1.0))))
-                    rem90 = abs(rot_deg % 90.0)
-                    if (rem90 <= 1e-3 or abs(rem90 - 90.0) <= 1e-3) and opac >= 0.999:
-                        # Qt rotates clockwise whereas MuPDF insert_image(rotate=...) rotates counter-clockwise
-                        mupdf_rot = (-int(round(rot_deg / 90.0) * 90)) % 360
-                        target_r = r
-                        if mupdf_rot in (90, 270):
-                            cx, cy = (r.x0 + r.x1) / 2.0, (r.y0 + r.y1) / 2.0
-                            target_r = pymupdf.Rect(
-                                cx - r.height / 2.0,
-                                cy - r.width / 2.0,
-                                cx + r.height / 2.0,
-                                cy + r.width / 2.0,
-                            )
-                        page.insert_image(target_r, stream=stp.image_bytes, rotate=mupdf_rot, keep_proportion=False)
-                    else:
-                        img_stream, target_r = _transform_image_overlay(stp.image_bytes, r, rot_deg, opac)
-                        page.insert_image(target_r, stream=img_stream, keep_proportion=False)
-                elif stp.kind in ("stamp", "watermark") and stp.text:
-                    col = _hex_to_rgb01(stp.color_hex)
-                    cx = (r.x0 + r.x1) / 2.0
-                    cy = (r.y0 + r.y1) / 2.0
-                    theta = math.radians(stp.rotation)
-                    cos_t, sin_t = math.cos(theta), math.sin(theta)
-                    if stp.kind == "stamp":
-                        hw, hh = max(4.0, r.width / 2.0), max(4.0, r.height / 2.0)
-                        corners = [
-                            pymupdf.Point(cx + lx * cos_t - ly * sin_t, cy + lx * sin_t + ly * cos_t)
-                            for lx, ly in [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)]
-                        ]
-                        shape = page.new_shape()
-                        shape.draw_polyline(corners)
-                        shape.finish(color=col, width=2.5, stroke_opacity=stp.opacity, closePath=True)
-                        shape.commit()
-                    tw = pymupdf.TextWriter(page.rect)
-                    font = resolve_mupdf_font(getattr(stp, "font_family", "Arial"), bold=True)
-                    fsize = max(6.0, float(stp.font_size))
-                    text_w = font.text_length(stp.text, fontsize=fsize)
-                    max_w = max(12.0, r.width - (10.0 if stp.kind == "stamp" else 4.0))
-                    while text_w > max_w and fsize > 6.0:
-                        fsize = max(6.0, fsize - 1.0)
-                        text_w = font.text_length(stp.text, fontsize=fsize)
-                    lx = -(text_w / 2.0)
-                    ly = fsize * 0.35
-                    origin = pymupdf.Point(
-                        cx + lx * cos_t - ly * sin_t,
-                        cy + lx * sin_t + ly * cos_t,
-                    )
-                    mat = pymupdf.Matrix(cos_t, -sin_t, sin_t, cos_t, 0, 0)
-                    tw.append(origin, stp.text, font=font, fontsize=fsize)
-                    tw.write_text(page, color=col, opacity=stp.opacity, morph=(origin, mat))
+            )
+            if has_overlays:
+                if rot:
+                    disp = page.rect
+                    td = pymupdf.open()
+                    try:
+                        tp = td.new_page(width=disp.width, height=disp.height)
+                        self._render_page_overlays_on_page(tp, page_idx)
+                        page.show_pdf_page(disp * derot_m, td, 0, rotate=rot)
+                    finally:
+                        td.close()
+                else:
+                    self._render_page_overlays_on_page(page, page_idx)
 
             # 8. Sticky notes (native PDF Text annotations)
             for note in self.sticky_notes.get(page_idx, []):
-                annot = page.add_text_annot((note.x, note.y), note.text, icon="Comment")
+                note_pt = (
+                    pymupdf.Point(note.x, note.y) * derot_m
+                    if derot_m is not None
+                    else pymupdf.Point(note.x, note.y)
+                )
+                annot = page.add_text_annot(note_pt, note.text, icon="Comment")
                 annot.set_info(title=note.author, content=note.text)
                 if note.color_hex:
                     annot.set_colors(stroke=_hex_to_rgb01(note.color_hex))
@@ -2690,13 +2732,7 @@ class PDFDocumentEngine:
         for page_idx, redacts in self.redactions.items():
             if not redacts or not (0 <= page_idx < len(doc)):
                 continue
-            page = doc[page_idx]
-            for rb in redacts:
-                page.add_redact_annot(pymupdf.Rect(rb.rect), fill=(0, 0, 0))
-            page.apply_redactions(
-                images=pymupdf.PDF_REDACT_IMAGE_REMOVE,
-                graphics=pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED,
-            )
+            self._apply_redactions_to_page(doc[page_idx], redacts)
 
         out = doc.tobytes(deflate=True, garbage=3)
         doc.close()

@@ -625,6 +625,79 @@ def test_rotated_pages_extract_text_blocks_and_sticky_note_lift():
         assert abs(notes[0].x - 90.0) < 2.0 and abs(notes[0].y - 190.0) < 2.0
 
 
+def test_rotated_pages_export_overlays_sticky_notes_and_redactions():
+    from app.core.models import (
+        FloatingTextBox,
+        InkStroke,
+        RedactionBox,
+        ShapeItem,
+        StampItem,
+        StickyNote,
+        TextMarkup,
+    )
+
+    img_buf = io.BytesIO()
+    Image.new("RGB", (60, 30), (0, 200, 0)).save(img_buf, format="PNG")
+    green_png = img_buf.getvalue()
+
+    doc = pymupdf.open()
+    for rot in (90, 180, 270):
+        pg = doc.new_page(width=400, height=700)
+        pg.set_rotation(rot)
+        pg.insert_text(pymupdf.Point(70, 75) * pg.derotation_matrix, f"SECRET_{rot}", fontsize=14, rotate=rot)
+        pg.insert_text(pymupdf.Point(70, 220) * pg.derotation_matrix, f"KEEP_{rot}", fontsize=14, rotate=rot)
+    raw = doc.tobytes()
+    doc.close()
+
+    eng = PDFDocumentEngine(raw, "rot_export.pdf")
+    for idx, rot in enumerate((90, 180, 270)):
+        eng.redactions[idx] = [RedactionBox(page_idx=idx, rect=(60.0, 55.0, 220.0, 90.0))]
+        eng.markups[idx] = [TextMarkup(page_idx=idx, markup_type="highlight", rects=[(65.0, 205.0, 175.0, 230.0)], color_hex="#ffff00", opacity=0.45)]
+        eng.ink_strokes[idx] = [InkStroke(page_idx=idx, points=[(260.0, 60.0), (320.0, 60.0)], color_hex="#0000ff", stroke_width=6.0)]
+        eng.shapes[idx] = [ShapeItem(page_idx=idx, shape_type="rect", rect=(260.0, 100.0, 340.0, 140.0), color_hex="#ff0000", stroke_width=4.0)]
+        eng.text_boxes[idx] = [FloatingTextBox(page_idx=idx, rect=(60.0, 260.0, 220.0, 295.0), html=f"<p>TB_{rot}</p>", plain_text=f"TB_{rot}")]
+        eng.stamps[idx] = [StampItem(page_idx=idx, kind="image", rect=(260.0, 160.0, 340.0, 200.0), image_bytes=green_png)]
+        eng.sticky_notes[idx] = [StickyNote(page_idx=idx, x=85.0, y=320.0, text=f"ExportNote_{rot}", color_hex="#22c55e")]
+
+    # First verify build_final_pdf_bytes keeps overlays, sticky notes, and redactions in display coords
+    out_bytes = eng.build_final_pdf_bytes()
+    out_eng = PDFDocumentEngine(out_bytes, "rot_export_out.pdf")
+    out_doc = pymupdf.open(stream=out_bytes, filetype="pdf")
+    for idx, rot in enumerate((90, 180, 270)):
+        pg = out_doc[idx]
+        assert pg.rotation == rot
+        assert not out_eng.search_text(f"SECRET_{rot}")
+        assert len(out_eng.search_text(f"KEEP_{rot}")) == 1
+        tb_hits = out_eng.search_text(f"TB_{rot}")
+        assert len(tb_hits) == 1
+        assert 55.0 <= tb_hits[0].rect[0] <= 120.0 and 255.0 <= tb_hits[0].rect[1] <= 300.0
+
+        pix = pg.get_pixmap(dpi=72, alpha=False)
+        # Black redaction box at (120, 72)
+        assert pix.pixel(120, 72)[:3] == (0, 0, 0)
+        # Red shape border on top edge center (300, 100)
+        r_px = pix.pixel(300, 100)[:3]
+        assert r_px[0] > 200 and r_px[1] < 50
+        # Green image stamp center (300, 180)
+        g_px = pix.pixel(300, 180)[:3]
+        assert g_px[1] > 180 and g_px[0] < 50
+        # Blue ink stroke midpoint (290, 60)
+        b_px = pix.pixel(290, 60)[:3]
+        assert b_px[2] > 200 and b_px[0] < 50
+
+        notes = out_eng.sticky_notes.get(idx, [])
+        assert len(notes) == 1 and notes[0].text == f"ExportNote_{rot}"
+        assert abs(notes[0].x - 85.0) < 2.0 and abs(notes[0].y - 320.0) < 2.0
+    out_doc.close()
+
+    # Also verify apply_pending_redactions burns rotated boxes in display coordinates
+    applied = eng.apply_pending_redactions()
+    assert applied == 3
+    for idx, rot in enumerate((90, 180, 270)):
+        assert not eng.search_text(f"SECRET_{rot}")
+        assert len(eng.search_text(f"KEEP_{rot}")) == 1
+
+
 
 
 
