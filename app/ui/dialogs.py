@@ -112,6 +112,18 @@ class OrganizerDialog(QDialog):
         self.grid.setSelectionMode(QListWidget.ExtendedSelection)
         self.grid.setDragDropMode(QListWidget.InternalMove)
         self.grid.setSpacing(8)
+        QShortcut(
+            QKeySequence(Qt.Key_Delete),
+            self.grid,
+            context=Qt.WidgetWithChildrenShortcut,
+            activated=self._delete,
+        )
+        QShortcut(
+            QKeySequence(Qt.Key_Backspace),
+            self.grid,
+            context=Qt.WidgetWithChildrenShortcut,
+            activated=self._delete,
+        )
         root.addWidget(self.grid)
 
         self._populate()
@@ -149,6 +161,13 @@ class OrganizerDialog(QDialog):
                     self.grid.insertItem(r + 1, it)
                     it.setSelected(True)
 
+    @staticmethod
+    def _format_page_label(data: dict) -> str:
+        base_lbl = f"Page {data['orig_idx'] + 1}" if data["orig_idx"] is not None else "Blank Page"
+        copy_suffix = " (Copy)" if data.get("copy") else ""
+        rot_suffix = f" ({data['rot']}°)" if data.get("rot") else ""
+        return f"{base_lbl}{copy_suffix}{rot_suffix}"
+
     def _rotate(self, delta: int) -> None:
         for r in self._selected_rows():
             it = self.grid.item(r)
@@ -159,15 +178,15 @@ class OrganizerDialog(QDialog):
             if isinstance(orig_pm, QPixmap) and not orig_pm.isNull():
                 rot_pm = orig_pm.transformed(QTransform().rotate(data["rot"]), Qt.SmoothTransformation)
                 it.setIcon(QIcon(rot_pm.scaled(130, 170, Qt.KeepAspectRatio, Qt.SmoothTransformation)))
-            base_lbl = f"Page {data['orig_idx'] + 1}" if data["orig_idx"] is not None else "Blank Page"
-            suffix = f" ({data['rot']}°)" if data["rot"] else ""
-            it.setText(base_lbl + suffix)
+            it.setText(self._format_page_label(data))
 
     def _duplicate(self) -> None:
         for r in reversed(self._selected_rows()):
             src = self.grid.item(r)
-            clone = QListWidgetItem(src.icon(), src.text() + " (Copy)")
-            clone.setData(Qt.UserRole, dict(src.data(Qt.UserRole)))
+            data = dict(src.data(Qt.UserRole))
+            data["copy"] = True
+            clone = QListWidgetItem(src.icon(), self._format_page_label(data))
+            clone.setData(Qt.UserRole, data)
             clone.setData(Qt.UserRole + 1, src.data(Qt.UserRole + 1))
             self.grid.insertItem(r + 1, clone)
 

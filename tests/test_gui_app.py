@@ -4074,6 +4074,35 @@ def test_editable_form_combo_escape_cancels_without_committing(qtbot):
     assert (0, 0) not in tab.engine.form_values
 
 
+def test_organizer_delete_shortcut_and_copy_rotation_label(qtbot):
+    from PySide6.QtGui import QShortcut
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import OrganizerDialog
+
+    dlg = OrganizerDialog(create_sample_pdf_bytes())
+    qtbot.addWidget(dlg)
+    dlg.show()
+    init_count = dlg.grid.count()
+    assert init_count >= 2
+
+    dlg.grid.setCurrentRow(0)
+    dlg.grid.item(0).setSelected(True)
+    dlg._duplicate()
+    assert dlg.grid.count() == init_count + 1
+    assert dlg.grid.item(1).text() == "Page 1 (Copy)"
+
+    dlg.grid.clearSelection()
+    dlg.grid.item(1).setSelected(True)
+    dlg._rotate(90)
+    assert dlg.grid.item(1).text() == "Page 1 (Copy) (90°)"
+
+    del_sc = [sc for sc in dlg.grid.findChildren(QShortcut) if sc.key().toString() in ("Del", "Delete")]
+    assert len(del_sc) == 1
+    del_sc[0].activated.emit()
+    assert dlg.grid.count() == init_count
+    dlg.close()
+
+
 
 
 
