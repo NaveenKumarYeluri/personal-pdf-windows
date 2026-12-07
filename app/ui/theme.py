@@ -629,7 +629,7 @@ def build_stylesheet(dark: bool = False, accent: str = "#ea2e3f", accent_hover: 
         border: 1px solid #e2e8f0;
         border-radius: 5px;
         padding: 0px;
-        min-width: 22px;
+        min-width: 20px;
         min-height: 22px;
         font-size: 11.5px;
     }}

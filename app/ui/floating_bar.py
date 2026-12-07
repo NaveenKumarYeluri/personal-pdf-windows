@@ -43,14 +43,14 @@ class FloatingFormatBar(QFrame):
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(6, 4, 6, 4)
-        layout.setSpacing(3)
+        layout.setSpacing(2)
 
         self.font_combo = QComboBox()
         self.font_combo.addItems(available_ui_fonts())
         self.font_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.font_combo.setMinimumContentsLength(8)
         self.font_combo.setMaxVisibleItems(10)
-        self.font_combo.setFixedSize(124, 24)
+        self.font_combo.setFixedSize(112, 24)
         self.font_combo.view().setMinimumWidth(195)
         self.font_combo.setFocusPolicy(Qt.NoFocus)
         self.font_combo.currentTextChanged.connect(self._on_font)
@@ -60,7 +60,7 @@ class FloatingFormatBar(QFrame):
         self.size_spin.setRange(6, 96)
         self.size_spin.setValue(12)
         self.size_spin.setSuffix("pt")
-        self.size_spin.setFixedSize(56, 24)
+        self.size_spin.setFixedSize(50, 24)
         self.size_spin.setFocusPolicy(Qt.ClickFocus)
         self.size_spin.valueChanged.connect(self._on_size)
         layout.addWidget(self.size_spin)
@@ -88,13 +88,13 @@ class FloatingFormatBar(QFrame):
         layout.addWidget(self.btn_strike)
 
         self.btn_color = QPushButton("A")
-        self.btn_color.setFixedSize(24, 24)
+        self.btn_color.setFixedSize(22, 24)
         self.btn_color.setToolTip("Text Color")
         self.btn_color.setFocusPolicy(Qt.NoFocus)
         self.btn_color.clicked.connect(self._pick_color)
         layout.addWidget(self.btn_color)
 
-        self.btn_clear = self._make_action("Tₓ", "Clear Formatting", self.clearFormattingRequested.emit, width=26)
+        self.btn_clear = self._make_action("Tₓ", "Clear Formatting", self.clearFormattingRequested.emit, width=22)
         layout.addWidget(self.btn_clear)
 
         layout.addWidget(self._make_separator())
@@ -141,7 +141,7 @@ class FloatingFormatBar(QFrame):
         self.chk_reflow.setVisible(visible)
         self.adjustSize()
 
-    def _make_toggle(self, text: str, tip: str, width: int = 24) -> QPushButton:
+    def _make_toggle(self, text: str, tip: str, width: int = 22) -> QPushButton:
         btn = QPushButton(text)
         btn.setCheckable(True)
         btn.setFixedSize(width, 24)
@@ -149,7 +149,7 @@ class FloatingFormatBar(QFrame):
         btn.setFocusPolicy(Qt.NoFocus)
         return btn
 
-    def _make_action(self, text: str, tip: str, slot, width: int = 24) -> QPushButton:
+    def _make_action(self, text: str, tip: str, slot, width: int = 22) -> QPushButton:
         btn = QPushButton(text)
         btn.setFixedSize(width, 24)
         btn.setToolTip(tip)
