@@ -3866,6 +3866,47 @@ def test_shift_wheel_horizontal_scroll_and_ctrl_shift_h_highlight(qtbot):
     assert not pw0.get_selected_quads()
 
 
+def test_gui_rotated_pdf_word_select_drag_and_form_click(qtbot):
+    from PySide6.QtWidgets import QLineEdit
+
+    doc = pymupdf.open()
+    pg = doc.new_page(width=400, height=700)
+    pg.set_rotation(90)
+    pg.insert_text(pymupdf.Point(80, 70) * pg.derotation_matrix, "Alpha Beta Gamma", fontsize=14, rotate=90)
+    w = pymupdf.Widget()
+    w.field_type = pymupdf.PDF_WIDGET_TYPE_TEXT
+    w.field_name = "rot90_input"
+    w.rect = pymupdf.Rect(80, 120, 240, 150) * pg.derotation_matrix
+    pg.add_widget(w)
+    raw = doc.tobytes()
+    doc.close()
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.open_pdf_bytes(raw, "rot90_gui.pdf")
+    pw0 = tab.page_widgets[0]
+
+    # Double-click on display position of "Alpha" selects word accurately
+    assert pw0._select_word_at(95.0, 64.0) is True
+    assert "Alpha" in pw0.get_selected_text()
+    qx0, qy0, qx1, qy1 = pw0.get_selected_quads()[0]
+    assert 75.0 <= qx0 < qx1 <= 140.0 and 50.0 <= qy0 < qy1 <= 80.0
+
+    # Drag across "Alpha Beta Gamma" in display space
+    pw0._sel_start = (82.0, 64.0)
+    pw0._sel_cur = (210.0, 64.0)
+    pw0._update_text_selection()
+    assert "Alpha" in pw0.get_selected_text() and "Beta" in pw0.get_selected_text()
+
+    # Clicking form widget in display space opens editable input
+    click_pt = pw0._to_display_pt(140.0, 135.0).toPoint()
+    QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, click_pt)
+    le = pw0.findChild(QLineEdit)
+    assert le is not None
+    pw0.close_active_form_editor()
+
+
 
 
 

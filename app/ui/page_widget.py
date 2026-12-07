@@ -1727,10 +1727,13 @@ class PDFPageWidget(QWidget):
         doc = self.engine._get_preview_doc()
         if not (0 <= self.page_idx < len(doc)):
             return False
-        pt = pymupdf.Point(px, py)
-        for w in doc[self.page_idx].get_text("words"):
+        page = doc[self.page_idx]
+        rot = page.rotation % 360
+        pt = pymupdf.Point(px, py) * page.derotation_matrix if rot else pymupdf.Point(px, py)
+        for w in page.get_text("words"):
             if pymupdf.Rect(w[:4]).contains(pt):
-                self._selected_quads = [(float(w[0]), float(w[1]), float(w[2]), float(w[3]))]
+                wr = pymupdf.Rect(w[:4]) * page.rotation_matrix if rot else pymupdf.Rect(w[:4])
+                self._selected_quads = [(float(wr.x0), float(wr.y0), float(wr.x1), float(wr.y1))]
                 self._selected_text = heal_pdf_text(str(w[4]))
                 self.update()
                 return True
@@ -2022,7 +2025,16 @@ class PDFPageWidget(QWidget):
             my = (sy0 + sy1) * 0.5
             sy0, sy1 = my - 0.5, my + 0.5
         sel_rect = pymupdf.Rect(sx0, sy0, sx1, sy1)
-        words = page.get_text("words") or []
+        words_raw = page.get_text("words") or []
+        if page.rotation % 360:
+            rm = page.rotation_matrix
+            words = [
+                (r.x0, r.y0, r.x1, r.y1, w[4], w[5], w[6], w[7])
+                for w in words_raw
+                for r in (pymupdf.Rect(w[:4]) * rm,)
+            ]
+        else:
+            words = words_raw
         words_sorted = sorted(words, key=lambda w: (int(w[5]), int(w[6]), round(w[1] / 6.0), float(w[0])))
         rect_hits = [w for w in words_sorted if pymupdf.Rect(w[:4]).intersects(sel_rect)]
         if not rect_hits:

@@ -1171,6 +1171,7 @@ class PDFDocumentEngine:
         hits: list[SearchHit] = []
         for pno, page in enumerate(doc):
             words = page.get_text("words") or [] if (case_sensitive or whole_word) else []
+            rot_m = page.rotation_matrix if (page.rotation % 360) else None
             page_rects: list[pymupdf.Rect] = []
             for r in page.search_for(q):
                 if case_pat is not None:
@@ -1205,6 +1206,8 @@ class PDFDocumentEngine:
                     continue
                 page_rects.append(cand)
 
+            if rot_m is not None:
+                page_rects = [pymupdf.Rect(r) * rot_m for r in page_rects]
             page_rects.sort(key=lambda r: (round(r.y0 / 4.0), r.x0))
             for r in page_rects:
                 hits.append(SearchHit(page_idx=pno, rect=(r.x0, r.y0, r.x1, r.y1), snippet=q))
@@ -1237,9 +1240,10 @@ class PDFDocumentEngine:
         if not (0 <= page_idx < len(doc)):
             return []
         page = doc[page_idx]
+        rot_m = page.rotation_matrix if (page.rotation % 360) else None
         out: list[dict] = []
         for idx, w in enumerate(page.widgets()):
-            r = w.rect
+            r = w.rect * rot_m if rot_m is not None else w.rect
             try:
                 on_state = w.on_state()
             except Exception:

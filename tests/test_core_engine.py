@@ -558,6 +558,34 @@ def test_merge_preserves_outlines_and_rejects_encrypted():
         merge_pdfs([b1, enc])
 
 
+def test_rotated_pages_search_and_form_widget_display_coords():
+    doc = pymupdf.open()
+    for rot in (90, 180, 270):
+        pg = doc.new_page(width=400, height=700)
+        pg.set_rotation(rot)
+        # Draw display-top-left readable text near disp (80, 70)
+        pg.insert_text(pymupdf.Point(80, 70) * pg.derotation_matrix, f"TargetRot{rot}", fontsize=14, rotate=rot)
+        w = pymupdf.Widget()
+        w.field_type = pymupdf.PDF_WIDGET_TYPE_TEXT
+        w.field_name = f"fld_{rot}"
+        w.rect = pymupdf.Rect(80, 120, 240, 150) * pg.derotation_matrix
+        pg.add_widget(w)
+    raw = doc.tobytes()
+    doc.close()
+
+    eng = PDFDocumentEngine(raw, "rot_coords.pdf")
+    for idx, rot in enumerate((90, 180, 270)):
+        hits = eng.search_text(f"TargetRot{rot}", case_sensitive=True, whole_word=True)
+        assert len(hits) == 1 and hits[0].page_idx == idx
+        hx0, hy0, hx1, hy1 = hits[0].rect
+        assert 70.0 <= hx0 <= 180.0 and 50.0 <= hy0 <= 85.0
+        assert hx1 > hx0 and hy1 > hy0
+
+        fw = eng.find_form_widget_at(idx, 120.0, 135.0)
+        assert fw is not None and fw["field_name"] == f"fld_{rot}"
+
+
+
 
 
 
