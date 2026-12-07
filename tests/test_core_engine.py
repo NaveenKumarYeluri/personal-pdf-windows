@@ -585,6 +585,47 @@ def test_rotated_pages_search_and_form_widget_display_coords():
         assert fw is not None and fw["field_name"] == f"fld_{rot}"
 
 
+def test_rotated_pages_extract_text_blocks_and_sticky_note_lift():
+    doc = pymupdf.open()
+    for rot in (90, 180, 270):
+        pg = doc.new_page(width=400, height=700)
+        pg.set_rotation(rot)
+        # Centered heading at display top + paragraph lower down + lifted native sticky note
+        cx = pg.rect.width / 2.0
+        tw = pymupdf.Font("hebo").text_length(f"Heading {rot}", fontsize=14)
+        pg.insert_text(
+            pymupdf.Point(cx - tw / 2.0, 60.0) * pg.derotation_matrix,
+            f"Heading {rot}",
+            fontname="hebo",
+            fontsize=14,
+            rotate=rot,
+        )
+        pg.insert_text(
+            pymupdf.Point(60.0, 130.0) * pg.derotation_matrix,
+            f"Body {rot} text",
+            fontsize=12,
+            rotate=rot,
+        )
+        an = pg.add_text_annot(pymupdf.Point(90.0, 190.0) * pg.derotation_matrix, f"Note {rot}")
+        an.update()
+    raw = doc.tobytes()
+    doc.close()
+
+    eng = PDFDocumentEngine(raw, "rot_extract.pdf")
+    for idx, rot in enumerate((90, 180, 270)):
+        blks = eng.extract_text_blocks(idx)
+        assert len(blks) == 2
+        assert f"Heading {rot}" in blks[0].plain_text
+        assert blks[0].align == "center"
+        assert blks[0].rect[1] < blks[1].rect[1]
+        assert eng.find_block_at(idx, blks[1].rect[0] + 5.0, (blks[1].rect[1] + blks[1].rect[3]) * 0.5) is blks[1]
+        notes = eng.sticky_notes.get(idx, [])
+        assert len(notes) == 1
+        assert notes[0].text == f"Note {rot}"
+        assert abs(notes[0].x - 90.0) < 2.0 and abs(notes[0].y - 190.0) < 2.0
+
+
+
 
 
 

@@ -845,11 +845,12 @@ class PDFDocumentEngine:
         """Lift native PDF Text annotations into editable StickyNote overlays cleanly."""
         lifted_any = False
         for pno, page in enumerate(doc):
+            rot_m = page.rotation_matrix if (page.rotation % 360) else None
             annots = list(page.annots() or [])
             for annot in annots:
                 if not annot.type or annot.type[0] != pymupdf.PDF_ANNOT_TEXT:
                     continue
-                r = annot.rect
+                r = annot.rect * rot_m if rot_m is not None else annot.rect
                 info = annot.info or {}
                 colors = annot.colors or {}
                 rgb = colors.get("stroke") or colors.get("fill")
@@ -1302,10 +1303,12 @@ class PDFDocumentEngine:
 
         page = doc[page_idx]
         raw_dict = page.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT)
-        rot_lin = None
-        if page.rotation % 360:
-            rm = page.rotation_matrix
-            rot_lin = pymupdf.Matrix(rm.a, rm.b, rm.c, rm.d, 0, 0)
+        rot_m = page.rotation_matrix if (page.rotation % 360) else None
+        rot_lin = (
+            pymupdf.Matrix(rot_m.a, rot_m.b, rot_m.c, rot_m.d, 0, 0)
+            if rot_m is not None
+            else None
+        )
         page_w, bg_fills, page_links = self._extract_page_visual_meta(page)
         if use_base:
             doc.close()
@@ -1319,6 +1322,8 @@ class PDFDocumentEngine:
             ]
             if not lines:
                 continue
+            if rot_m is not None:
+                lines = self._transform_dict_lines_to_display(lines, rot_m)
 
             # Split block if a line inside it jumps dramatically in font size (heading vs body)
             sub_groups = self._split_block_on_heading_change(lines)
@@ -1340,9 +1345,32 @@ class PDFDocumentEngine:
                             continue
                     blocks.append(tb)
 
+        if rot_m is not None:
+            blocks.sort(key=lambda b: (round(b.rect[1] / 4.0), b.rect[0]))
+
         if not use_base:
             self._text_blocks_cache[page_idx] = blocks
         return blocks
+
+    @staticmethod
+    def _transform_dict_lines_to_display(lines: list[dict], rm: pymupdf.Matrix) -> list[dict]:
+        mapped: list[dict] = []
+        for ln in lines:
+            nl = dict(ln)
+            lb = pymupdf.Rect(ln["bbox"]) * rm
+            nl["bbox"] = (float(lb.x0), float(lb.y0), float(lb.x1), float(lb.y1))
+            new_spans: list[dict] = []
+            for sp in ln.get("spans", []):
+                ns = dict(sp)
+                sb = sp.get("bbox")
+                if sb:
+                    sr = pymupdf.Rect(sb) * rm
+                    ns["bbox"] = (float(sr.x0), float(sr.y0), float(sr.x1), float(sr.y1))
+                new_spans.append(ns)
+            nl["spans"] = new_spans
+            mapped.append(nl)
+        mapped.sort(key=lambda l: (round(float(l["bbox"][1]) / 3.0), float(l["bbox"][0])))
+        return mapped
 
     @staticmethod
     def _is_horizontal_line(ln: dict, rot_lin: pymupdf.Matrix | None = None) -> bool:
@@ -1398,6 +1426,7 @@ class PDFDocumentEngine:
     ]:
         """Collect page width, non-white filled background rects, and URI link boxes."""
         page_w = float(page.rect.width)
+        rot_m = page.rotation_matrix if (page.rotation % 360) else None
         bg_fills: list[tuple[tuple[float, float, float, float], str]] = []
         try:
             for d in page.get_drawings():
@@ -1405,6 +1434,8 @@ class PDFDocumentEngine:
                 r = d.get("rect")
                 if not fill or r is None or len(fill) < 3:
                     continue
+                if rot_m is not None:
+                    r = pymupdf.Rect(r) * rot_m
                 if float(r.width) < 10.0 or float(r.height) < 6.0:
                     continue
                 hx = "#{:02x}{:02x}{:02x}".format(
