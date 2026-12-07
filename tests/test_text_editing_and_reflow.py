@@ -1114,6 +1114,64 @@ def test_vertical_and_diagonal_labels_guarded_from_horizontal_block_extraction()
     assert not any("DRAFT" in t for t in texts)
 
 
+def test_rotated_pages_in_place_text_edit_and_downward_reflow():
+    doc = pymupdf.open()
+    for rot in (90, 180, 270):
+        pg = doc.new_page(width=450, height=700)
+        pg.set_rotation(rot)
+        pg.insert_text(
+            pymupdf.Point(60.0, 75.0) * pg.derotation_matrix,
+            f"OriginalTop_{rot}",
+            fontsize=12,
+            rotate=rot,
+        )
+        pg.insert_text(
+            pymupdf.Point(60.0, 102.0) * pg.derotation_matrix,
+            f"Downstream_{rot}",
+            fontsize=12,
+            rotate=rot,
+        )
+    raw = doc.tobytes()
+    doc.close()
+
+    eng = PDFDocumentEngine(raw, "rot_edit.pdf")
+    for p_idx, rot in enumerate((90, 180, 270)):
+        blks = eng.extract_text_blocks(p_idx)
+        top_blk = next(b for b in blks if f"OriginalTop_{rot}" in b.plain_text)
+        orig_down_blk = next(b for b in blks if f"Downstream_{rot}" in b.plain_text)
+        eng.in_place_edits.setdefault(p_idx, {})[top_blk.block_id] = TextEditOp(
+            edit_id=f"ed_{rot}",
+            page_idx=p_idx,
+            orig_rect=top_blk.rect,
+            target_rect=top_blk.rect,
+            original_text=top_blk.plain_text,
+            original_html=top_blk.html,
+            new_text=f"UpdatedTop_{rot} Line One\nLine Two\nLine Three",
+            new_html=(
+                '<div style="font-family:Arial,sans-serif;font-size:12pt;color:#000000;">'
+                f"<p>UpdatedTop_{rot} Line One<br/>Line Two<br/>Line Three</p></div>"
+            ),
+            font_family="Arial",
+            font_size=12.0,
+            color_hex="#000000",
+            block_id=top_blk.block_id,
+            reflow_enabled=True,
+        )
+        # Keep reference to original y0 to assert downward push
+        assert orig_down_blk.rect[1] < 115.0
+
+    out_bytes = eng.build_final_pdf_bytes()
+    out_eng = PDFDocumentEngine(out_bytes, "rot_edit_out.pdf")
+    for p_idx, rot in enumerate((90, 180, 270)):
+        assert not out_eng.search_text(f"OriginalTop_{rot}")
+        upd_hits = out_eng.search_text(f"UpdatedTop_{rot}")
+        assert len(upd_hits) == 1
+        assert 50.0 <= upd_hits[0].rect[0] <= 80.0 and 55.0 <= upd_hits[0].rect[1] <= 95.0
+        down_hits = out_eng.search_text(f"Downstream_{rot}")
+        assert len(down_hits) == 1
+        assert down_hits[0].rect[1] > 110.0
+
+
 
 
 

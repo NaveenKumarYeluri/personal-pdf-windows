@@ -1853,6 +1853,73 @@ class PDFDocumentEngine:
             self.invalidate_cache()
         return planned, total_count
 
+    @staticmethod
+    def _get_page_images_display_info(page: pymupdf.Page) -> list[dict]:
+        """Return page.get_image_info(xrefs=True) with bbox converted to display coordinates."""
+        infos = page.get_image_info(xrefs=True)
+        rot = int(page.rotation or 0) % 360
+        if not rot or not infos:
+            return infos
+        rot_m = page.rotation_matrix
+        out: list[dict] = []
+        for info in infos:
+            copy_info = dict(info)
+            ib = info.get("bbox")
+            if ib and len(ib) >= 4:
+                r = pymupdf.Rect(ib) * rot_m
+                copy_info["bbox"] = (float(r.x0), float(r.y0), float(r.x1), float(r.y1))
+            out.append(copy_info)
+        return out
+
+    @staticmethod
+    def _render_text_edit_items_on_page(
+        target_page: pymupdf.Page,
+        page_h: float,
+        p_idx: int,
+        untouched_blocks: list[TextBlock],
+        moved_image_payloads: list[tuple[pymupdf.Rect, bytes, pymupdf.Rect]],
+        placed_items: list[_PlacedFlowItem],
+    ) -> list[TextBlock]:
+        """Render moved images and flowed HTML/image items onto target_page in display coords."""
+        for _, img_bytes, new_rect in moved_image_payloads:
+            if img_bytes:
+                target_page.insert_image(new_rect, stream=img_bytes)
+
+        preview_list: list[TextBlock] = list(untouched_blocks)
+        for item in placed_items:
+            if item.kind == "image" and item.image_bytes:
+                target_page.insert_image(pymupdf.Rect(item.x0, item.y0, item.x1, item.y1), stream=item.image_bytes)
+            elif item.kind == "html" and item.html.strip():
+                w = max(40.0, item.x1 - item.x0)
+                h = max(16.0, (item.y1 - item.y0) + 8.0)
+                target = pymupdf.Rect(item.x0, item.y0, item.x0 + w, min(page_h - 8.0, item.y0 + h))
+                item_css, item_arch = get_font_resources_for_html(item.html)
+                target_page.insert_htmlbox(target, item.html, css=item_css, archive=item_arch)
+                if item.base_block_id:
+                    preview_list.append(
+                        TextBlock(
+                            block_id=item.base_block_id,
+                            page_idx=p_idx,
+                            rect=(item.x0, item.y0, item.x0 + w, min(page_h - 8.0, item.y1)),
+                            plain_text=item.full_edit_text or item.plain_text,
+                            html=item.full_edit_html or item.html,
+                            font_family=item.font_family,
+                            font_size=item.font_size,
+                            is_bold=False,
+                            is_italic=False,
+                            color_hex=item.color_hex,
+                            line_height_ratio=item.line_height_ratio,
+                            align=_detect_html_align(item.full_edit_html or item.html, fallback=item.align),
+                            base_page_idx=item.base_page_idx if item.base_page_idx >= 0 else p_idx,
+                            base_block_id=item.base_block_id,
+                            base_rect=item.base_rect or (item.x0, item.y0, item.x1, item.y1),
+                            full_edit_html=item.full_edit_html,
+                            full_edit_text=item.full_edit_text,
+                            is_new_block=item.is_new_block,
+                        )
+                    )
+        return preview_list
+
     def build_bytes_with_text_edits(self, src_bytes: bytes) -> bytes:
         """
         Apply all committed in-place text edits using true vector PDF redactions,
@@ -1873,6 +1940,8 @@ class PDFDocumentEngine:
                 doc.new_page(width=ref_rect.width, height=ref_rect.height)
 
             page = doc[p_idx]
+            rot = int(page.rotation or 0) % 360
+            derot_m = page.derotation_matrix if rot else None
             page_w = float(page.rect.width)
             page_h = float(page.rect.height)
             safe_bottom = page_h - SAFE_BOTTOM_MARGIN
@@ -1888,7 +1957,7 @@ class PDFDocumentEngine:
 
             # Extract original text blocks and images on this page BEFORE mutating it
             orig_blocks = self.extract_text_blocks(p_idx, use_base=True) if p_idx < self.get_base_page_count() else []
-            orig_images = page.get_image_info(xrefs=True)
+            orig_images = self._get_page_images_display_info(page)
 
             placed_items: list[_PlacedFlowItem] = []
             untouched_blocks: list[TextBlock] = []
@@ -2373,7 +2442,8 @@ class PDFDocumentEngine:
             # 1. Remove moved images from old positions first
             if moved_image_payloads:
                 for old_rect, _, _ in moved_image_payloads:
-                    page.add_redact_annot(old_rect)
+                    rr = old_rect * derot_m if derot_m is not None else old_rect
+                    page.add_redact_annot(rr)
                 page.apply_redactions(
                     images=pymupdf.PDF_REDACT_IMAGE_REMOVE,
                     graphics=pymupdf.PDF_REDACT_LINE_ART_NONE,
@@ -2382,51 +2452,33 @@ class PDFDocumentEngine:
             # 2. Redact replaced/shifted text glyphs (keeping graphics/images intact!)
             if redact_text_rects:
                 for rr in redact_text_rects:
-                    page.add_redact_annot(rr)
+                    raw_rr = rr * derot_m if derot_m is not None else rr
+                    page.add_redact_annot(raw_rr)
                 page.apply_redactions(
                     images=pymupdf.PDF_REDACT_IMAGE_NONE,
                     graphics=pymupdf.PDF_REDACT_LINE_ART_NONE,
                 )
 
-            # 3. Re-insert shifted images that stayed on this page
-            for _, img_bytes, new_rect in moved_image_payloads:
-                if img_bytes:
-                    page.insert_image(new_rect, stream=img_bytes)
-
-            # 4. Draw placed rich HTML text as real vector PDF streams
-            preview_list: list[TextBlock] = list(untouched_blocks)
-            for item in placed_items:
-                if item.kind == "image" and item.image_bytes:
-                    page.insert_image(pymupdf.Rect(item.x0, item.y0, item.x1, item.y1), stream=item.image_bytes)
-                elif item.kind == "html" and item.html.strip():
-                    w = max(40.0, item.x1 - item.x0)
-                    h = max(16.0, (item.y1 - item.y0) + 8.0)
-                    target = pymupdf.Rect(item.x0, item.y0, item.x0 + w, min(page_h - 8.0, item.y0 + h))
-                    item_css, item_arch = get_font_resources_for_html(item.html)
-                    page.insert_htmlbox(target, item.html, css=item_css, archive=item_arch)
-                    if item.base_block_id:
-                        preview_list.append(
-                            TextBlock(
-                                block_id=item.base_block_id,
-                                page_idx=p_idx,
-                                rect=(item.x0, item.y0, item.x0 + w, min(page_h - 8.0, item.y1)),
-                                plain_text=item.full_edit_text or item.plain_text,
-                                html=item.full_edit_html or item.html,
-                                font_family=item.font_family,
-                                font_size=item.font_size,
-                                is_bold=False,
-                                is_italic=False,
-                                color_hex=item.color_hex,
-                                line_height_ratio=item.line_height_ratio,
-                                align=_detect_html_align(item.full_edit_html or item.html, fallback=item.align),
-                                base_page_idx=item.base_page_idx if item.base_page_idx >= 0 else p_idx,
-                                base_block_id=item.base_block_id,
-                                base_rect=item.base_rect or (item.x0, item.y0, item.x1, item.y1),
-                                full_edit_html=item.full_edit_html,
-                                full_edit_text=item.full_edit_text,
-                                is_new_block=item.is_new_block,
-                            )
-                        )
+            # 3-4. Draw shifted images and rich HTML items in display coords (composited when rotated)
+            has_draw_items = any(bool(img_b) for _, img_b, _ in moved_image_payloads) or any(
+                (it.kind == "image" and bool(it.image_bytes)) or (it.kind == "html" and bool(it.html.strip()))
+                for it in placed_items
+            )
+            if rot and has_draw_items:
+                disp = page.rect
+                td = pymupdf.open()
+                try:
+                    tp = td.new_page(width=disp.width, height=disp.height)
+                    preview_list = self._render_text_edit_items_on_page(
+                        tp, page_h, p_idx, untouched_blocks, moved_image_payloads, placed_items
+                    )
+                    page.show_pdf_page(disp * derot_m, td, 0, rotate=rot)
+                finally:
+                    td.close()
+            else:
+                preview_list = self._render_text_edit_items_on_page(
+                    page, page_h, p_idx, untouched_blocks, moved_image_payloads, placed_items
+                )
             self._preview_flow_blocks[p_idx] = preview_list
 
             incoming_queue = next_incoming
@@ -2804,7 +2856,17 @@ def _extract_image_png_bytes(doc: pymupdf.Document, page: pymupdf.Page, info: di
                         pix = pymupdf.Pixmap(pix, mask)
                 except Exception:
                     pass
-            return pix.tobytes("png")
+            raw_png = pix.tobytes("png")
+            rot = int(page.rotation or 0) % 360
+            if rot:
+                from PIL import Image
+
+                with Image.open(io.BytesIO(raw_png)) as im:
+                    rotated = im.rotate(-rot, expand=True)
+                    out_buf = io.BytesIO()
+                    rotated.save(out_buf, format="PNG")
+                    return out_buf.getvalue()
+            return raw_png
         except Exception:
             pass
     bbox = info.get("bbox")
@@ -2845,7 +2907,7 @@ def build_word_flow_document(engine: PDFDocumentEngine) -> WordFlowDocument:
         # Collect embedded raster images cleanly in reading order
         seen_boxes: list[tuple[float, float, float, float]] = []
         img_counter = 0
-        for info in page.get_image_info(xrefs=True):
+        for info in PDFDocumentEngine._get_page_images_display_info(page):
             bbox = info.get("bbox")
             if not bbox or len(bbox) < 4:
                 continue
