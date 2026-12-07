@@ -4042,6 +4042,38 @@ def test_clear_formatting_in_floating_bar_and_word_flow_toolbar(qtbot):
     wf.close()
 
 
+def test_editable_form_combo_escape_cancels_without_committing(qtbot):
+    from PySide6.QtWidgets import QComboBox
+
+    doc = pymupdf.open()
+    pg = doc.new_page(width=400, height=500)
+    w = pymupdf.Widget()
+    w.field_type = pymupdf.PDF_WIDGET_TYPE_COMBOBOX
+    w.field_name = "combo_edit"
+    w.choice_values = ["Alpha", "Beta"]
+    w.field_value = "Alpha"
+    w.field_flags = getattr(pymupdf, "PDF_CH_FIELD_IS_EDIT", 1 << 18)
+    w.rect = pymupdf.Rect(50, 80, 220, 110)
+    pg.add_widget(w)
+    raw = doc.tobytes()
+    doc.close()
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.open_pdf_bytes(raw, "combo_esc.pdf")
+    pw0 = tab.page_widgets[0]
+
+    pt = pw0._to_display_pt(100.0, 95.0).toPoint()
+    QTest.mouseClick(pw0, Qt.LeftButton, Qt.NoModifier, pt)
+    cb = pw0.findChild(QComboBox)
+    assert cb is not None and cb.isEditable()
+    cb.lineEdit().setText("SHOULD_NOT_COMMIT")
+    QTest.keyClick(cb.lineEdit(), Qt.Key_Escape)
+    assert pw0._active_form_editor is None
+    assert (0, 0) not in tab.engine.form_values
+
+
 
 
 

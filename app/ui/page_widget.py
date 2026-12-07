@@ -1769,6 +1769,19 @@ class PDFPageWidget(QWidget):
             ex = max(4, min(rect.x(), max(4, self.width() - ew - 4)))
             ey = max(4, min(rect.y(), max(4, self.height() - eh - 4)))
             rect = QRect(ex, ey, ew, eh)
+        def _install_escape_filter(target: QObject, cancel_state: dict[str, bool]) -> None:
+            class _FormFilter(QObject):
+                def eventFilter(self, obj, ev):
+                    if ev.type() == QEvent.KeyPress and ev.key() == Qt.Key_Escape:
+                        cancel_state["done"] = True
+                        self_outer.close_active_form_editor()
+                        return True
+                    return False
+
+            flt = _FormFilter(target)
+            target.installEventFilter(flt)
+
+        self_outer = self
         if ft == pymupdf.PDF_WIDGET_TYPE_TEXT:
             le = QLineEdit(str(old_val or ""), self)
             le.setGeometry(rect)
@@ -1789,17 +1802,7 @@ class PDFPageWidget(QWidget):
                     self.refresh_render()
                     self.formFieldEdited.emit(self.page_idx, w_idx, old_val, new_txt)
 
-            class _FormFilter(QObject):
-                def eventFilter(self, obj, ev):
-                    if ev.type() == QEvent.KeyPress and ev.key() == Qt.Key_Escape:
-                        state["done"] = True
-                        self_outer.close_active_form_editor()
-                        return True
-                    return False
-
-            self_outer = self
-            flt = _FormFilter(le)
-            le.installEventFilter(flt)
+            _install_escape_filter(le, state)
             le.returnPressed.connect(_commit)
             le.editingFinished.connect(_commit)
             self._active_form_editor = le
@@ -1867,9 +1870,11 @@ class PDFPageWidget(QWidget):
                 val = str(data) if data is not None else cb.itemText(idx)
                 _commit_combo_val(val)
 
+            _install_escape_filter(cb, cb_state)
             cb.activated.connect(_picked)
             if is_editable and cb.lineEdit() is not None:
                 le_cb = cb.lineEdit()
+                _install_escape_filter(le_cb, cb_state)
                 le_cb.returnPressed.connect(lambda: _commit_combo_val(cb.currentText()))
                 le_cb.editingFinished.connect(lambda: _commit_combo_val(cb.currentText()))
                 self._active_form_commit = lambda: _commit_combo_val(cb.currentText())
