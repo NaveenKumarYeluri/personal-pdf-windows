@@ -3920,6 +3920,36 @@ def test_gui_rotated_pdf_word_select_drag_and_form_click(qtbot):
     pw0.close_active_form_editor()
 
 
+def test_ctrl_g_go_to_page_jump_and_escape_cancel(qtbot):
+    from PySide6.QtGui import QShortcut
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.open_pdf_path(str(SQL_PDF))
+    assert tab is not None and tab.engine.page_count >= 4
+
+    ctrl_g = [sc for sc in win.findChildren(QShortcut) if sc.key().toString() == "Ctrl+G"]
+    assert len(ctrl_g) == 1
+    ctrl_g[0].activated.emit()
+    assert win.focusWidget() is win.ribbon.page_input
+    assert win.ribbon.page_input.selectedText() == "1"
+
+    win.ribbon.page_input.setText("3")
+    QTest.keyClick(win.ribbon.page_input, Qt.Key_Return)
+    assert tab.current_page == 2
+    assert win.focusWidget() is not win.ribbon.page_input
+    assert win.ribbon.page_input.text() == "3"
+
+    win._focus_go_to_page()
+    assert win.focusWidget() is win.ribbon.page_input
+    win.ribbon.page_input.setText("1")
+    QTest.keyClick(win.ribbon.page_input, Qt.Key_Escape)
+    assert tab.current_page == 2
+    assert win.focusWidget() is not win.ribbon.page_input
+    assert win.ribbon.page_input.text() == "3"
+
+
 
 
 

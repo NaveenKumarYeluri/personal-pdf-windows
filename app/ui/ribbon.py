@@ -490,8 +490,9 @@ class RibbonHeader(QWidget):
         self.page_input.setValidator(QIntValidator(1, 99999, self))
         self.page_input.setAlignment(Qt.AlignCenter)
         self.page_input.setFixedSize(40, 26)
-        self.page_input.setToolTip("Type a page number and press Enter")
+        self.page_input.setToolTip("Type a page number and press Enter (Ctrl+G)")
         self.page_input.returnPressed.connect(self._commit_page_input)
+        self.page_input.installEventFilter(self)
         self.lbl_page_total = QLabel("/ 0")
         self.lbl_page_total.setStyleSheet("padding: 0 3px; font-size:12px;")
         for w in (self.btn_prev, self.btn_next, self.page_input, self.lbl_page_total):
@@ -696,20 +697,25 @@ class RibbonHeader(QWidget):
             self.searchNextClicked.emit()
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
-        if watched is self.search_input and event.type() == QEvent.KeyPress:
-            key = event.key()
-            if key in (Qt.Key_Return, Qt.Key_Enter):
-                if not self.flush_pending_search():
-                    backwards = bool(event.modifiers() & Qt.ShiftModifier)
-                    self.searchReturnPressed.emit(backwards)
+        if event.type() == QEvent.KeyPress:
+            if watched is getattr(self, "page_input", None) and event.key() == Qt.Key_Escape:
+                self.page_input.setText(str(self._current_page_one if self._total_pages > 0 else 0))
+                self.page_input.clearFocus()
                 return True
-            if key == Qt.Key_Escape:
-                self._search_timer.stop()
-                self._typing_search = False
-                self.search_input.clear()
-                self.search_input.clearFocus()
-                self.searchCleared.emit()
-                return True
+            if watched is getattr(self, "search_input", None):
+                key = event.key()
+                if key in (Qt.Key_Return, Qt.Key_Enter):
+                    if not self.flush_pending_search():
+                        backwards = bool(event.modifiers() & Qt.ShiftModifier)
+                        self.searchReturnPressed.emit(backwards)
+                    return True
+                if key == Qt.Key_Escape:
+                    self._search_timer.stop()
+                    self._typing_search = False
+                    self.search_input.clear()
+                    self.search_input.clearFocus()
+                    self.searchCleared.emit()
+                    return True
         return super().eventFilter(watched, event)
 
     def set_width_indicator(self, width_pt: float) -> None:

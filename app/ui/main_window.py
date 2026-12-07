@@ -653,6 +653,7 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+P"), self, activated=self.print_current_pdf)
         QShortcut(QKeySequence("Ctrl+W"), self, activated=lambda: self._request_close_tab(self.tabs.currentIndex()))
         QShortcut(QKeySequence("Ctrl+F"), self, activated=self._focus_search)
+        QShortcut(QKeySequence("Ctrl+G"), self, activated=self._focus_go_to_page)
         QShortcut(QKeySequence("Ctrl+H"), self, activated=self.open_find_replace_dialog)
         QShortcut(QKeySequence("F3"), self, activated=lambda: self.step_search(1))
         QShortcut(QKeySequence("Shift+F3"), self, activated=lambda: self.step_search(-1))
@@ -707,6 +708,14 @@ class MainWindow(QMainWindow):
     def _focus_search(self) -> None:
         self.ribbon.search_input.setFocus()
         self.ribbon.search_input.selectAll()
+
+    def _focus_go_to_page(self) -> None:
+        tab = self.current_tab()
+        if tab is None or tab.engine.page_count <= 0:
+            return
+        self.ribbon.page_input.setFocus()
+        self.ribbon.page_input.selectAll()
+        self.status_bar.showMessage("Enter page number (Esc to cancel)", 3000)
 
     def _focused_text_input(self):
         """Return the focused text/line editor inside the window when visible."""
