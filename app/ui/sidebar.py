@@ -346,13 +346,20 @@ class SidebarPanel(QFrame):
         for pno, rbs in sorted(self._engine.redactions.items()):
             for rb in rbs:
                 self._add_annot_item(f"⬛ Redaction area (p.{pno + 1})", pno, "redact", rb, rb.rect)
+        form_widgets_cache: dict[int, list[dict]] = {}
         for (pno, w_idx), val in sorted(self._engine.form_values.items()):
+            if pno not in form_widgets_cache:
+                form_widgets_cache[pno] = self._engine.get_form_widgets(pno)
+            w_list = form_widgets_cache[pno]
+            w_info = w_list[w_idx] if 0 <= w_idx < len(w_list) else None
+            fname = str(w_info["field_name"]) if w_info and w_info.get("field_name") else f"Field #{w_idx}"
+            frect = w_info.get("rect") if w_info else None
             self._add_annot_item(
-                f"📝 Form Field p.{pno + 1}: {str(val)[:32]}",
+                f"📝 {fname} (p.{pno + 1}): {str(val)[:28]}",
                 pno,
                 "form_value",
                 w_idx,
-                None,
+                frect,
             )
         if self.annot_list.count() == 0:
             empty = QListWidgetItem("No edits or annotations yet")

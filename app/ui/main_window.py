@@ -1155,6 +1155,7 @@ class MainWindow(QMainWindow):
                 tab.redo_stack.clear()
                 self._rebuild_tab_pages(tab)
                 self.sidebar.refresh_thumbnails()
+                self._refresh_tab_search_after_doc_change(tab)
         elif kind == "ink_group" and isinstance(payload, list):
             removed_strokes = list(payload)
             strokes = tab.engine.ink_strokes.get(page_idx, [])

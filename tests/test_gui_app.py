@@ -3950,6 +3950,48 @@ def test_ctrl_g_go_to_page_jump_and_escape_cancel(qtbot):
     assert win.ribbon.page_input.text() == "3"
 
 
+def test_sidebar_form_item_shows_field_name_rect_and_in_place_delete_refreshes_search(qtbot):
+    doc = pymupdf.open()
+    for pno in range(2):
+        pg = doc.new_page(width=500, height=700)
+        pg.insert_htmlbox((48, 60, 420, 120), f'<p style="font-size:12pt;">UniqueToken{pno}</p>')
+        w = pymupdf.Widget()
+        w.field_type = pymupdf.PDF_WIDGET_TYPE_TEXT
+        w.field_name = f"CustomerCode_{pno}"
+        w.rect = pymupdf.Rect(50, 520, 260, 550)
+        pg.add_widget(w)
+    raw = doc.tobytes()
+    doc.close()
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.open_pdf_bytes(raw, "sidebar_form.pdf")
+
+    tab.engine.set_form_value(1, 0, "XYZ-99")
+    win.sidebar.refresh_annotations()
+    form_item = next(
+        win.sidebar.annot_list.item(i)
+        for i in range(win.sidebar.annot_list.count())
+        if "CustomerCode_1" in win.sidebar.annot_list.item(i).text()
+    )
+    assert "XYZ-99" in form_item.text()
+    meta = form_item.data(Qt.UserRole + 1)
+    assert meta["rect"] is not None and abs(meta["rect"][1] - 520.0) < 2.0
+    win.sidebar._on_annot_clicked(form_item)
+    assert tab.current_page == 1
+
+    # Replace UniqueToken0 so search hits disappear, then delete the in-place edit via sidebar and verify search refreshes
+    win.run_search("UniqueToken0")
+    assert len(tab.search_hits) == 1
+    win._on_fr_replace_all("UniqueToken0", "ReplacedToken0", False, False)
+    assert len(tab.search_hits) == 0
+    edit_op = next(iter(tab.engine.in_place_edits[0].values()))
+    win._on_sidebar_annot_delete(0, "in_place_edit", edit_op)
+    assert len(tab.search_hits) == 1
+    assert win.ribbon.lbl_search_count.text() == "1/1"
+
+
 
 
 
