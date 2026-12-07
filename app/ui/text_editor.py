@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from dataclasses import dataclass
+
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import (
     QColor,
@@ -15,6 +18,19 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QFrame, QTextEdit, QWidget
 
 from app.core.models import TextBlock
+
+
+@dataclass(frozen=True)
+class _EditorSnapshot:
+    unscaled_html: str
+    font_family: str
+    font_size: float
+    color_hex: str
+    align: str
+    anchor: int
+    pos: int
+    doc_modified: bool
+    format_modified: bool
 
 
 class InPlaceTextEditor(QTextEdit):
@@ -45,7 +61,12 @@ class InPlaceTextEditor(QTextEdit):
         self.is_new_block = is_new_block
         self.reflow_enabled = reflow_enabled
         self._committed = False
-        self._zoom_undo_revs: dict[int, float] = {}
+        self._ignore_history = False
+        self._typing_next_pos = -1
+        self._typing_prev_was_space = False
+        self._del_next_pos = -1
+        self._history: list[_EditorSnapshot] = []
+        self._history_idx = 0
 
         self.setFrameShape(QFrame.Box)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -99,7 +120,10 @@ class InPlaceTextEditor(QTextEdit):
         self._format_modified = False
         self._initial_plain_text = self.toPlainText().strip()
         self._initial_unscaled_html = self.export_unscaled_html()
+        self._history = [self._capture_snapshot()]
+        self._history_idx = 0
 
+        self.document().contentsChange.connect(self._on_doc_contents_change)
         self.document().contentsChanged.connect(self._on_contents_changed)
         self.cursorPositionChanged.connect(self.formatStateChanged.emit)
         self.selectionChanged.connect(self.formatStateChanged.emit)
@@ -148,8 +172,115 @@ class InPlaceTextEditor(QTextEdit):
             self.setFixedHeight(new_h)
             self.heightChanged.emit(new_h)
 
+    def _capture_snapshot(self, *, mark_modified: bool | None = None) -> _EditorSnapshot:
+        cur = self.textCursor()
+        return _EditorSnapshot(
+            unscaled_html=self.export_unscaled_html(),
+            font_family=self.pdf_block.font_family,
+            font_size=float(self.pdf_block.font_size),
+            color_hex=self.pdf_block.color_hex,
+            align=self.pdf_block.align,
+            anchor=cur.anchor(),
+            pos=cur.position(),
+            doc_modified=bool(self.document().isModified()) if mark_modified is None else bool(mark_modified),
+            format_modified=bool(self._format_modified),
+        )
+
+    def _reset_typing_run(self) -> None:
+        self._typing_next_pos = -1
+        self._typing_prev_was_space = False
+        self._del_next_pos = -1
+
+    def _record_history_step(self, *, replace_top: bool = False, break_coalesce: bool = False) -> None:
+        # Qt sets document().isModified(True) after contentsChange returns, so mark step > 0 modified explicitly.
+        snap = self._capture_snapshot(mark_modified=True)
+        if replace_top and self._history and self._history_idx == len(self._history) - 1 and self._history_idx > 0:
+            self._history[self._history_idx] = snap
+        else:
+            del self._history[self._history_idx + 1 :]
+            self._history.append(snap)
+            self._history_idx = len(self._history) - 1
+        if break_coalesce:
+            self._reset_typing_run()
+
+    def _on_doc_contents_change(self, pos: int, removed: int, added: int) -> None:
+        if self._ignore_history:
+            return
+        # Coalesce continuous single-character typing runs (split at word boundaries) or contiguous backspaces
+        if removed == 0 and added == 1:
+            ch = self.document().characterAt(pos)
+            can_merge = (
+                self._typing_next_pos == pos
+                and ch not in ("\n", "\r", "\u2029")
+                and not (self._typing_prev_was_space and not ch.isspace())
+                and self._history_idx > 0
+                and self._history_idx == len(self._history) - 1
+            )
+            self._record_history_step(replace_top=can_merge, break_coalesce=False)
+            self._typing_next_pos = pos + 1
+            self._typing_prev_was_space = bool(ch.isspace())
+            self._del_next_pos = -1
+            return
+        if removed == 1 and added == 0:
+            can_merge = (
+                self._del_next_pos == pos
+                and self._history_idx > 0
+                and self._history_idx == len(self._history) - 1
+            )
+            self._record_history_step(replace_top=can_merge, break_coalesce=False)
+            self._del_next_pos = max(0, pos - 1) if pos > 0 else -1
+            self._typing_next_pos = -1
+            self._typing_prev_was_space = False
+            return
+        self._record_history_step(replace_top=False, break_coalesce=True)
+
+    @contextmanager
+    def _atomic_format_edit(self):
+        prev = self._ignore_history
+        self._ignore_history = True
+        try:
+            yield
+        finally:
+            self._ignore_history = prev
+        self._format_modified = True
+        self._record_history_step(replace_top=False, break_coalesce=True)
+        self.formatStateChanged.emit()
+
+    def _apply_history_snapshot(self, snap: _EditorSnapshot) -> None:
+        self._ignore_history = True
+        self._reset_typing_run()
+        try:
+            self.pdf_block.font_family = snap.font_family
+            self.pdf_block.font_size = snap.font_size
+            self.pdf_block.color_hex = snap.color_hex
+            self.pdf_block.align = snap.align
+
+            base_font = QFont(snap.font_family)
+            base_font.setPointSizeF(max(6.0, snap.font_size * self.zoom))
+            self.setFont(base_font)
+
+            self._doc_scale_zoom = self.zoom
+            self.setHtml(self._scale_html_for_display(snap.unscaled_html, self.zoom))
+            self.document().clearUndoRedoStacks()
+
+            doc = self.document()
+            max_pos = max(0, doc.characterCount() - 1)
+            anchor = max(0, min(max_pos, snap.anchor))
+            pos = max(0, min(max_pos, snap.pos))
+            cur = QTextCursor(doc)
+            cur.setPosition(anchor)
+            cur.setPosition(pos, QTextCursor.KeepAnchor if pos != anchor else QTextCursor.MoveAnchor)
+            self.setTextCursor(cur)
+
+            doc.setModified(snap.doc_modified)
+            self._format_modified = snap.format_modified
+        finally:
+            self._ignore_history = False
+        self._on_contents_changed()
+        self.formatStateChanged.emit()
+
     def sync_zoom(self, new_zoom: float) -> None:
-        """Update visual font sizing and bounds when user zooms without polluting Undo."""
+        """Update visual font sizing and bounds when user zooms without polluting Undo or wiping Redo."""
         was_modified = self.document().isModified()
         old_scale = self._doc_scale_zoom
         ratio = new_zoom / max(0.1, old_scale)
@@ -164,7 +295,6 @@ class InPlaceTextEditor(QTextEdit):
         self.setFont(base_font)
 
         doc = self.document()
-        before_undo_steps = doc.availableUndoSteps()
         scaled_runs: list[tuple[int, int, float]] = []
         blk = doc.begin()
         while blk.isValid():
@@ -179,19 +309,21 @@ class InPlaceTextEditor(QTextEdit):
             blk = blk.next()
 
         if scaled_runs:
-            edit_cur = QTextCursor(doc)
-            edit_cur.beginEditBlock()
-            for pos, length, new_pt in scaled_runs:
-                cf_upd = QTextCharFormat()
-                cf_upd.setFontPointSize(new_pt)
-                edit_cur.setPosition(pos)
-                edit_cur.setPosition(pos + length, QTextCursor.KeepAnchor)
-                edit_cur.mergeCharFormat(cf_upd)
-            edit_cur.endEditBlock()
-            if before_undo_steps == 0:
+            prev_ignore = self._ignore_history
+            self._ignore_history = True
+            try:
+                edit_cur = QTextCursor(doc)
+                edit_cur.beginEditBlock()
+                for pos, length, new_pt in scaled_runs:
+                    cf_upd = QTextCharFormat()
+                    cf_upd.setFontPointSize(new_pt)
+                    edit_cur.setPosition(pos)
+                    edit_cur.setPosition(pos + length, QTextCursor.KeepAnchor)
+                    edit_cur.mergeCharFormat(cf_upd)
+                edit_cur.endEditBlock()
                 doc.clearUndoRedoStacks()
-            else:
-                self._zoom_undo_revs[doc.revision()] = old_scale
+            finally:
+                self._ignore_history = prev_ignore
 
         restored = QTextCursor(doc)
         restored.setPosition(saved_anchor)
@@ -212,22 +344,29 @@ class InPlaceTextEditor(QTextEdit):
         self.document().setModified(was_modified)
 
     def undo(self) -> None:
-        doc = self.document()
-        crossed_zoom: float | None = None
-        while doc.availableUndoSteps() > 0 and doc.revision() in self._zoom_undo_revs:
-            crossed_zoom = self._zoom_undo_revs.pop(doc.revision())
-            super().undo()
-        if doc.availableUndoSteps() > 0:
-            super().undo()
-        if crossed_zoom is not None:
-            self._doc_scale_zoom = crossed_zoom
-            if doc.availableUndoSteps() == 0:
-                self.sync_zoom(self.zoom)
+        if self._history_idx > 0:
+            self._history_idx -= 1
+            self._apply_history_snapshot(self._history[self._history_idx])
+
+    def redo(self) -> None:
+        if self._history_idx < len(self._history) - 1:
+            self._history_idx += 1
+            self._apply_history_snapshot(self._history[self._history_idx])
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.matches(QKeySequence.Undo):
             event.accept()
             self.undo()
+            return
+        if event.matches(QKeySequence.Redo) or (
+            (event.modifiers() & Qt.ControlModifier)
+            and (
+                event.key() == Qt.Key_Y
+                or (event.key() == Qt.Key_Z and bool(event.modifiers() & Qt.ShiftModifier))
+            )
+        ):
+            event.accept()
+            self.redo()
             return
         if event.key() == Qt.Key_Escape:
             event.accept()
@@ -270,97 +409,89 @@ class InPlaceTextEditor(QTextEdit):
         return cur
 
     def set_font_family(self, family: str) -> None:
-        covers_all = self._selection_covers_all()
-        cur = self._target_cursor()
-        fmt = QTextCharFormat()
-        fmt.setFontFamilies([family])
-        cur.mergeCharFormat(fmt)
-        if covers_all:
-            self.pdf_block.font_family = family
-        self._format_modified = True
-        self.formatStateChanged.emit()
+        with self._atomic_format_edit():
+            covers_all = self._selection_covers_all()
+            cur = self._target_cursor()
+            fmt = QTextCharFormat()
+            fmt.setFontFamilies([family])
+            cur.mergeCharFormat(fmt)
+            if covers_all:
+                self.pdf_block.font_family = family
 
     def set_font_size_pt(self, size_pt: int) -> None:
-        covers_all = self._selection_covers_all()
-        cur = self._target_cursor()
-        fmt = QTextCharFormat()
-        fmt.setFontPointSize(max(2.0, float(size_pt) * self.zoom))
-        cur.mergeCharFormat(fmt)
-        if covers_all:
-            self.pdf_block.font_size = float(size_pt)
-        self._format_modified = True
-        self._on_contents_changed()
-        self.formatStateChanged.emit()
+        with self._atomic_format_edit():
+            covers_all = self._selection_covers_all()
+            cur = self._target_cursor()
+            fmt = QTextCharFormat()
+            fmt.setFontPointSize(max(2.0, float(size_pt) * self.zoom))
+            cur.mergeCharFormat(fmt)
+            if covers_all:
+                self.pdf_block.font_size = float(size_pt)
+            self._on_contents_changed()
 
     def toggle_bold(self, active: bool | None = None) -> None:
-        cur = self._target_cursor()
-        state = self.current_format_state()
-        target = (not state["bold"]) if active is None else active
-        fmt = QTextCharFormat()
-        fmt.setFontWeight(QFont.Bold if target else QFont.Normal)
-        cur.mergeCharFormat(fmt)
-        self._format_modified = True
-        self.formatStateChanged.emit()
+        with self._atomic_format_edit():
+            cur = self._target_cursor()
+            state = self.current_format_state()
+            target = (not state["bold"]) if active is None else active
+            fmt = QTextCharFormat()
+            fmt.setFontWeight(QFont.Bold if target else QFont.Normal)
+            cur.mergeCharFormat(fmt)
 
     def toggle_italic(self, active: bool | None = None) -> None:
-        cur = self._target_cursor()
-        state = self.current_format_state()
-        target = (not state["italic"]) if active is None else active
-        fmt = QTextCharFormat()
-        fmt.setFontItalic(target)
-        cur.mergeCharFormat(fmt)
-        self._format_modified = True
-        self.formatStateChanged.emit()
+        with self._atomic_format_edit():
+            cur = self._target_cursor()
+            state = self.current_format_state()
+            target = (not state["italic"]) if active is None else active
+            fmt = QTextCharFormat()
+            fmt.setFontItalic(target)
+            cur.mergeCharFormat(fmt)
 
     def toggle_underline(self, active: bool | None = None) -> None:
-        cur = self._target_cursor()
-        state = self.current_format_state()
-        target = (not state["underline"]) if active is None else active
-        fmt = QTextCharFormat()
-        fmt.setFontUnderline(target)
-        cur.mergeCharFormat(fmt)
-        self._format_modified = True
-        self.formatStateChanged.emit()
+        with self._atomic_format_edit():
+            cur = self._target_cursor()
+            state = self.current_format_state()
+            target = (not state["underline"]) if active is None else active
+            fmt = QTextCharFormat()
+            fmt.setFontUnderline(target)
+            cur.mergeCharFormat(fmt)
 
     def toggle_strike(self, active: bool | None = None) -> None:
-        cur = self._target_cursor()
-        state = self.current_format_state()
-        target = (not state["strike"]) if active is None else active
-        fmt = QTextCharFormat()
-        fmt.setFontStrikeOut(target)
-        cur.mergeCharFormat(fmt)
-        self._format_modified = True
-        self.formatStateChanged.emit()
+        with self._atomic_format_edit():
+            cur = self._target_cursor()
+            state = self.current_format_state()
+            target = (not state["strike"]) if active is None else active
+            fmt = QTextCharFormat()
+            fmt.setFontStrikeOut(target)
+            cur.mergeCharFormat(fmt)
 
     def set_text_color(self, color_hex: str) -> None:
-        covers_all = self._selection_covers_all()
-        cur = self._target_cursor()
-        fmt = QTextCharFormat()
-        fmt.setForeground(QColor(color_hex))
-        cur.mergeCharFormat(fmt)
-        if covers_all:
-            self.pdf_block.color_hex = color_hex
-        self._format_modified = True
-        self.formatStateChanged.emit()
+        with self._atomic_format_edit():
+            covers_all = self._selection_covers_all()
+            cur = self._target_cursor()
+            fmt = QTextCharFormat()
+            fmt.setForeground(QColor(color_hex))
+            cur.mergeCharFormat(fmt)
+            if covers_all:
+                self.pdf_block.color_hex = color_hex
 
     def set_alignment(self, align: str) -> None:
-        covers_all = self._selection_covers_all()
-        cur = self.textCursor()
-        if not cur.hasSelection():
-            cur.select(QTextCursor.BlockUnderCursor)
-        mapping = {
-            "left": Qt.AlignLeft,
-            "center": Qt.AlignHCenter,
-            "right": Qt.AlignRight,
-            "justify": Qt.AlignJustify,
-        }
-        bfmt = QTextBlockFormat()
-        bfmt.setAlignment(mapping.get(align, Qt.AlignLeft))
-        cur.mergeBlockFormat(bfmt)
-        if covers_all:
-            self.pdf_block.align = align
-        self._format_modified = True
-        self.formatStateChanged.emit()
+        with self._atomic_format_edit():
+            covers_all = self._selection_covers_all()
+            cur = self.textCursor()
+            if not cur.hasSelection():
+                cur.select(QTextCursor.BlockUnderCursor)
+            mapping = {
+                "left": Qt.AlignLeft,
+                "center": Qt.AlignHCenter,
+                "right": Qt.AlignRight,
+                "justify": Qt.AlignJustify,
+            }
+            bfmt = QTextBlockFormat()
+            bfmt.setAlignment(mapping.get(align, Qt.AlignLeft))
+            cur.mergeBlockFormat(bfmt)
+            if covers_all:
+                self.pdf_block.align = align
 
     def current_format_state(self) -> dict:
         cur = self.textCursor()

@@ -3508,9 +3508,22 @@ def test_zoom_preserves_scroll_anchor_editor_undo_and_print_non_fit(qtbot, tmp_p
 
     ed.insertPlainText("ADDED ")
     ed.sync_zoom(2.2)
+    ed.toggle_bold()
+    ed.undo()
+    assert ed.current_format_state()["bold"] is False
     ed.undo()
     assert "ADDED" not in ed.toPlainText()
+    assert ed.has_user_changes() is False
     assert "font-size:12.0pt" in ed.export_unscaled_html()
+
+    # Zooming while edits sit on the Redo stack must NOT destroy Redo or skew pt sizing
+    ed.sync_zoom(1.4)
+    ed.redo()
+    assert "ADDED" in ed.toPlainText()
+    assert ed.has_user_changes() is True
+    assert "font-size:12.0pt" in ed.export_unscaled_html()
+    ed.redo()
+    assert ed.current_format_state()["bold"] is True
 
     # 3. PdfPrintDialog non-fit renders crisp PDF without large scaled QImage buffer
     out_pdf = tmp_path / "print_nofit.pdf"
