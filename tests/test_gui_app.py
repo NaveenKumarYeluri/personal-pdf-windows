@@ -3992,6 +3992,56 @@ def test_sidebar_form_item_shows_field_name_rect_and_in_place_delete_refreshes_s
     assert win.ribbon.lbl_search_count.text() == "1/1"
 
 
+def test_clear_formatting_in_floating_bar_and_word_flow_toolbar(qtbot):
+    from app.core.models import TextBlock
+    from app.ui.dialogs import WordFlowDialog
+    from app.ui.text_editor import InPlaceTextEditor
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    tab = win.load_sample_pdf()
+    pw0 = tab.page_widgets[0]
+    blk = TextBlock(
+        block_id="cf1",
+        page_idx=0,
+        rect=(48.0, 60.0, 320.0, 100.0),
+        plain_text="Sample body",
+        html='<div style="font-family:Arial;font-size:12pt;color:#000000;"><p>Sample body</p></div>',
+        font_family="Arial",
+        font_size=12.0,
+        is_bold=False,
+        is_italic=False,
+        color_hex="#000000",
+    )
+    pw0.open_editor_for_block(blk, is_new=False)
+    ed = pw0.active_editor
+    assert isinstance(ed, InPlaceTextEditor)
+    ed.toggle_bold(True)
+    ed.toggle_italic(True)
+    ed.set_font_size_pt(20)
+    ed.set_text_color("#dc2626")
+    assert ed.current_format_state()["bold"] is True
+    assert ed.current_format_state()["size_pt"] == 20
+
+    win.floating_bar.btn_clear.click()
+    st = ed.current_format_state()
+    assert st["bold"] is False and st["italic"] is False and st["underline"] is False
+    assert st["size_pt"] == 12
+    assert st["color"].lower() == "#000000"
+    ed.undo()
+    assert ed.current_format_state()["bold"] is True
+    assert ed.current_format_state()["size_pt"] == 20
+    pw0.cancel_active_editor()
+
+    wf = WordFlowDialog("<p><b><i>Styled text</i></b></p>", parent=win, image_resources={})
+    qtbot.addWidget(wf)
+    wf.editor.selectAll()
+    wf.fmt_bar.btn_clear.click()
+    assert wf.fmt_bar.btn_bold.isChecked() is False
+    assert wf.fmt_bar.btn_italic.isChecked() is False
+    wf.close()
+
+
 
 
 

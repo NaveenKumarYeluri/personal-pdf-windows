@@ -19,6 +19,8 @@ from PySide6.QtGui import (
     QPen,
     QPixmap,
     QShortcut,
+    QTextCharFormat,
+    QTextCursor,
     QTextListFormat,
     QTransform,
 )
@@ -1075,6 +1077,7 @@ class _RichFormatToolbar(QWidget):
     ):
         super().__init__(parent)
         self.editor = editor
+        self._default_size = default_size
         self._syncing = False
         bar = QHBoxLayout(self)
         bar.setContentsMargins(0, 0, 0, 0)
@@ -1120,6 +1123,10 @@ class _RichFormatToolbar(QWidget):
         self.btn_col.setToolTip("Text Color")
         self.btn_col.clicked.connect(self._pick_color)
 
+        self.btn_clear = QPushButton("Tₓ")
+        self.btn_clear.setToolTip("Clear Formatting")
+        self.btn_clear.clicked.connect(self._clear_formatting)
+
         self.btn_align_l = QPushButton("L")
         self.btn_align_l.setCheckable(True)
         self.btn_align_l.setToolTip("Align Left")
@@ -1158,7 +1165,15 @@ class _RichFormatToolbar(QWidget):
         else:
             self.btn_strike.hide()
         widgets.extend(
-            [self.size_spin, self.btn_col, self.btn_align_l, self.btn_align_c, self.btn_align_r, self.btn_align_j]
+            [
+                self.size_spin,
+                self.btn_col,
+                self.btn_clear,
+                self.btn_align_l,
+                self.btn_align_c,
+                self.btn_align_r,
+                self.btn_align_j,
+            ]
         )
         if show_list:
             widgets.extend([self.btn_list, self.btn_olist])
@@ -1204,6 +1219,20 @@ class _RichFormatToolbar(QWidget):
         c = QColorDialog.getColor(self.editor.textColor(), self, "Text Color")
         if c.isValid():
             self.editor.setTextColor(c)
+
+    def _clear_formatting(self) -> None:
+        cur = self.editor.textCursor()
+        if not cur.hasSelection():
+            cur.select(QTextCursor.BlockUnderCursor)
+        fmt = QTextCharFormat()
+        fmt.setFontPointSize(float(self._default_size))
+        fmt.setFontWeight(QFont.Normal)
+        fmt.setFontItalic(False)
+        fmt.setFontUnderline(False)
+        fmt.setFontStrikeOut(False)
+        fmt.setForeground(self.editor.palette().text())
+        cur.mergeCharFormat(fmt)
+        self.sync_from_editor()
 
     def _toggle_list_style(self, style: QTextListFormat.Style, checked: bool) -> None:
         if self._syncing:

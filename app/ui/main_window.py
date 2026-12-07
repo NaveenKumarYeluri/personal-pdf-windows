@@ -475,6 +475,9 @@ class MainWindow(QMainWindow):
         self.floating_bar.strikeToggled.connect(lambda s: self._apply_to_active_editor(lambda ed: ed.toggle_strike(s)))
         self.floating_bar.alignChanged.connect(lambda a: self._apply_to_active_editor(lambda ed: ed.set_alignment(a)))
         self.floating_bar.colorChanged.connect(lambda c: self._apply_to_active_editor(lambda ed: ed.set_text_color(c)))
+        self.floating_bar.clearFormattingRequested.connect(
+            lambda: self._apply_to_active_editor(lambda ed: ed.clear_formatting())
+        )
         self.floating_bar.reflowToggled.connect(self._on_reflow_toggled)
         self.floating_bar.revertRequested.connect(lambda: self._finish_active_editor(commit=False))
         self.floating_bar.doneRequested.connect(lambda: self._finish_active_editor(commit=True))

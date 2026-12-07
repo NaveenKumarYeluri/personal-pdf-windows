@@ -29,6 +29,7 @@ class FloatingFormatBar(QFrame):
     strikeToggled = Signal(bool)
     alignChanged = Signal(str)
     colorChanged = Signal(str)
+    clearFormattingRequested = Signal()
     reflowToggled = Signal(bool)
     revertRequested = Signal()
     doneRequested = Signal()
@@ -92,6 +93,9 @@ class FloatingFormatBar(QFrame):
         self.btn_color.setFocusPolicy(Qt.NoFocus)
         self.btn_color.clicked.connect(self._pick_color)
         layout.addWidget(self.btn_color)
+
+        self.btn_clear = self._make_action("Tₓ", "Clear Formatting", self.clearFormattingRequested.emit, width=26)
+        layout.addWidget(self.btn_clear)
 
         layout.addWidget(self._make_separator())
 

@@ -56,6 +56,9 @@ class InPlaceTextEditor(QTextEdit):
     ):
         super().__init__(parent)
         self.pdf_block = block
+        self._base_font_family = block.font_family
+        self._base_font_size = float(block.font_size)
+        self._base_color_hex = block.color_hex
         self.zoom = zoom
         self._doc_scale_zoom = zoom
         self.is_new_block = is_new_block
@@ -492,6 +495,26 @@ class InPlaceTextEditor(QTextEdit):
             cur.mergeBlockFormat(bfmt)
             if covers_all:
                 self.pdf_block.align = align
+
+    def clear_formatting(self) -> None:
+        """Reset character formatting to this block's baseline font, size, color, and normal style."""
+        with self._atomic_format_edit():
+            covers_all = self._selection_covers_all()
+            cur = self._target_cursor()
+            fmt = QTextCharFormat()
+            fmt.setFontFamilies([self._base_font_family])
+            fmt.setFontPointSize(max(2.0, self._base_font_size * self.zoom))
+            fmt.setFontWeight(QFont.Normal)
+            fmt.setFontItalic(False)
+            fmt.setFontUnderline(False)
+            fmt.setFontStrikeOut(False)
+            fmt.setForeground(QColor(self._base_color_hex))
+            cur.mergeCharFormat(fmt)
+            if covers_all:
+                self.pdf_block.font_family = self._base_font_family
+                self.pdf_block.font_size = self._base_font_size
+                self.pdf_block.color_hex = self._base_color_hex
+            self._on_contents_changed()
 
     def current_format_state(self) -> dict:
         cur = self.textCursor()
