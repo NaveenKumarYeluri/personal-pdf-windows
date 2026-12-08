@@ -82,7 +82,7 @@ _REPLACEMENTS: list[tuple[re.Pattern[str], str]] = [
 ]
 
 _PUA_STRIP_RE = re.compile(r"[\ufffd\u0000\u001f\u007f\uE000-\uF8FF]")
-_TRIGGER_RE = re.compile(r"[\ufffd\x00\x1f\x7f\?\u014c\u014d\u019f\u01ab\uFB00-\uFB06\uE000-\uF8FF]")
+_TRIGGER_RE = re.compile(r"[\ufffd\x00\x1f\x7f\?\xa0\u014c\u014d\u019f\u01ab\uFB00-\uFB06\uE000-\uF8FF]")
 
 
 def heal_pdf_text(text: str) -> str:

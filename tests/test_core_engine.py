@@ -40,6 +40,7 @@ def test_ligature_healing():
     assert heal_pdf_text("a\ufffder o\ufffden") == "after often"
     assert heal_pdf_text("a\u014cer swi\u014c spli\u01abng") == "after swift splitting"
     assert heal_pdf_text("Alloca\u019fon Op\u019fmizer Analy\u019fcal") == "Allocation Optimizer Analytical"
+    assert heal_pdf_text("non\xa0breaking\xa0space") == "non breaking space"
 
     eng = PDFDocumentEngine(SQL_PDF.read_bytes(), "SQL.pdf")
     for pno in range(eng.page_count):
