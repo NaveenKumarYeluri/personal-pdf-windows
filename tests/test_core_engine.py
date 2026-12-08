@@ -730,6 +730,19 @@ def test_extract_clean_text_rotated_reading_order_and_ligatures():
     assert "\u019f" not in sql_clean and "\ufb01" not in sql_clean
 
 
+def test_long_typed_signature_does_not_clip_right_edge():
+    long_png = render_typed_signature_png(
+        "Alexandria Montgomery-Fitzgerald",
+        color_hex="#0033aa",
+        font_style="serif",
+    )
+    im = Image.open(io.BytesIO(long_png)).convert("RGBA")
+    assert im.width > 480
+    # Crop padding on both left and right edges must remain transparent (unclipped glyphs)
+    assert im.getpixel((0, im.height // 2))[3] == 0
+    assert im.getpixel((im.width - 1, im.height // 2))[3] == 0
+
+
 
 
 

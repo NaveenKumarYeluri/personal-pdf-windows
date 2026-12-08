@@ -87,9 +87,6 @@ def render_typed_signature_png(
 ) -> bytes:
     """Render a cursive/italic typed signature onto a transparent PNG."""
     text = (name or "Signature").strip() or "Signature"
-    w, h = 480, 140
-    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(im)
 
     style_map = {
         "script": (
@@ -128,10 +125,17 @@ def render_typed_signature_png(
     else:
         rgb = (0, 0, 0, 255)
 
-    bbox = draw.textbbox((0, 0), text, font=font)
-    tw = bbox[2] - bbox[0]
-    th = bbox[3] - bbox[1]
-    x = max(12, (w - tw) // 2)
+    scratch_draw = ImageDraw.Draw(Image.new("RGBA", (1, 1), (0, 0, 0, 0)))
+    bbox = scratch_draw.textbbox((0, 0), text, font=font)
+    tw = max(1, bbox[2] - bbox[0])
+    th = max(1, bbox[3] - bbox[1])
+    pad_canvas = 20
+    w = max(480, tw + pad_canvas * 2)
+    h = max(140, th + pad_canvas * 2)
+
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(im)
+    x = max(pad_canvas, (w - tw) // 2 - bbox[0])
     y = max(8, (h - th) // 2 - bbox[1])
     draw.text((x, y), text, fill=rgb, font=font)
 
