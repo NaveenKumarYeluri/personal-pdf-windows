@@ -4103,6 +4103,24 @@ def test_organizer_delete_shortcut_and_copy_rotation_label(qtbot):
     dlg.close()
 
 
+def test_sticky_note_hit_and_erase_across_low_zoom(qtbot):
+    from app.core.models import StickyNote
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    tab = win.load_sample_pdf()
+    pw0 = tab.page_widgets[0]
+    win.set_zoom_mode("25%")
+    nt = StickyNote(page_idx=0, x=200.0, y=220.0, text="Zoomed note")
+    tab.engine.sticky_notes[0] = [nt]
+
+    # At 25% zoom, 8 screen pixels right of icon center is 32 PDF points away — must still hit & erase
+    hit_x = nt.x + (8.0 / max(0.25, pw0.zoom))
+    assert pw0._find_sticky_note_at(hit_x, nt.y) is nt
+    pw0._erase_at(hit_x, nt.y)
+    assert tab.engine.sticky_notes[0] == []
+
+
 
 
 

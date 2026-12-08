@@ -400,7 +400,7 @@ class PDFPageWidget(QWidget):
         )
         for item in reversed(candidates):
             x0, y0, x1, y1 = item.rect
-            if abs(px - x1) <= 10 / self.zoom and abs(py - y1) <= 10 / self.zoom:
+            if abs(px - x1) <= 10.0 / max(0.25, self.zoom) and abs(py - y1) <= 10.0 / max(0.25, self.zoom):
                 return item, "resize"
             rot = float(getattr(item, "rotation", 0.0) or 0.0)
             if abs(rot) > 1e-3:
@@ -1158,9 +1158,14 @@ class PDFPageWidget(QWidget):
 
         super().mouseReleaseEvent(event)
 
+    def _sticky_note_hit_tol(self) -> float:
+        """Match the fixed 20x20px sticky-note badge in PDF points across zoom levels."""
+        return max(12.0, 12.0 / max(0.25, self.zoom))
+
     def _find_sticky_note_at(self, px: float, py: float) -> StickyNote | None:
-        for note in self.engine.sticky_notes.get(self.page_idx, []):
-            if abs(px - note.x) <= 14 and abs(py - note.y) <= 14:
+        tol = self._sticky_note_hit_tol()
+        for note in reversed(self.engine.sticky_notes.get(self.page_idx, [])):
+            if abs(px - note.x) <= tol and abs(py - note.y) <= tol:
                 return note
         return None
 
@@ -2000,8 +2005,9 @@ class PDFPageWidget(QWidget):
             if any((r[0] - tol) <= px <= (r[2] + tol) and (r[1] - tol) <= py <= (r[3] + tol) for r in mk.rects):
                 self._remove_overlay_item(mk)
                 return
+        note_tol = max(16.0, self._sticky_note_hit_tol())
         for nt in reversed(self.engine.sticky_notes.get(self.page_idx, [])):
-            if math.hypot(nt.x - px, nt.y - py) <= 16 and not getattr(nt, "locked", False):
+            if math.hypot(nt.x - px, nt.y - py) <= note_tol and not getattr(nt, "locked", False):
                 self._remove_overlay_item(nt)
                 return
         hit, _ = self._hit_overlay_item(px, py)
