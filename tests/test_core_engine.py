@@ -698,6 +698,38 @@ def test_rotated_pages_export_overlays_sticky_notes_and_redactions():
         assert len(eng.search_text(f"KEEP_{rot}")) == 1
 
 
+def test_extract_clean_text_rotated_reading_order_and_ligatures():
+    doc = pymupdf.open()
+    for rot in (0, 90, 180, 270):
+        pg = doc.new_page(width=400, height=700)
+        pg.set_rotation(rot)
+        # Insert bottom paragraph before top paragraph in raw PDF stream to test visual sort
+        pg.insert_text(
+            pymupdf.Point(60.0, 240.0) * pg.derotation_matrix,
+            f"Second_{rot} paragraph body",
+            fontsize=12,
+            rotate=rot,
+        )
+        pg.insert_text(
+            pymupdf.Point(60.0, 70.0) * pg.derotation_matrix,
+            f"First_{rot} heading",
+            fontsize=12,
+            rotate=rot,
+        )
+    raw = doc.tobytes()
+    doc.close()
+
+    cleaned = extract_clean_text(raw)
+    for rot in (0, 90, 180, 270):
+        idx_first = cleaned.index(f"First_{rot} heading")
+        idx_second = cleaned.index(f"Second_{rot} paragraph body")
+        assert idx_first < idx_second
+
+    sql_clean = extract_clean_text(SQL_PDF.read_bytes())
+    assert "Physical Implementation:" in sql_clean
+    assert "\u019f" not in sql_clean and "\ufb01" not in sql_clean
+
+
 
 
 

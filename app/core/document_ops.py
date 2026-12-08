@@ -510,12 +510,27 @@ def export_page_image(
     return data
 
 
+def _extract_page_clean_text(page: pymupdf.Page) -> str:
+    rot = int(page.rotation or 0) % 360
+    rm = page.rotation_matrix if rot else None
+    raw_blocks = page.get_text("blocks") or []
+    text_blocks = [b for b in raw_blocks if len(b) >= 7 and b[6] == 0 and str(b[4]).strip()]
+    if text_blocks:
+        def _block_key(b: tuple) -> tuple[int, float]:
+            r = pymupdf.Rect(b[:4]) * rm if rm is not None else pymupdf.Rect(b[:4])
+            return (int(round(float(r.y0) / 4.0)), float(r.x0))
+
+        text_blocks.sort(key=_block_key)
+        return "\n\n".join(heal_pdf_text(str(b[4])).strip() for b in text_blocks)
+    return heal_pdf_text(page.get_text("text")).strip()
+
+
 def extract_clean_text(pdf_bytes: bytes) -> str:
-    """Extract healed plain text from all pages of the PDF."""
+    """Extract healed plain text from all pages of the PDF in visual reading order."""
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     chunks: list[str] = []
     for idx, page in enumerate(doc):
-        txt = heal_pdf_text(page.get_text("text"))
+        txt = _extract_page_clean_text(page)
         chunks.append(f"--- Page {idx + 1} ---\n{txt.strip()}\n")
     doc.close()
     return "\n".join(chunks)
