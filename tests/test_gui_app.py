@@ -4146,6 +4146,35 @@ def test_ctrl_tab_cycles_open_document_tabs(qtbot):
     assert win.current_tab() is t2
 
 
+def test_signature_dialog_delete_selected_saved_persists(qtbot):
+    from app.ui.dialogs import SignatureDialog
+
+    SignatureDialog._SAVED_SIGNATURES.clear()
+    for name in ("Signer One", "Signer Two"):
+        dlg = SignatureDialog()
+        qtbot.addWidget(dlg)
+        dlg.tabs.setCurrentIndex(1)
+        dlg.type_input.setText(name)
+        dlg._on_accept()
+    assert len(SignatureDialog._SAVED_SIGNATURES) == 2
+
+    dlg_m = SignatureDialog()
+    qtbot.addWidget(dlg_m)
+    dlg_m.tabs.setCurrentIndex(3)
+    dlg_m.saved_list.setCurrentRow(0)
+    dlg_m.btn_delete_saved.click()
+    assert dlg_m.saved_list.count() == 1
+    assert "Signer One" in dlg_m.saved_list.item(0).text()
+
+    # Reload from QSettings to confirm partial deletion persisted
+    SignatureDialog._SAVED_SIGNATURES.clear()
+    dlg_r = SignatureDialog()
+    qtbot.addWidget(dlg_r)
+    assert dlg_r.saved_list.count() == 1
+    assert "Signer One" in dlg_r.saved_list.item(0).text()
+    dlg_r._clear_saved()
+
+
 
 
 

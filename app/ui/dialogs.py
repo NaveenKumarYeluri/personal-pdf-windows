@@ -458,10 +458,22 @@ class SignatureDialog(QDialog):
         self.saved_list.setObjectName("SignatureSavedList")
         self.saved_list.setIconSize(QSize(220, 64))
         self.saved_list.itemDoubleClicked.connect(lambda _it: self._on_accept())
+        QShortcut(
+            QKeySequence(Qt.Key_Delete),
+            self.saved_list,
+            context=Qt.WidgetWithChildrenShortcut,
+            activated=self._delete_selected_saved,
+        )
         ls.addWidget(self.saved_list)
-        btn_clear_saved = QPushButton("Clear Saved Signatures")
-        btn_clear_saved.clicked.connect(self._clear_saved)
-        ls.addWidget(btn_clear_saved, alignment=Qt.AlignRight)
+        saved_btns = QHBoxLayout()
+        saved_btns.addStretch()
+        self.btn_delete_saved = QPushButton("Delete Selected")
+        self.btn_delete_saved.clicked.connect(self._delete_selected_saved)
+        self.btn_clear_saved = QPushButton("Clear Saved Signatures")
+        self.btn_clear_saved.clicked.connect(self._clear_saved)
+        saved_btns.addWidget(self.btn_delete_saved)
+        saved_btns.addWidget(self.btn_clear_saved)
+        ls.addLayout(saved_btns)
         self.tabs.addTab(w_saved, f"Saved ({len(self._SAVED_SIGNATURES)})")
         self._populate_saved_list()
 
@@ -484,6 +496,19 @@ class SignatureDialog(QDialog):
         if self.saved_list.count() > 0:
             self.saved_list.setCurrentRow(0)
         self.tabs.setTabText(3, f"Saved ({len(self._SAVED_SIGNATURES)})")
+        has_saved = bool(self._SAVED_SIGNATURES)
+        self.btn_delete_saved.setEnabled(has_saved)
+        self.btn_clear_saved.setEnabled(has_saved)
+
+    def _delete_selected_saved(self) -> None:
+        row = self.saved_list.currentRow()
+        if not (0 <= row < len(self._SAVED_SIGNATURES)):
+            return
+        self._SAVED_SIGNATURES.pop(row)
+        self._persist_saved_signatures()
+        self._populate_saved_list()
+        if self.saved_list.count() > 0:
+            self.saved_list.setCurrentRow(min(row, self.saved_list.count() - 1))
 
     def _clear_saved(self) -> None:
         self._SAVED_SIGNATURES.clear()
