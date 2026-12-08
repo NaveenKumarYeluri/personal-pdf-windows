@@ -677,6 +677,9 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+Home"), self, activated=lambda: self._navigate_page("first"))
         QShortcut(QKeySequence("Ctrl+End"), self, activated=lambda: self._navigate_page("last"))
         QShortcut(QKeySequence("Ctrl+Shift+H"), self, activated=self._highlight_current_selection)
+        QShortcut(QKeySequence("Ctrl+Tab"), self, activated=lambda: self._cycle_tab(1))
+        QShortcut(QKeySequence("Ctrl+Shift+Tab"), self, activated=lambda: self._cycle_tab(-1))
+        QShortcut(QKeySequence("Ctrl+Backtab"), self, activated=lambda: self._cycle_tab(-1))
 
     def _highlight_current_selection(self) -> None:
         if self._focused_text_input() is not None:
@@ -719,6 +722,11 @@ class MainWindow(QMainWindow):
         self.ribbon.page_input.setFocus()
         self.ribbon.page_input.selectAll()
         self.status_bar.showMessage("Enter page number (Esc to cancel)", 3000)
+
+    def _cycle_tab(self, delta: int) -> None:
+        count = self.tabs.count()
+        if count > 1:
+            self.tabs.setCurrentIndex((self.tabs.currentIndex() + delta) % count)
 
     def _focused_text_input(self):
         """Return the focused text/line editor inside the window when visible."""

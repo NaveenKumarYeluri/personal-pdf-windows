@@ -4121,6 +4121,31 @@ def test_sticky_note_hit_and_erase_across_low_zoom(qtbot):
     assert tab.engine.sticky_notes[0] == []
 
 
+def test_ctrl_tab_cycles_open_document_tabs(qtbot):
+    from PySide6.QtGui import QShortcut
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    t0 = win.load_sample_pdf()
+    t1 = win.new_blank_pdf()
+    t2 = win.new_blank_pdf()
+    assert win.tabs.count() == 3
+    assert win.current_tab() is t2
+
+    sc_next = [sc for sc in win.findChildren(QShortcut) if sc.key().toString() == "Ctrl+Tab"]
+    sc_prev = [sc for sc in win.findChildren(QShortcut) if sc.key().toString() == "Ctrl+Shift+Tab"]
+    assert len(sc_next) == 1 and len(sc_prev) == 1
+
+    sc_next[0].activated.emit()
+    assert win.current_tab() is t0
+    sc_next[0].activated.emit()
+    assert win.current_tab() is t1
+    sc_prev[0].activated.emit()
+    assert win.current_tab() is t0
+    sc_prev[0].activated.emit()
+    assert win.current_tab() is t2
+
+
 
 
 
