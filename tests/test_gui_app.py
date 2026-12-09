@@ -4175,6 +4175,38 @@ def test_signature_dialog_delete_selected_saved_persists(qtbot):
     dlg_r._clear_saved()
 
 
+def test_find_replace_dialog_f3_shift_f3_shortcuts(qtbot):
+    from PySide6.QtGui import QShortcut
+
+    doc = pymupdf.open()
+    pg = doc.new_page(width=595, height=400)
+    pg.insert_htmlbox((48, 60, 520, 140), '<p style="font-size:12pt;">match one, match two, match three</p>')
+    pdf_bytes = doc.tobytes()
+    doc.close()
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.open_pdf_bytes(pdf_bytes, "fr_shortcuts.pdf")
+    fr = win.open_find_replace_dialog()
+    assert fr is not None
+    fr.find_input.setText("match")
+
+    sc_f3 = [sc for sc in fr.findChildren(QShortcut) if sc.key().toString() == "F3"]
+    sc_prev = [sc for sc in fr.findChildren(QShortcut) if sc.key().toString() == "Shift+F3"]
+    assert len(sc_f3) == 1 and len(sc_prev) == 1
+
+    sc_f3[0].activated.emit()
+    assert tab.search_idx == 0 and fr.lbl_status.text() == "Match 1 of 3"
+    sc_f3[0].activated.emit()
+    assert tab.search_idx == 1 and fr.lbl_status.text() == "Match 2 of 3"
+    sc_prev[0].activated.emit()
+    assert tab.search_idx == 0 and fr.lbl_status.text() == "Match 1 of 3"
+    sc_prev[0].activated.emit()
+    assert tab.search_idx == 2 and fr.lbl_status.text() == "Match 3 of 3"
+    fr.close()
+
+
 
 
 

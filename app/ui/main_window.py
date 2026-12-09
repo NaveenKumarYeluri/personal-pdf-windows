@@ -2796,6 +2796,7 @@ class MainWindow(QMainWindow):
         if dlg is None or not shiboken6.isValid(dlg):
             dlg = FindReplaceDialog(self.ribbon.search_input.text().strip(), self)
             dlg.findNextRequested.connect(self._on_fr_find_next)
+            dlg.findPrevRequested.connect(lambda q, cs, ww: self._on_fr_find_next(q, cs, ww, delta=-1))
             dlg.replaceNextRequested.connect(self._on_fr_replace_next)
             dlg.replaceAllRequested.connect(self._on_fr_replace_all)
             self._find_replace_dlg = dlg
@@ -2808,28 +2809,32 @@ class MainWindow(QMainWindow):
         dlg.find_input.selectAll()
         return dlg
 
-    def _on_fr_find_next(self, query: str, case_sensitive: bool, whole_word: bool) -> None:
+    def _on_fr_find_next(
+        self, query: str, case_sensitive: bool, whole_word: bool, delta: int = 1
+    ) -> None:
         tab = self.current_tab()
         if not tab or not query:
             return
         spec = (query.strip(), bool(case_sensitive), bool(whole_word))
         if tab.search_spec == spec and tab.search_hits:
-            self.step_search(1)
+            self.step_search(delta)
         elif case_sensitive or whole_word:
             tab.search_hits = tab.engine.search_text(
                 query, case_sensitive=case_sensitive, whole_word=whole_word
             )
-            tab.search_idx = 0 if tab.search_hits else -1
+            tab.search_idx = (len(tab.search_hits) - 1 if delta < 0 else 0) if tab.search_hits else -1
             tab.search_spec = spec if spec[0] else None
             tab._apply_search_highlights()
             self._update_search_label(tab)
             if tab.search_hits:
-                self._scroll_to_search_hit(tab, tab.search_hits[0])
+                self._scroll_to_search_hit(tab, tab.search_hits[tab.search_idx])
         else:
             self.ribbon.search_input.blockSignals(True)
             self.ribbon.search_input.setText(query)
             self.ribbon.search_input.blockSignals(False)
             self.run_search(query)
+            if delta < 0 and len(tab.search_hits) > 1:
+                self.step_search(-1)
         if self._find_replace_dlg is not None and shiboken6.isValid(self._find_replace_dlg):
             total = len(tab.search_hits)
             cur = (tab.search_idx + 1) if total > 0 and tab.search_idx >= 0 else 0

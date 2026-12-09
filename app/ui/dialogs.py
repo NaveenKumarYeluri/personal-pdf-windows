@@ -1768,6 +1768,7 @@ class FindReplaceDialog(QDialog):
     """Interactive vector Find & Replace dialog operating cleanly on PDF TextBlocks."""
 
     findNextRequested = Signal(str, bool, bool)
+    findPrevRequested = Signal(str, bool, bool)
     replaceNextRequested = Signal(str, str, bool, bool)
     replaceAllRequested = Signal(str, str, bool, bool)
 
@@ -1830,3 +1831,21 @@ class FindReplaceDialog(QDialog):
         self.btn_close.clicked.connect(self.close)
         self.find_input.returnPressed.connect(self.btn_find.click)
         self.replace_input.returnPressed.connect(self.btn_replace.click)
+        QShortcut(QKeySequence("F3"), self, activated=self.btn_find.click)
+        QShortcut(
+            QKeySequence("Shift+F3"),
+            self,
+            activated=lambda: self.findPrevRequested.emit(
+                self.find_input.text(), self.chk_case.isChecked(), self.chk_word.isChecked()
+            ),
+        )
+        QShortcut(
+            QKeySequence("Ctrl+F"),
+            self,
+            activated=lambda: (self.find_input.setFocus(), self.find_input.selectAll()),
+        )
+        QShortcut(
+            QKeySequence("Ctrl+H"),
+            self,
+            activated=lambda: (self.replace_input.setFocus(), self.replace_input.selectAll()),
+        )
