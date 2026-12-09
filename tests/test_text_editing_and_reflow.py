@@ -1172,6 +1172,20 @@ def test_rotated_pages_in_place_text_edit_and_downward_reflow():
         assert down_hits[0].rect[1] > 110.0
 
 
+def test_get_font_resources_ignores_prose_font_names():
+    from app.core.fonts import get_font_resources_for_html
+
+    html_sample = (
+        '<div style="font-family:&quot;Arial&quot;, sans-serif;font-size:12pt;">'
+        "<p>Minimal impact on Georgia script and Verdana metrics.</p></div>"
+    )
+    css, arch = get_font_resources_for_html(html_sample)
+    assert arch is not None
+    assert '"Arial"' in css
+    for unused in ('"Impact"', '"Georgia"', '"Verdana"'):
+        assert unused not in css
+
+
 
 
 

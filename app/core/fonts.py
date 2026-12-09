@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html as html_lib
 import os
 import re
 from functools import lru_cache
@@ -563,17 +564,20 @@ def _build_css_and_archive(families_key: tuple[str, ...]) -> tuple[str, pymupdf.
 
 
 def get_font_resources_for_html(html_str: str) -> tuple[str, pymupdf.Archive | None]:
-    """Return minimal (css, Archive) containing only the installed fonts referenced by html_str."""
+    """Return minimal (css, Archive) containing only the installed fonts referenced by CSS font-family rules."""
     raw_html = html_str or ""
-    lower_html = raw_html.lower()
+    unescaped = html_lib.unescape(raw_html)
+    font_decls = " , ".join(re.findall(r"font-family\s*:([^;<>]+)", unescaped, re.I)).lower()
+    if not font_decls:
+        return _build_css_and_archive(())
     catalog = _all_font_families()
     matched: list[str] = []
     for fam in catalog:
         fam_low = fam.lower()
-        if fam_low not in lower_html:
+        if fam_low not in font_decls:
             continue
-        pat = rf"(?:^|['\":,\s;]|&quot;){re.escape(fam_low)}(?:['\";,\s]|&quot;|$)"
-        if re.search(pat, lower_html):
+        pat = rf"(?:^|['\":,\s]){re.escape(fam_low)}(?:['\",\s]|$)"
+        if re.search(pat, font_decls):
             matched.append(fam)
     return _build_css_and_archive(tuple(sorted(matched)))
 
