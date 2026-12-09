@@ -1186,6 +1186,22 @@ def test_get_font_resources_ignores_prose_font_names():
         assert unused not in css
 
 
+def test_qt_html_to_clean_html_preserves_body_decorations_and_entity_quotes():
+    from app.core.pdf_engine import qt_html_to_clean_html
+
+    raw = (
+        '<html><body style="font-weight:700; font-style:italic; text-decoration: underline line-through;">'
+        '<p><span style="font-family:&quot;Times New Roman&quot;,serif;">Decorated copy</span></p>'
+        "</body></html>"
+    )
+    cleaned = qt_html_to_clean_html(raw, default_font="Arial", default_size_pt=12.0, default_color="#000000")
+    assert "font-weight:bold;" in cleaned
+    assert "font-style:italic;" in cleaned
+    assert "text-decoration:underline line-through;" in cleaned
+    assert "font-family:'Times New Roman'" in cleaned
+    assert "&quot;" not in cleaned
+
+
 
 
 

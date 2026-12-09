@@ -168,13 +168,21 @@ def qt_html_to_clean_html(
         extra_body_css += "font-weight:bold;"
     if re.search(r"font-style\s*:\s*italic\b", body_attrs, re.I):
         extra_body_css += "font-style:italic;"
+    dec_parts = [
+        kw
+        for dec_m in re.finditer(r"text-decoration\s*:\s*([^;\"']+)", body_attrs, re.I)
+        for kw in ("underline", "line-through")
+        if re.search(rf"\b{kw}\b", dec_m.group(1), re.I)
+    ]
+    if dec_parts:
+        extra_body_css += f"text-decoration:{' '.join(dict.fromkeys(dec_parts))};"
 
     # Strip Qt-specific inline CSS properties and huge default <p> margins
     inner = re.sub(r"-qt-[a-zA-Z0-9-]+\s*:[^;\"]*;?", "", inner)
     inner = re.sub(r"margin-(?:top|bottom|left|right)\s*:\s*\d+(?:\.\d+)?px\s*;?", "", inner)
     inner = re.sub(r"text-indent\s*:\s*0(?:px|pt)?\s*;?", "", inner)
-    # Never allow double quotes inside double-quoted style="..." attributes
-    inner = re.sub(r'font-family\s*:\s*"([^"]+)"', r"font-family:'\1'", inner)
+    # Never allow double quotes (or &quot; entities) inside double-quoted style="..." attributes
+    inner = re.sub(r'font-family\s*:\s*(?:"|&quot;)([^"&]+?)(?:"|&quot;)', r"font-family:'\1'", inner)
     # Replace nbsp-only paragraphs with explicit blank spacer
     inner = re.sub(r"<p([^>]*)>\s*(?:<br\s*/?>)?\s*</p>", r"<p\1>&nbsp;</p>", inner, flags=re.I)
 
