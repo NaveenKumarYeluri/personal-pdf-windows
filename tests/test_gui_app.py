@@ -4341,3 +4341,32 @@ def test_ribbon_page_input_ignores_non_numeric_text(qtbot):
         assert win.current_tab().current_page == 1
 
 
+def test_close_tab_releases_working_doc_and_undo_buffers(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    tab = win.load_sample_pdf()
+    assert tab is not None
+
+    eng = tab.engine
+    # Force cached working doc and undo entry creation before closing tab
+    eng.invalidate_cache()
+    _ = eng.get_page_render_revision(0)
+    pw0 = tab.page_widgets[0]
+    blk = eng.extract_text_blocks(0)[0]
+    win.set_mode("edit")
+    ed = pw0.open_editor_for_block(blk, is_new=False)
+    ed.selectAll()
+    QTest.keyClicks(ed, "Modified for cache test")
+    pw0.commit_active_editor()
+    _ = eng._get_preview_doc()
+    assert eng._working_doc is not None
+    assert len(tab.undo_stack) >= 1
+
+    win._close_tab(0)
+    assert win.tabs.count() == 0
+    assert eng._working_doc is None
+    assert eng._working_bytes_cache is None
+    assert tab.undo_stack == []
+    assert tab.redo_stack == []
+
+

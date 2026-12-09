@@ -1362,6 +1362,10 @@ class MainWindow(QMainWindow):
             self._hide_floating_bar()
         self.doc_stack.removeWidget(w)
         self.tabs.removeTab(idx)
+        if isinstance(w, DocumentTab):
+            w.undo_stack.clear()
+            w.redo_stack.clear()
+            w.engine.invalidate_cache()
         if w:
             w.deleteLater()
         if self.tabs.count() == 0:
