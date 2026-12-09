@@ -1579,8 +1579,11 @@ class PDFPageWidget(QWidget):
                             )
                         self.update()
 
-            menu.addAction("Bring to Front", _bring_to_front)
-            menu.addAction("Send to Back", _send_to_back)
+            act_front = menu.addAction("Bring to Front", _bring_to_front)
+            act_back = menu.addAction("Send to Back", _send_to_back)
+            is_locked_item = bool(getattr(hit, "locked", False))
+            act_front.setEnabled(not is_locked_item)
+            act_back.setEnabled(not is_locked_item)
             menu.addAction(
                 "Duplicate",
                 lambda _chk=False, item=hit: self.duplicateRequested.emit(self, item),
@@ -1589,17 +1592,26 @@ class PDFPageWidget(QWidget):
                 "Delete Overlay",
                 lambda _chk=False, item=hit: self._remove_overlay_item(item),
             )
-            act_del.setEnabled(not getattr(hit, "locked", False))
+            act_del.setEnabled(not is_locked_item)
 
             if hasattr(hit, "locked"):
                 act_lock = menu.addAction("Lock Position")
                 act_lock.setCheckable(True)
                 act_lock.setChecked(bool(hit.locked))
 
-                def _toggle_lock(chk: bool, item: object = hit, k: str | None = kind, del_act=act_del) -> None:
+                def _toggle_lock(
+                    chk: bool,
+                    item: object = hit,
+                    k: str | None = kind,
+                    del_act=act_del,
+                    front_act=act_front,
+                    back_act=act_back,
+                ) -> None:
                     old_locked = bool(item.locked)
                     item.locked = bool(chk)
                     del_act.setEnabled(not bool(chk))
+                    front_act.setEnabled(not bool(chk))
+                    back_act.setEnabled(not bool(chk))
                     if k is not None and old_locked != item.locked:
                         self.annotationModified.emit(self.page_idx, k, item, "locked", old_locked, item.locked)
                     self.update()

@@ -2027,7 +2027,7 @@ class MainWindow(QMainWindow):
     def _on_selection_z_order(self, direction: str) -> None:
         tab = self.current_tab()
         pw, item, kind = self._selected_item_context(tab)
-        if tab is None or pw is None or item is None or kind is None:
+        if tab is None or pw is None or item is None or kind is None or getattr(item, "locked", False):
             return
         _, lst = pw._store_for_overlay_item(item)
         if lst is None or item not in lst:

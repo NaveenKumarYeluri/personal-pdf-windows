@@ -1872,10 +1872,13 @@ def test_canvas_rotation_handle_rotates_stamp_syncs_bar_and_undoes(qtbot):
     QTest.mouseRelease(pw0, Qt.LeftButton, Qt.ShiftModifier, p_bottom)
     assert abs(stp.rotation % 15.0) < 1e-4
 
-    # Locked stamp disables rotation handle hit-testing
+    # Locked stamp disables rotation handle hit-testing and Z-order controls
     win.ribbon.selection_bar.btn_lock.click()
     assert pw0._hit_overlay_item(hx2, hy2)[1] != "rotate"
+    assert not win.ribbon.selection_bar.order_wrap.isEnabled()
+    win._on_selection_z_order("back")
     win.ribbon.selection_bar.btn_lock.click()
+    assert win.ribbon.selection_bar.order_wrap.isEnabled()
 
     # Undo reverts lock toggles and both rotation drags back to original angle
     win.undo()

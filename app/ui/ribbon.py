@@ -344,6 +344,7 @@ class SelectionPropertiesBar(QFrame):
                 self.color_wrap,
                 self.opacity_wrap,
                 self.angle_wrap,
+                self.order_wrap,
                 self.btn_props,
                 self.btn_delete,
             ):
