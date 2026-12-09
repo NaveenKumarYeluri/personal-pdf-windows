@@ -4218,6 +4218,61 @@ def test_find_replace_dialog_f3_shift_f3_shortcuts(qtbot):
     fr.close()
 
 
+def test_shift_resize_locks_aspect_ratio_for_images_and_shapes(qtbot):
+    from app.core.models import ShapeItem, StampItem
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.new_blank_pdf()
+    pw0 = tab.page_widgets[0]
+
+    # 2:1 image stamp resized horizontally with Shift keeps 2:1 aspect ratio
+    stp = StampItem(page_idx=0, kind="image", rect=(50.0, 50.0, 150.0, 100.0))
+    tab.engine.stamps[0] = [stp]
+    pw0.selected_item = stp
+    grab = pw0._to_display_pt(150.0, 100.0).toPoint()
+    move_to = pw0._to_display_pt(250.0, 102.0).toPoint()
+    QTest.mousePress(pw0, Qt.LeftButton, Qt.ShiftModifier, grab)
+    QTest.mouseMove(pw0, move_to)
+    # Use direct sendEvent with ShiftModifier for deterministic modifier check
+    from PySide6.QtGui import QMouseEvent
+    ev = QMouseEvent(
+        QMouseEvent.MouseMove,
+        QPointF(move_to),
+        pw0.mapToGlobal(move_to),
+        Qt.NoButton,
+        Qt.LeftButton,
+        Qt.ShiftModifier,
+    )
+    QApplication.sendEvent(pw0, ev)
+    QTest.mouseRelease(pw0, Qt.LeftButton, Qt.ShiftModifier, move_to)
+    w = stp.rect[2] - stp.rect[0]
+    h = stp.rect[3] - stp.rect[1]
+    assert abs((w / h) - 2.0) < 0.08
+
+    # Square shape resized vertically with Shift keeps 1:1 aspect ratio
+    sh = ShapeItem(page_idx=0, shape_type="rect", rect=(60.0, 180.0, 140.0, 260.0))
+    tab.engine.shapes[0] = [sh]
+    pw0.selected_item = sh
+    grab_s = pw0._to_display_pt(140.0, 260.0).toPoint()
+    move_s = pw0._to_display_pt(145.0, 320.0).toPoint()
+    QTest.mousePress(pw0, Qt.LeftButton, Qt.ShiftModifier, grab_s)
+    ev2 = QMouseEvent(
+        QMouseEvent.MouseMove,
+        QPointF(move_s),
+        pw0.mapToGlobal(move_s),
+        Qt.NoButton,
+        Qt.LeftButton,
+        Qt.ShiftModifier,
+    )
+    QApplication.sendEvent(pw0, ev2)
+    QTest.mouseRelease(pw0, Qt.LeftButton, Qt.ShiftModifier, move_s)
+    sw = sh.rect[2] - sh.rect[0]
+    sh_h = sh.rect[3] - sh.rect[1]
+    assert abs(sw - sh_h) < 3.0
+
+
 
 
 

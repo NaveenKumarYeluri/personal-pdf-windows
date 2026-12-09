@@ -809,6 +809,33 @@ class PDFPageWidget(QWidget):
 
         super().mousePressEvent(event)
 
+    @staticmethod
+    def _compute_resized_rect(
+        ox0: float,
+        oy0: float,
+        ox1: float,
+        oy1: float,
+        dx: float,
+        dy: float,
+        max_x: float,
+        max_y: float,
+        min_w: float,
+        min_h: float,
+        keep_aspect: bool = False,
+    ) -> tuple[float, float, float, float]:
+        nx1 = max(ox0 + min_w, min(max_x, ox1 + dx))
+        ny1 = max(oy0 + min_h, min(max_y, oy1 + dy))
+        if keep_aspect:
+            ow = max(1e-3, ox1 - ox0)
+            oh = max(1e-3, oy1 - oy0)
+            scale = (nx1 - ox0) / ow if abs(dx) >= abs(dy) else (ny1 - oy0) / oh
+            max_scale = min((max_x - ox0) / ow, (max_y - oy0) / oh)
+            min_scale = max(min_w / ow, min_h / oh)
+            scale = max(min_scale, min(max_scale, scale))
+            nx1 = ox0 + ow * scale
+            ny1 = oy0 + oh * scale
+        return (ox0, oy0, nx1, ny1)
+
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         if self._panning and self._pan_last_global is not None:
             cur_g = event.globalPosition()
@@ -878,9 +905,19 @@ class PDFPageWidget(QWidget):
             elif self._drag_mode == "resize_shape" and isinstance(self.selected_item, ShapeItem):
                 nx0, ny0 = min(ox0, ox1), min(oy0, oy1)
                 nx1_orig, ny1_orig = max(ox0, ox1), max(oy0, oy1)
-                nx1 = max(nx0 + 10.0, min(self._page_w_pt, nx1_orig + dx))
-                ny1 = max(ny0 + 10.0, min(self._page_h_pt, ny1_orig + dy))
-                self.selected_item.rect = (nx0, ny0, nx1, ny1)
+                self.selected_item.rect = self._compute_resized_rect(
+                    nx0,
+                    ny0,
+                    nx1_orig,
+                    ny1_orig,
+                    dx,
+                    dy,
+                    self._page_w_pt,
+                    self._page_h_pt,
+                    10.0,
+                    10.0,
+                    keep_aspect=bool(event.modifiers() & Qt.ShiftModifier),
+                )
             elif self._drag_mode == "resize_line_p0" and isinstance(self.selected_item, ShapeItem):
                 nx0 = max(0.0, min(self._page_w_pt, ox0 + dx))
                 ny0 = max(0.0, min(self._page_h_pt, oy0 + dy))
@@ -904,12 +941,23 @@ class PDFPageWidget(QWidget):
                 self.update()
                 return
             elif self._drag_mode == "resize":
-                nx1 = max(ox0 + 20.0, min(self._page_w_pt, ox1 + dx))
-                ny1 = max(oy0 + 16.0, min(self._page_h_pt, oy1 + dy))
-                self.selected_item.rect = (ox0, oy0, nx1, ny1)
+                new_rect = self._compute_resized_rect(
+                    ox0,
+                    oy0,
+                    ox1,
+                    oy1,
+                    dx,
+                    dy,
+                    self._page_w_pt,
+                    self._page_h_pt,
+                    20.0,
+                    16.0,
+                    keep_aspect=bool(event.modifiers() & Qt.ShiftModifier),
+                )
+                self.selected_item.rect = new_rect
                 if isinstance(self.selected_item, StampItem) and self.selected_item.kind in ("stamp", "watermark"):
                     orig_h = max(12.0, oy1 - oy0)
-                    new_h = max(16.0, ny1 - oy0)
+                    new_h = max(16.0, new_rect[3] - oy0)
                     self.selected_item.font_size = max(
                         8.0, min(160.0, round(self._drag_orig_font_size * (new_h / orig_h), 1))
                     )
