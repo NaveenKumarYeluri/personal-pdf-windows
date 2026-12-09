@@ -4327,3 +4327,17 @@ def test_split_dialog_live_range_validation_and_file_count(qtbot):
     assert "3 PDF file(s)" in dlg.lbl_range_status.text()
 
 
+def test_ribbon_page_input_ignores_non_numeric_text(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.load_sample_pdf()
+    win.go_to_page(1)
+    assert win.ribbon.page_input.text() == "2"
+
+    for bad in ("abc", "-", "+"):
+        win.ribbon.page_input.setText(bad)
+        win.ribbon._commit_page_input()
+        assert win.ribbon.page_input.text() == "2"
+        assert win.current_tab().current_page == 1
+
+

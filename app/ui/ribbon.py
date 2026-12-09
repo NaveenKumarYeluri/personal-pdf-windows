@@ -642,7 +642,12 @@ class RibbonHeader(QWidget):
         if not txt or self._total_pages <= 0:
             self.page_input.setText(str(self._current_page_one))
             return
-        target = min(max(1, int(txt)), self._total_pages)
+        try:
+            parsed = int(txt)
+        except ValueError:
+            self.page_input.setText(str(self._current_page_one))
+            return
+        target = min(max(1, parsed), self._total_pages)
         self.page_input.setText(str(target))
         self.pageJumpRequested.emit(target - 1)
         self.page_input.clearFocus()
