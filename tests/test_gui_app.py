@@ -3113,7 +3113,15 @@ def test_overlay_arrow_nudging_duplicate_and_cross_tab_copy_paste(qtbot):
     pasted = tab2.engine.shapes[0][0]
     assert pasted.item_id != sh.item_id
     assert pasted.color_hex == "#2563eb"
+    assert pasted.rect == (60.0, 60.0, 140.0, 110.0)
     assert tab2.page_widgets[0].selected_item is pasted
+
+    # Same-page copy/paste offsets +16pt so the copy stays distinct from the original
+    win._shortcut_copy()
+    win._shortcut_paste()
+    assert len(tab2.engine.shapes[0]) == 2
+    assert tab2.engine.shapes[0][1].rect == (76.0, 76.0, 156.0, 126.0)
+    win.undo()
 
     win.undo()
     assert tab2.engine.shapes.get(0, []) == []

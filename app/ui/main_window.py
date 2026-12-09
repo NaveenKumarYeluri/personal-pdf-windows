@@ -399,6 +399,7 @@ class MainWindow(QMainWindow):
         self._active_editor_page: PDFPageWidget | None = None
         self._suppress_add_text_revert: bool = False
         self._overlay_clipboard: tuple[str, object] | None = None
+        self._overlay_clipboard_source: tuple[int, int] | None = None
         self._find_replace_dlg: FindReplaceDialog | None = None
         self._right_rail_buttons: list[tuple[QPushButton, str]] = []
         self._right_rail_tab_buttons: dict[int, tuple[QPushButton, str]] = {}
@@ -765,6 +766,7 @@ class MainWindow(QMainWindow):
             _pw, item, kind = self._selected_item_context(tab)
             if item is not None and kind in ("stamp", "shape", "ink", "note", "whiteout", "redact", "textbox"):
                 self._overlay_clipboard = (kind, copy.deepcopy(item))
+                self._overlay_clipboard_source = (id(tab), _pw.page_idx)
                 self.status_bar.showMessage("Copied selected item — press Ctrl+V to paste")
 
     def _shortcut_paste(self) -> None:
@@ -776,7 +778,9 @@ class MainWindow(QMainWindow):
         if tab is None or self._overlay_clipboard is None or tab.engine.page_count <= 0:
             return
         kind, src_item = self._overlay_clipboard
-        self._paste_overlay_item(tab, kind, src_item, tab.current_page, offset=16.0)
+        same_target = self._overlay_clipboard_source == (id(tab), tab.current_page)
+        offset = 16.0 if same_target else 0.0
+        self._paste_overlay_item(tab, kind, src_item, tab.current_page, offset=offset)
 
     def _duplicate_selected_item(self) -> None:
         if self._focused_text_input() is not None:
