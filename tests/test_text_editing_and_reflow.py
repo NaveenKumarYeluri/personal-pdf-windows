@@ -1202,6 +1202,17 @@ def test_qt_html_to_clean_html_preserves_body_decorations_and_entity_quotes():
     assert "&quot;" not in cleaned
 
 
+def test_find_replace_matches_nbsp_without_corrupting_spacer_paragraphs():
+    from app.core.pdf_engine import _replace_in_html_text, compile_text_pattern
+
+    src = "<p>First&nbsp;match here</p><p>&nbsp;</p><p>Second match</p>"
+    pat = compile_text_pattern("First match", case_sensitive=True, whole_word=True)
+    out, hits = _replace_in_html_text(src, pat, "ReplacedPhrase", replace_all=True)
+    assert hits == 1
+    assert "ReplacedPhrase here" in out
+    assert "<p>&nbsp;</p>" in out
+
+
 
 
 

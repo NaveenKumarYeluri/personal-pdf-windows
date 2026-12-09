@@ -95,7 +95,7 @@ def _replace_in_html_text(
                 pos += 1
         else:
             raw_segs.append(tok)
-            ps = html_lib.unescape(tok)
+            ps = html_lib.unescape(tok).replace("\xa0", " ")
             plain_segs.append(ps)
             offsets.append((pos, pos + len(ps)))
             joined_parts.append(ps)
@@ -1767,7 +1767,7 @@ class PDFDocumentEngine:
         for pno in range(self.page_count):
             for blk in self.extract_text_blocks(pno):
                 txt = blk.full_edit_text if blk.full_edit_text is not None else blk.plain_text
-                total += len(pat.findall(txt or ""))
+                total += len(pat.findall((txt or "").replace("\xa0", " ")))
         return total
 
     def replace_text_in_blocks(
