@@ -67,6 +67,23 @@ def parse_page_ranges(range_str: str, total_pages: int) -> list[tuple[int, int]]
     return parsed
 
 
+def _remap_toc_for_page_range(src_toc: list, start0: int, end0: int) -> list[list]:
+    """Filter and rebase 1-based TOC entries falling within 0-based [start0, end0]."""
+    sub_toc: list[list] = []
+    prev_lvl = 0
+    for item in src_toc or []:
+        if not isinstance(item, (list, tuple)) or len(item) < 3:
+            continue
+        p1 = int(item[2])
+        if not (start0 + 1 <= p1 <= end0 + 1):
+            continue
+        lvl = max(1, int(item[0]))
+        safe_lvl = 1 if prev_lvl == 0 else max(1, min(lvl, prev_lvl + 1))
+        sub_toc.append([safe_lvl, str(item[1]), p1 - start0])
+        prev_lvl = safe_lvl
+    return sub_toc
+
+
 def split_pdf_by_ranges(
     pdf_bytes: bytes, range_str: str, base_name: str = "document"
 ) -> list[tuple[str, bytes]]:
@@ -74,12 +91,16 @@ def split_pdf_by_ranges(
     src = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     total_pages = len(src)
     ranges = parse_page_ranges(range_str, total_pages)
+    src_toc = src.get_toc(simple=True) or []
 
     outputs: list[tuple[str, bytes]] = []
     clean_base = re.sub(r"\.pdf$", "", base_name or "document", flags=re.I)
     for start, end in ranges:
         out_doc = pymupdf.open()
         out_doc.insert_pdf(src, from_page=start - 1, to_page=end - 1)
+        sub_toc = _remap_toc_for_page_range(src_toc, start - 1, end - 1)
+        if sub_toc:
+            out_doc.set_toc(sub_toc)
         label = f"page_{start}" if start == end else f"pages_{start}-{end}"
         outputs.append((f"{clean_base}_{label}.pdf", out_doc.tobytes(deflate=True, garbage=3)))
         out_doc.close()
@@ -99,12 +120,16 @@ def split_pdf_every_n(
     if total_pages <= 0:
         src.close()
         raise ValueError("The PDF document contains no pages.")
+    src_toc = src.get_toc(simple=True) or []
     outputs: list[tuple[str, bytes]] = []
     clean_base = re.sub(r"\.pdf$", "", base_name or "document", flags=re.I)
     for start0 in range(0, total_pages, n):
         end0 = min(total_pages - 1, start0 + n - 1)
         out_doc = pymupdf.open()
         out_doc.insert_pdf(src, from_page=start0, to_page=end0)
+        sub_toc = _remap_toc_for_page_range(src_toc, start0, end0)
+        if sub_toc:
+            out_doc.set_toc(sub_toc)
         label = f"page_{start0 + 1}" if start0 == end0 else f"pages_{start0 + 1}-{end0 + 1}"
         outputs.append((f"{clean_base}_{label}.pdf", out_doc.tobytes(deflate=True, garbage=3)))
         out_doc.close()

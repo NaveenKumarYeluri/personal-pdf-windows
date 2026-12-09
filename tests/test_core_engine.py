@@ -744,6 +744,32 @@ def test_long_typed_signature_does_not_clip_right_edge():
     assert im.getpixel((im.width - 1, im.height // 2))[3] == 0
 
 
+def test_split_preserves_and_remaps_outlines():
+    from app.core.document_ops import split_pdf_every_n
+
+    doc = pymupdf.open()
+    for i in range(4):
+        p = doc.new_page(width=400, height=500)
+        p.insert_text((50, 80), f"Page {i + 1}")
+    doc.set_toc([[1, "Sec 1", 1], [1, "Sec 2", 2], [2, "Sub 3", 3], [1, "Sec 4", 4]])
+    raw = doc.tobytes()
+    doc.close()
+
+    by_range = split_pdf_by_ranges(raw, "2-4", "report.pdf")
+    d_r = pymupdf.open(stream=by_range[0][1], filetype="pdf")
+    assert [t[1:] for t in d_r.get_toc(simple=True)] == [["Sec 2", 1], ["Sub 3", 2], ["Sec 4", 3]]
+    d_r.close()
+
+    chunks = split_pdf_every_n(raw, 2, "report.pdf")
+    d0 = pymupdf.open(stream=chunks[0][1], filetype="pdf")
+    d1 = pymupdf.open(stream=chunks[1][1], filetype="pdf")
+    assert [t[1:] for t in d0.get_toc(simple=True)] == [["Sec 1", 1], ["Sec 2", 2]]
+    # Sub 3 was level 2 without a parent in chunk 2 -> re-rooted safely at level 1, page 1
+    assert d1.get_toc(simple=True) == [[1, "Sub 3", 1], [1, "Sec 4", 2]]
+    d0.close()
+    d1.close()
+
+
 
 
 
