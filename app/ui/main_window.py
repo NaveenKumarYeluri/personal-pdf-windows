@@ -678,6 +678,7 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+Home"), self, activated=lambda: self._navigate_page("first"))
         QShortcut(QKeySequence("Ctrl+End"), self, activated=lambda: self._navigate_page("last"))
         QShortcut(QKeySequence("Ctrl+Shift+H"), self, activated=self._highlight_current_selection)
+        QShortcut(QKeySequence("Ctrl+B"), self, activated=self._shortcut_add_bookmark)
         QShortcut(QKeySequence("Ctrl+Tab"), self, activated=lambda: self._cycle_tab(1))
         QShortcut(QKeySequence("Ctrl+Shift+Tab"), self, activated=lambda: self._cycle_tab(-1))
         QShortcut(QKeySequence("Ctrl+Backtab"), self, activated=lambda: self._cycle_tab(-1))
@@ -711,6 +712,17 @@ class MainWindow(QMainWindow):
             self.go_to_page(0)
         elif direction == "last":
             self.go_to_page(total - 1)
+
+    def _shortcut_add_bookmark(self) -> None:
+        fw = self._focused_text_input()
+        if fw is not None:
+            if hasattr(fw, "toggle_bold"):
+                fw.toggle_bold()
+            return
+        tab = self.current_tab()
+        if tab is None or tab.engine.page_count <= 0:
+            return
+        self.sidebar._on_add_bookmark()
 
     def _focus_search(self) -> None:
         self.ribbon.search_input.setFocus()

@@ -4273,6 +4273,38 @@ def test_shift_resize_locks_aspect_ratio_for_images_and_shapes(qtbot):
     assert abs(sw - sh_h) < 3.0
 
 
+def test_ctrl_b_adds_bookmark_outside_editor_and_toggles_bold_in_editor(qtbot, monkeypatch):
+    from PySide6.QtGui import QShortcut
+    from PySide6.QtWidgets import QInputDialog
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.load_sample_pdf()
+    assert tab is not None
+
+    sc_b = [sc for sc in win.findChildren(QShortcut) if sc.key().toString() == "Ctrl+B"]
+    assert len(sc_b) == 1
+
+    # Inside InPlaceTextEditor, Ctrl+B toggles bold instead of adding a bookmark
+    win.set_mode("edit")
+    pw0 = tab.page_widgets[0]
+    blk = next(b for b in tab.engine.extract_text_blocks(0) if not b.is_bold)
+    ed = pw0.open_editor_for_block(blk, is_new=False)
+    ed.setFocus()
+    before_bold = ed.current_format_state()["bold"]
+    sc_b[0].activated.emit()
+    assert ed.current_format_state()["bold"] is (not before_bold)
+    assert tab.engine.custom_bookmarks == []
+    pw0.cancel_active_editor()
+
+    # Outside text inputs, Ctrl+B opens Add Bookmark for current page
+    win.go_to_page(1)
+    monkeypatch.setattr(QInputDialog, "getText", staticmethod(lambda *a, **kw: ("Shortcut Mark", True)))
+    sc_b[0].activated.emit()
+    assert tab.engine.custom_bookmarks == [("Shortcut Mark", 1)]
+
+
 
 
 
