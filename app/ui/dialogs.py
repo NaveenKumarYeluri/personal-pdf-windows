@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import sys
 import pymupdf
 from PySide6.QtCore import QPoint, QRectF, QSettings, QSize, Qt, Signal
@@ -965,12 +966,42 @@ class SplitDialog(QDialog):
 
         hint = QLabel(f"Document has {total_pages} page(s). Each part creates a separate PDF file.")
         hint.setWordWrap(True)
+        self.lbl_range_status = QLabel()
+        self.lbl_range_status.setWordWrap(True)
+
+        self.ranges_input.textChanged.connect(self._update_range_feedback)
+        self.rb_ranges.toggled.connect(self._update_range_feedback)
+        self.rb_every_n.toggled.connect(self._update_range_feedback)
+        self.every_n_spin.valueChanged.connect(self._update_range_feedback)
 
         form.addRow(self.rb_ranges, self.ranges_input)
         form.addRow(self.rb_every_n, self.every_n_spin)
         form.addRow(hint)
+        form.addRow(self.lbl_range_status)
 
         form.addRow(_make_ok_cancel_buttons(self._validate_and_accept, self.reject, "Split & Save"))
+        self._update_range_feedback()
+
+    def _update_range_feedback(self) -> None:
+        if self.is_every_n_mode():
+            n = self.every_n_value()
+            files = math.ceil(self.total_pages / max(1, n)) if self.total_pages > 0 else 0
+            self.lbl_range_status.setStyleSheet("font-size: 11px; color: #16a34a;")
+            self.lbl_range_status.setText(f"Will create {files} PDF file(s) ({n} page(s) per part).")
+            return
+        txt = self.ranges_input.text().strip()
+        if not txt:
+            self.lbl_range_status.setStyleSheet("font-size: 11px;")
+            self.lbl_range_status.setText(f"Enter comma-separated ranges (1-{max(1, self.total_pages)}).")
+            return
+        try:
+            parts = parse_page_ranges(txt, self.total_pages)
+        except ValueError as err:
+            self.lbl_range_status.setStyleSheet("font-size: 11px; color: #dc2626;")
+            self.lbl_range_status.setText(str(err))
+            return
+        self.lbl_range_status.setStyleSheet("font-size: 11px; color: #16a34a;")
+        self.lbl_range_status.setText(f"Valid: will create {len(parts)} PDF file(s).")
 
     def is_every_n_mode(self) -> bool:
         return self.rb_every_n.isChecked()

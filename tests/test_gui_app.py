@@ -4305,8 +4305,25 @@ def test_ctrl_b_adds_bookmark_outside_editor_and_toggles_bold_in_editor(qtbot, m
     assert tab.engine.custom_bookmarks == [("Shortcut Mark", 1)]
 
 
+def test_split_dialog_live_range_validation_and_file_count(qtbot):
+    from app.ui.dialogs import SplitDialog
 
+    dlg = SplitDialog(10)
+    qtbot.addWidget(dlg)
 
+    assert "1-10" in dlg.lbl_range_status.text()
 
+    dlg.ranges_input.setText("1-3, 5, 8-10")
+    assert "3 PDF file(s)" in dlg.lbl_range_status.text()
+
+    dlg.ranges_input.setText("1-99")
+    assert "exceeds document total pages" in dlg.lbl_range_status.text().lower()
+
+    dlg.ranges_input.setText("5-2")
+    assert "invalid" in dlg.lbl_range_status.text().lower() or "start" in dlg.lbl_range_status.text().lower()
+
+    dlg.rb_every_n.setChecked(True)
+    dlg.every_n_spin.setValue(4)
+    assert "3 PDF file(s)" in dlg.lbl_range_status.text()
 
 
