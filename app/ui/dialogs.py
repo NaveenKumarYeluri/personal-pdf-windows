@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import math
+import os
 import sys
 import pymupdf
 from PySide6.QtCore import QPoint, QRectF, QSettings, QSize, Qt, Signal
@@ -1020,16 +1021,24 @@ class SplitDialog(QDialog):
 
 
 class MergeDialog(QDialog):
-    def __init__(self, current_name: str | None = None, parent: QWidget | None = None):
+    def __init__(
+        self,
+        current_name: str | None = None,
+        parent: QWidget | None = None,
+        current_page_count: int | None = None,
+    ):
         super().__init__(parent)
         self.setWindowTitle("Combine & Merge PDFs")
         self.resize(520, 380)
         self.file_paths: list[str] = []
+        self._page_counts: list[int] = []
+        self._current_page_count = current_page_count
 
         root = QVBoxLayout(self)
         if current_name:
             self.chk_include_current = QCheckBox(f"Include currently open document ({current_name}) first")
             self.chk_include_current.setChecked(True)
+            self.chk_include_current.toggled.connect(self._update_summary)
             root.addWidget(self.chk_include_current)
         else:
             self.chk_include_current = None
@@ -1049,32 +1058,102 @@ class MergeDialog(QDialog):
 
         self.list_widget = QListWidget()
         root.addWidget(self.list_widget)
+        QShortcut(QKeySequence(Qt.Key_Delete), self.list_widget, activated=self._remove_selected, context=Qt.WidgetShortcut)
+        QShortcut(QKeySequence(Qt.Key_Backspace), self.list_widget, activated=self._remove_selected, context=Qt.WidgetShortcut)
+
+        self.lbl_summary = QLabel()
+        self.lbl_summary.setStyleSheet("font-size: 11px;")
+        root.addWidget(self.lbl_summary)
+        self._update_summary()
 
         root.addWidget(_make_ok_cancel_buttons(self._validate_and_accept, self.reject, "Merge PDFs"))
 
+    @staticmethod
+    def _inspect_pdf(path: str) -> tuple[bool, int, str]:
+        """Verify that path is a readable, unencrypted PDF and return (ok, page_count, error)."""
+        try:
+            doc = pymupdf.open(path)
+        except Exception as err:
+            return False, 0, str(err)
+        try:
+            if not doc.is_pdf:
+                return False, 0, "Not a valid PDF file"
+            if doc.needs_pass:
+                return False, 0, "Password-protected PDF (unlock before merging)"
+            return True, len(doc), ""
+        finally:
+            doc.close()
+
+    def add_file_paths(self, paths: list[str], show_warnings: bool = True) -> list[tuple[str, str]]:
+        """Validate and append PDF files to the merge list, returning any (path, reason) skipped."""
+        skipped: list[tuple[str, str]] = []
+        sync_counts = len(self._page_counts) == len(self.file_paths)
+        for p in paths:
+            ok, n_pages, err = self._inspect_pdf(p)
+            if not ok:
+                skipped.append((p, err))
+                continue
+            self.file_paths.append(p)
+            if sync_counts:
+                self._page_counts.append(n_pages)
+            lbl = f"{os.path.basename(p)} ({n_pages} page{'s' if n_pages != 1 else ''}) — {p}"
+            self.list_widget.addItem(lbl)
+        self._update_summary()
+        if skipped and show_warnings:
+            details = "\n".join(f"• {os.path.basename(fp)}: {reason}" for fp, reason in skipped)
+            QMessageBox.warning(self, "Combine PDFs", f"Skipped unreadable or encrypted file(s):\n{details}")
+        return skipped
+
     def _add_files(self) -> None:
         paths, _ = QFileDialog.getOpenFileNames(self, "Select PDF Files to Merge", "", "PDF Files (*.pdf)")
-        for p in paths:
-            self.file_paths.append(p)
-            self.list_widget.addItem(p)
+        if paths:
+            self.add_file_paths(paths)
 
     def _move(self, delta: int) -> None:
         row = self.list_widget.currentRow()
         target = row + delta
         if row < 0 or not (0 <= target < self.list_widget.count()):
             return
+        sync_counts = len(self._page_counts) == len(self.file_paths)
         it = self.list_widget.takeItem(row)
         self.list_widget.insertItem(target, it)
         self.list_widget.setCurrentRow(target)
         path = self.file_paths.pop(row)
         self.file_paths.insert(target, path)
+        if sync_counts:
+            cnt = self._page_counts.pop(row)
+            self._page_counts.insert(target, cnt)
 
     def _remove_selected(self) -> None:
         row = self.list_widget.currentRow()
         if row < 0:
             return
+        sync_counts = len(self._page_counts) == len(self.file_paths)
         self.list_widget.takeItem(row)
         self.file_paths.pop(row)
+        if sync_counts:
+            self._page_counts.pop(row)
+        self._update_summary()
+
+    def _update_summary(self) -> None:
+        inc_cur = bool(self.chk_include_current and self.chk_include_current.isChecked())
+        docs = len(self.file_paths) + (1 if inc_cur else 0)
+        if len(self._page_counts) == len(self.file_paths):
+            extra_pages = sum(self._page_counts)
+            cur_pages = (self._current_page_count or 0) if inc_cur else 0
+            total_pages = extra_pages + cur_pages
+            if docs == 0:
+                self.lbl_summary.setText("Add one or more PDF files to combine.")
+            elif inc_cur and self._current_page_count is None:
+                self.lbl_summary.setText(
+                    f"Ready to merge current document + {len(self.file_paths)} file(s) ({extra_pages} added page(s))."
+                )
+            else:
+                self.lbl_summary.setText(
+                    f"Ready to merge {docs} document(s) ({total_pages} total page(s))."
+                )
+        else:
+            self.lbl_summary.setText(f"Ready to merge {docs} document(s).")
 
     def _validate_and_accept(self) -> None:
         has_current = bool(self.chk_include_current and self.chk_include_current.isChecked())

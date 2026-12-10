@@ -2335,7 +2335,7 @@ class MainWindow(QMainWindow):
             self.status_bar.showMessage(f"Rotated Page {cur_page + 1} 90° clockwise")
 
         elif action == "open_merge":
-            dlg = MergeDialog(tab.engine.name, self)
+            dlg = MergeDialog(tab.engine.name, self, current_page_count=tab.engine.page_count)
             if dlg.exec():
                 try:
                     parts = []

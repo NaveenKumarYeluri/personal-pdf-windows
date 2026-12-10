@@ -4515,3 +4515,37 @@ def test_floating_bar_light_text_color_button_stays_high_contrast(qtbot):
     assert "#334155" not in fb.btn_color.styleSheet()
     assert "#1e293b" in fb.btn_color.styleSheet()
 
+
+def test_merge_dialog_displays_page_counts_and_skips_encrypted_or_corrupt(qtbot, tmp_path):
+    from app.core.document_ops import encrypt_pdf_aes256
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import MergeDialog
+
+    sample = create_sample_pdf_bytes()
+    good_pdf = tmp_path / "good.pdf"
+    good_pdf.write_bytes(sample)
+
+    enc_pdf = tmp_path / "locked.pdf"
+    enc_pdf.write_bytes(encrypt_pdf_aes256(sample, "Secret123!"))
+
+    bad_pdf = tmp_path / "corrupt.pdf"
+    bad_pdf.write_bytes(b"not a pdf")
+
+    dlg = MergeDialog(current_name="current.pdf", current_page_count=3)
+    qtbot.addWidget(dlg)
+
+    skipped = dlg.add_file_paths([str(good_pdf), str(enc_pdf), str(bad_pdf)], show_warnings=False)
+    assert len(skipped) == 2
+    assert {fp for fp, _ in skipped} == {str(enc_pdf), str(bad_pdf)}
+    assert dlg.file_paths == [str(good_pdf)]
+    assert "good.pdf (2 pages)" in dlg.list_widget.item(0).text()
+    assert "2 document(s) (5 total page(s))" in dlg.lbl_summary.text()
+
+    dlg.chk_include_current.setChecked(False)
+    assert "1 document(s) (2 total page(s))" in dlg.lbl_summary.text()
+
+    dlg.list_widget.setCurrentRow(0)
+    dlg._remove_selected()
+    assert dlg.file_paths == []
+    assert "Add one or more PDF files" in dlg.lbl_summary.text()
+
