@@ -4370,3 +4370,32 @@ def test_close_tab_releases_working_doc_and_undo_buffers(qtbot):
     assert tab.redo_stack == []
 
 
+def test_pdf_print_dialog_live_range_status_and_system_all_pages(qtbot, monkeypatch):
+    from PySide6.QtPrintSupport import QPrintDialog, QPrinter
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import PdfPrintDialog
+
+    sample = create_sample_pdf_bytes()
+    dlg = PdfPrintDialog(sample, current_page_zero=1, doc_name="sample.pdf")
+    qtbot.addWidget(dlg)
+    try:
+        assert "All 2 page(s)" in dlg.lbl_range_status.text()
+
+        dlg.rb_current.setChecked(True)
+        assert "page 2 of 2" in dlg.lbl_range_status.text().lower()
+
+        dlg.rb_custom.setChecked(True)
+        dlg.range_input.setText("1-2")
+        assert "2 page(s)" in dlg.lbl_range_status.text()
+
+        dlg.range_input.setText("1-99")
+        assert "exceeds document total pages" in dlg.lbl_range_status.text().lower()
+
+        dlg.range_input.setText("1")
+        monkeypatch.setattr(QPrintDialog, "exec", lambda self: (self.printer().setPrintRange(QPrinter.AllPages), 1)[1])
+        dlg._on_system_dialog()
+        assert dlg.rb_all.isChecked()
+        assert "All 2 page(s)" in dlg.lbl_range_status.text()
+    finally:
+        dlg.close_doc()
+

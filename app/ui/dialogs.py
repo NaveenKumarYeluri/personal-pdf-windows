@@ -1600,6 +1600,9 @@ class PdfPrintDialog(QDialog):
             vp.addWidget(rb)
         self.range_input.textChanged.connect(self._refresh_preview)
         vp.addWidget(self.range_input)
+        self.lbl_range_status = QLabel()
+        self.lbl_range_status.setWordWrap(True)
+        vp.addWidget(self.lbl_range_status)
         cv.addWidget(grp_pages)
 
         grp_layout = QGroupBox("Layout")
@@ -1630,6 +1633,7 @@ class PdfPrintDialog(QDialog):
         cv.addWidget(self.btn_cancel)
         root.addWidget(ctrl_wrap)
 
+        self._update_range_status()
         self._update_preview_label()
 
     def _step_preview_page(self, delta: int) -> None:
@@ -1641,7 +1645,37 @@ class PdfPrintDialog(QDialog):
     def _update_preview_label(self) -> None:
         self.lbl_prev_page.setText(f"Page {self.preview.currentPage()} / {max(1, self.preview.pageCount())}")
 
+    def _update_range_status(self) -> None:
+        if self._total_pages <= 0:
+            self.lbl_range_status.setStyleSheet("font-size: 11px;")
+            self.lbl_range_status.setText("")
+            return
+        if self.rb_current.isChecked():
+            self.lbl_range_status.setStyleSheet("font-size: 11px;")
+            self.lbl_range_status.setText(
+                f"Selected page {self._current_page_zero + 1} of {self._total_pages}."
+            )
+            return
+        if self.rb_custom.isChecked():
+            txt = self.range_input.text().strip()
+            if not txt:
+                self.lbl_range_status.setStyleSheet("font-size: 11px;")
+                self.lbl_range_status.setText(f"Enter page numbers/ranges (1-{self._total_pages}).")
+                return
+            try:
+                indices = self._resolve_custom_indices()
+            except ValueError as err:
+                self.lbl_range_status.setStyleSheet("font-size: 11px; color: #dc2626;")
+                self.lbl_range_status.setText(str(err))
+                return
+            self.lbl_range_status.setStyleSheet("font-size: 11px; color: #16a34a;")
+            self.lbl_range_status.setText(f"Selected {len(indices)} page(s).")
+            return
+        self.lbl_range_status.setStyleSheet("font-size: 11px;")
+        self.lbl_range_status.setText(f"All {self._total_pages} page(s) selected.")
+
     def _refresh_preview(self, *_args) -> None:
+        self._update_range_status()
         indices = self._safe_page_indices()
         if indices:
             self._apply_orientation_to_printer(self.printer, indices[0])
@@ -1780,6 +1814,8 @@ class PdfPrintDialog(QDialog):
                 self.range_input.setText(f"{s}-{e}")
             elif self.printer.printRange() == QPrinter.CurrentPage:
                 self.rb_current.setChecked(True)
+            elif self.printer.printRange() == QPrinter.AllPages:
+                self.rb_all.setChecked(True)
             self.copies_spin.setValue(max(1, int(self.printer.copyCount())))
             self.used_system_dialog = True
             self.accept()
