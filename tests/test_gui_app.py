@@ -4446,3 +4446,50 @@ def test_replace_tab_document_releases_old_engine_cache(qtbot):
     assert old_eng._working_doc is None
     assert old_eng._working_bytes_cache is None
 
+
+def test_export_actions_append_missing_default_extensions(qtbot, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+    from app.ui.dialogs import ProtectDialog
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    tab = win.load_sample_pdf()
+    assert tab is not None
+
+    # 1. export_png without extension respects selected JPEG or PNG filter
+    img_base = str(tmp_path / "page_export")
+    monkeypatch.setattr(
+        QFileDialog,
+        "getSaveFileName",
+        staticmethod(lambda *a, **kw: (img_base, "JPEG Image (*.jpg *.jpeg)")),
+    )
+    win._on_tool_action("export_png", {})
+    jpg_out = tmp_path / "page_export.jpg"
+    assert jpg_out.exists()
+    assert jpg_out.read_bytes().startswith(b"\xff\xd8\xff")
+
+    # 2. export_text without extension appends .txt
+    txt_base = str(tmp_path / "notes_dump")
+    monkeypatch.setattr(
+        QFileDialog,
+        "getSaveFileName",
+        staticmethod(lambda *a, **kw: (txt_base, "Text Files (*.txt)")),
+    )
+    win._on_tool_action("export_text", {})
+    txt_out = tmp_path / "notes_dump.txt"
+    assert txt_out.exists()
+    assert "Page 1" in txt_out.read_text(encoding="utf-8")
+
+    # 3. open_protect without extension appends .pdf
+    enc_base = str(tmp_path / "secured_doc")
+    monkeypatch.setattr(ProtectDialog, "exec", lambda self: (self.pw1.setText("Secret12!"), self.pw2.setText("Secret12!"), 1)[2])
+    monkeypatch.setattr(
+        QFileDialog,
+        "getSaveFileName",
+        staticmethod(lambda *a, **kw: (enc_base, "PDF Files (*.pdf)")),
+    )
+    win._on_tool_action("open_protect", {})
+    pdf_out = tmp_path / "secured_doc.pdf"
+    assert pdf_out.exists()
+    assert pdf_out.read_bytes().startswith(b"%PDF")
+

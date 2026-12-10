@@ -2451,6 +2451,7 @@ class MainWindow(QMainWindow):
                     self, "Save Encrypted PDF", f"Protected_{tab.engine.name}", "PDF Files (*.pdf)"
                 )
                 if path:
+                    path = self._ensure_file_suffix(path, ".pdf")
                     try:
                         enc_bytes = encrypt_pdf_aes256(
                             tab.engine.build_final_pdf_bytes(),
@@ -2553,13 +2554,15 @@ class MainWindow(QMainWindow):
 
         elif action == "export_png":
             cur_bytes = tab.engine.build_final_pdf_bytes()
-            path, _ = QFileDialog.getSaveFileName(
+            path, selected_filter = QFileDialog.getSaveFileName(
                 self,
                 "Export Page as Image",
                 f"page_{tab.current_page + 1}.png",
                 "PNG Image (*.png);;JPEG Image (*.jpg *.jpeg)",
             )
             if path:
+                default_ext = ".jpg" if "jpeg" in (selected_filter or "").lower() else ".png"
+                path = self._ensure_file_suffix(path, default_ext, (".png", ".jpg", ".jpeg"))
                 fmt = "jpeg" if path.lower().endswith((".jpg", ".jpeg")) else "png"
                 try:
                     write_bytes_atomic(path, export_page_image(cur_bytes, tab.current_page, dpi=200, fmt=fmt))
@@ -2588,6 +2591,7 @@ class MainWindow(QMainWindow):
             base = os.path.splitext(tab.engine.name)[0]
             path, _ = QFileDialog.getSaveFileName(self, "Export Text", f"{base}.txt", "Text Files (*.txt)")
             if path:
+                path = self._ensure_file_suffix(path, ".txt")
                 try:
                     write_bytes_atomic(path, extract_clean_text(cur_bytes).encode("utf-8"))
                 except Exception as err:
@@ -2759,6 +2763,14 @@ class MainWindow(QMainWindow):
             self.status_bar.showMessage("Updated document metadata")
 
     @staticmethod
+    def _ensure_file_suffix(
+        path: str, suffix: str, valid_suffixes: tuple[str, ...] | None = None
+    ) -> str:
+        """Append default extension when caller omits an expected file suffix."""
+        allowed = valid_suffixes or (suffix,)
+        return path if path.lower().endswith(allowed) else f"{path}{suffix}"
+
+    @staticmethod
     def _finalize_bytes_for_disk(tab: DocumentTab, raw_bytes: bytes) -> bytes:
         pw = tab.engine._password
         if not pw:
@@ -2794,8 +2806,7 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(self, "Save PDF As", suggested, "PDF Files (*.pdf)")
         if not path:
             return False
-        if not path.lower().endswith(".pdf"):
-            path += ".pdf"
+        path = self._ensure_file_suffix(path, ".pdf")
         try:
             out_bytes = tab.engine.build_final_pdf_bytes()
             write_bytes_atomic(path, self._finalize_bytes_for_disk(tab, out_bytes))
