@@ -480,8 +480,10 @@ class InPlaceTextEditor(QTextEdit):
 
     def set_alignment(self, align: str) -> None:
         with self._atomic_format_edit():
-            covers_all = self._selection_covers_all()
             cur = self.textCursor()
+            covers_all = (self.document().blockCount() <= 1) or (
+                cur.hasSelection() and self._selection_covers_all()
+            )
             if not cur.hasSelection():
                 cur.select(QTextCursor.BlockUnderCursor)
             mapping = {

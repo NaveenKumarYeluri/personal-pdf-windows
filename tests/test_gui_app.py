@@ -4399,3 +4399,34 @@ def test_pdf_print_dialog_live_range_status_and_system_all_pages(qtbot, monkeypa
     finally:
         dlg.close_doc()
 
+
+def test_in_place_editor_multi_paragraph_single_align_preserves_block_align(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    tab = win.load_sample_pdf()
+    assert tab is not None
+
+    win.set_mode("edit")
+    pw0 = tab.page_widgets[0]
+    blk = tab.engine.extract_text_blocks(0)[0]
+    ed = pw0.open_editor_for_block(blk, is_new=False)
+    ed.setFocus()
+    ed.selectAll()
+    QTest.keyClicks(ed, "First line")
+    QTest.keyClick(ed, Qt.Key_Return)
+    QTest.keyClicks(ed, "Second line")
+
+    assert ed.document().blockCount() == 2
+    assert ed.pdf_block.align == "left"
+
+    # Aligning only the second paragraph without selecting all must not claim whole-block alignment
+    ed.set_alignment("center")
+    assert ed.pdf_block.align == "left"
+    assert ed.current_format_state()["align"] == "center"
+
+    # Selecting all across both paragraphs and aligning updates whole-block alignment metadata
+    ed.selectAll()
+    ed.set_alignment("right")
+    assert ed.pdf_block.align == "right"
+    pw0.cancel_active_editor()
+
