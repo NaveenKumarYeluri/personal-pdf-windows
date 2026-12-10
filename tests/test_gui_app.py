@@ -4430,3 +4430,19 @@ def test_in_place_editor_multi_paragraph_single_align_preserves_block_align(qtbo
     assert ed.pdf_block.align == "right"
     pw0.cancel_active_editor()
 
+
+def test_replace_tab_document_releases_old_engine_cache(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    tab = win.load_sample_pdf()
+    assert tab is not None
+
+    old_eng = tab.engine
+    _ = old_eng._get_preview_doc()
+    assert old_eng._working_doc is not None
+
+    win._on_tool_action("insert_blank", {})
+    assert tab.engine is not old_eng
+    assert old_eng._working_doc is None
+    assert old_eng._working_bytes_cache is None
+

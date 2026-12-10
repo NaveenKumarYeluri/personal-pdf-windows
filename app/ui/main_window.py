@@ -2675,15 +2675,17 @@ class MainWindow(QMainWindow):
             self._suppress_add_text_revert = False
         if tab is self.current_tab():
             self._hide_floating_bar()
-        old_path = tab.engine.file_path
-        old_name = tab.engine.name
-        prev_pw = tab.engine._password
-        prev_perms = getattr(tab.engine, "_encryption_perms", None)
+        old_engine = tab.engine
+        old_path = old_engine.file_path
+        old_name = old_engine.name
+        prev_pw = old_engine._password
+        prev_perms = getattr(old_engine, "_encryption_perms", None)
         prev_page = tab.current_page
         prev_base_mod = tab.base_modified
-        before_snap = tab.engine.export_snapshot() if record_undo else None
+        before_snap = old_engine.export_snapshot() if record_undo else None
 
         tab.engine = PDFDocumentEngine(new_bytes, name=old_name, file_path=old_path)
+        old_engine.invalidate_cache()
         if prev_pw:
             tab.engine._password = prev_pw
             tab.engine._encryption_perms = prev_perms
