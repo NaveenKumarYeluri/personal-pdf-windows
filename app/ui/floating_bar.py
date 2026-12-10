@@ -172,9 +172,14 @@ class FloatingFormatBar(QFrame):
             self.colorChanged.emit(col.name())
 
     def set_color_preview(self, color_hex: str) -> None:
-        self._current_color = color_hex
+        col = QColor(color_hex or "#000000")
+        if not col.isValid():
+            col = QColor("#000000")
+        self._current_color = col.name()
+        lum = 0.299 * col.red() + 0.587 * col.green() + 0.114 * col.blue()
+        bg_rule = "background-color:#334155; " if lum > 195 else ""
         self.btn_color.setStyleSheet(
-            f"font-weight:700; color:{color_hex}; border-bottom: 3px solid {color_hex};"
+            f"font-weight:700; {bg_rule}color:{self._current_color}; border-bottom: 3px solid {self._current_color};"
         )
 
     def sync_from_state(

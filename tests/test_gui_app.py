@@ -4493,3 +4493,25 @@ def test_export_actions_append_missing_default_extensions(qtbot, tmp_path, monke
     assert pdf_out.exists()
     assert pdf_out.read_bytes().startswith(b"%PDF")
 
+
+def test_floating_bar_light_text_color_button_stays_high_contrast(qtbot):
+    from app.ui.floating_bar import FloatingFormatBar
+
+    fb = FloatingFormatBar()
+    qtbot.addWidget(fb)
+    fb.show()
+
+    fb.set_color_preview("#ffffff")
+    assert "#334155" in fb.btn_color.styleSheet()
+    assert "#ffffff" in fb.btn_color.styleSheet()
+    img_light = fb.btn_color.grab().toImage()
+    assert any(
+        img_light.pixelColor(x, y).lightness() < 100
+        for x in range(img_light.width())
+        for y in range(img_light.height())
+    )
+
+    fb.set_color_preview("#1e293b")
+    assert "#334155" not in fb.btn_color.styleSheet()
+    assert "#1e293b" in fb.btn_color.styleSheet()
+
