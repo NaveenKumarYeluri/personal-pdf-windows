@@ -3278,7 +3278,7 @@ def test_sidebar_bookmark_add_rename_delete_undo_redo(qtbot, monkeypatch):
 
 
 def test_saved_signatures_persist_across_qsettings_and_drag_drop_image(qtbot, tmp_path):
-    from PySide6.QtCore import QMimeData, QUrl
+    from PySide6.QtCore import QMimeData, QPointF, QUrl
     from PySide6.QtGui import QDragEnterEvent, QDropEvent, QImage
     from app.ui.dialogs import SignatureDialog
 
@@ -3316,7 +3316,7 @@ def test_saved_signatures_persist_across_qsettings_and_drag_drop_image(qtbot, tm
 
     mime = QMimeData()
     mime.setUrls([QUrl.fromLocalFile(str(img_path))])
-    pos = win.rect().center()
+    pos = QPointF(win.rect().center())
     drag_ev = QDragEnterEvent(pos, Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier)
     win.dragEnterEvent(drag_ev)
     assert drag_ev.isAccepted()
