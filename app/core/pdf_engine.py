@@ -2768,23 +2768,26 @@ class PDFDocumentEngine:
         if total <= 0 or not self.base_pdf_bytes:
             return 0
 
-        has_overlapping_edit = False
-        for pno, rbs in self.redactions.items():
-            if not rbs:
-                continue
-            edits = self.in_place_edits.get(pno, {})
-            if not edits:
-                continue
-            for rb in rbs:
-                rr = pymupdf.Rect(rb.rect)
-                if any(pymupdf.Rect(op.target_rect or op.orig_rect).intersects(rr) for op in edits.values()):
-                    has_overlapping_edit = True
+        needs_text_bake = False
+        if any(v for v in self.in_place_edits.values()):
+            self._get_preview_doc()
+            for pno, rbs in self.redactions.items():
+                if not rbs:
+                    continue
+                if pno in self._modified_pages:
+                    needs_text_bake = True
                     break
-            if has_overlapping_edit:
-                break
+                edits = self.in_place_edits.get(pno, {})
+                if any(
+                    pymupdf.Rect(op.target_rect or op.orig_rect).intersects(pymupdf.Rect(rb.rect))
+                    for rb in rbs
+                    for op in edits.values()
+                ):
+                    needs_text_bake = True
+                    break
 
         src_bytes = self.base_pdf_bytes
-        if has_overlapping_edit:
+        if needs_text_bake:
             src_bytes = self.build_bytes_with_text_edits(self.base_pdf_bytes)
             self.in_place_edits.clear()
 

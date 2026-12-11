@@ -1213,6 +1213,57 @@ def test_find_replace_matches_nbsp_without_corrupting_spacer_paragraphs():
     assert "<p>&nbsp;</p>" in out
 
 
+def test_apply_pending_redactions_redacts_reflowed_and_cascaded_text():
+    from app.core.models import RedactionBox, TextEditOp
+
+    doc = pymupdf.open()
+    p0 = doc.new_page(width=460, height=300)
+    p0.insert_text((44, 70), "Header top line", fontsize=12)
+    p0.insert_text((44, 150), "SECRET_SHIFT_TOKEN inside lower paragraph.", fontsize=12)
+    p1 = doc.new_page(width=460, height=300)
+    p1.insert_text((44, 80), "Page two body stays visible", fontsize=12)
+    raw = doc.tobytes()
+    doc.close()
+
+    eng = PDFDocumentEngine(raw, "reflow_redact.pdf")
+    blocks0 = eng.extract_text_blocks(0)
+    top_blk = next(b for b in blocks0 if "Header top line" in b.plain_text)
+
+    # Expand the top paragraph enough to push the lower secret paragraph down & onto page 1
+    long_lines = "<br/>".join(f"Expanded line {i}" for i in range(14))
+    eng.set_in_place_edit(
+        TextEditOp(
+            edit_id="ed_grow",
+            page_idx=0,
+            orig_rect=top_blk.rect,
+            target_rect=top_blk.rect,
+            original_text=top_blk.plain_text,
+            original_html=top_blk.html,
+            new_text="\n".join(f"Expanded line {i}" for i in range(14)),
+            new_html=f'<div style="font-family:Arial,sans-serif;font-size:12pt;"><p>{long_lines}</p></div>',
+            font_family="Arial",
+            font_size=12.0,
+            color_hex="#000000",
+            block_id=top_blk.block_id,
+            reflow_enabled=True,
+        )
+    )
+
+    secret_hits = eng.search_text("SECRET_SHIFT_TOKEN")
+    assert len(secret_hits) == 1
+    hit = secret_hits[0]
+    r = hit.rect
+    eng.redactions.setdefault(hit.page_idx, []).append(
+        RedactionBox(page_idx=hit.page_idx, rect=(r[0] - 4, r[1] - 4, r[2] + 4, r[3] + 4))
+    )
+
+    applied = eng.apply_pending_redactions()
+    assert applied == 1
+    assert not eng.search_text("SECRET_SHIFT_TOKEN")
+    assert eng.search_text("Page two body stays visible")
+
+
+
 
 
 
