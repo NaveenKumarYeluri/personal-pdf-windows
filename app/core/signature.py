@@ -27,6 +27,17 @@ def extract_signature_ink_bytes(
         return out.getvalue()
 
     arr = np.array(im, dtype=np.float32)
+    orig_alpha = arr[:, :, 3].copy()
+    has_transparent = bool(np.any(orig_alpha < 32))
+    if has_transparent and float(np.mean(orig_alpha < 32)) > 0.15 and bool(np.any(orig_alpha > 200)):
+        out = io.BytesIO()
+        im.save(out, format="PNG")
+        return out.getvalue()
+
+    if has_transparent:
+        a_norm = orig_alpha[:, :, None] / 255.0
+        arr[:, :, :3] = arr[:, :, :3] * a_norm + 255.0 * (1.0 - a_norm)
+
     h, w, _ = arr.shape
     border_t = max(2, int(min(w, h) * 0.08))
 
@@ -73,6 +84,8 @@ def extract_signature_ink_bytes(
         arr[is_dark, 1] = np.clip(g[is_dark] - 60.0, 0.0, 20.0)
         arr[is_dark, 2] = np.clip(b[is_dark] - 60.0, 0.0, 20.0)
 
+    if has_transparent:
+        alpha[orig_alpha < 16] = 0
     out_arr = np.dstack([np.clip(arr[:, :, :3], 0, 255).astype(np.uint8), alpha])
     out_im = Image.fromarray(out_arr, mode="RGBA")
     buf = io.BytesIO()

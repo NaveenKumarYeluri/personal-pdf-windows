@@ -770,9 +770,38 @@ def test_split_preserves_and_remaps_outlines():
     d1.close()
 
 
+def test_signature_extraction_preserves_transparent_png_alpha():
+    from PIL import ImageDraw
+    import numpy as np
 
+    # 1. Existing transparent PNG signature (zeros in transparent border + ink strokes)
+    im = Image.new("RGBA", (300, 120), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(im)
+    draw.line([(30, 70), (270, 50)], fill=(15, 23, 42, 255), width=8)
+    raw_buf = io.BytesIO()
+    im.save(raw_buf, format="PNG")
 
+    extracted = extract_signature_ink_bytes(raw_buf.getvalue(), remove_bg=True, threshold=215)
+    out = Image.open(io.BytesIO(extracted)).convert("RGBA")
+    arr = np.array(out)
+    assert out.getpixel((0, 0))[3] == 0
+    assert int(arr[:, :, 3].max()) == 255
+    # Ink pixels remain visible near center stroke without turning the background opaque
+    assert float(np.mean(arr[:, :, 3] == 0)) > 0.70
 
+    # 2. White-paper image with small transparent notch/corners still removes paper & preserves hole transparency
+    paper = Image.new("RGBA", (240, 120), (245, 245, 245, 255))
+    p_draw = ImageDraw.Draw(paper)
+    p_draw.rectangle([0, 0, 12, 12], fill=(0, 0, 0, 0))
+    p_draw.line([(40, 60), (200, 60)], fill=(10, 10, 10, 255), width=8)
+    p_buf = io.BytesIO()
+    paper.save(p_buf, format="PNG")
 
+    extracted2 = extract_signature_ink_bytes(p_buf.getvalue(), remove_bg=True, threshold=215)
+    out2 = Image.open(io.BytesIO(extracted2)).convert("RGBA")
+    arr2 = np.array(out2)
+    assert out2.getpixel((5, 5))[3] == 0
+    assert out2.getpixel((120, 20))[3] == 0
+    assert int(arr2[58:63, 60:180, 3].max()) > 180
 
 
