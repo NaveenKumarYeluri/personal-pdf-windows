@@ -126,6 +126,18 @@ class OrganizerDialog(QDialog):
             context=Qt.WidgetWithChildrenShortcut,
             activated=self._delete,
         )
+        QShortcut(
+            QKeySequence("Ctrl+D"),
+            self.grid,
+            context=Qt.WidgetWithChildrenShortcut,
+            activated=self._duplicate,
+        )
+        QShortcut(
+            QKeySequence("Ctrl+A"),
+            self.grid,
+            context=Qt.WidgetWithChildrenShortcut,
+            activated=self.grid.selectAll,
+        )
         root.addWidget(self.grid)
 
         self._populate()
@@ -142,6 +154,7 @@ class OrganizerDialog(QDialog):
             item.setData(Qt.UserRole, {"orig_idx": pno, "rot": 0})
             item.setData(Qt.UserRole + 1, pm)
             self.grid.addItem(item)
+        self._engine.invalidate_cache()
 
     def _selected_rows(self) -> list[int]:
         return sorted({self.grid.row(it) for it in self.grid.selectedItems()})

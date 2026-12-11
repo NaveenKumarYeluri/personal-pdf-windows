@@ -4585,3 +4585,26 @@ def test_ampersand_in_filename_escaped_in_tab_and_recent_menus(qtbot, tmp_path):
     finally:
         settings.setValue("recentFiles", prev_recent)
 
+
+def test_organizer_ctrl_d_select_all_and_engine_cache_release(qtbot):
+    from PySide6.QtGui import QShortcut
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import OrganizerDialog
+
+    dlg = OrganizerDialog(create_sample_pdf_bytes())
+    qtbot.addWidget(dlg)
+    assert dlg._engine._working_doc is None
+    assert dlg.grid.count() == 2
+
+    sc_dup = [sc for sc in dlg.grid.findChildren(QShortcut) if sc.key().toString() == "Ctrl+D"]
+    sc_all = [sc for sc in dlg.grid.findChildren(QShortcut) if sc.key().toString() == "Ctrl+A"]
+    assert len(sc_dup) == 1 and len(sc_all) == 1
+
+    dlg.grid.item(0).setSelected(True)
+    sc_dup[0].activated.emit()
+    assert dlg.grid.count() == 3
+    assert "Copy" in dlg.grid.item(1).text()
+
+    sc_all[0].activated.emit()
+    assert len(dlg.grid.selectedItems()) == 3
+
