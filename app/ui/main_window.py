@@ -986,7 +986,7 @@ class MainWindow(QMainWindow):
         self.welcome_widget.hide()
         self.doc_stack.show()
         self.doc_stack.addWidget(tab)
-        idx = self.tabs.addTab(name)
+        idx = self.tabs.addTab(self._escape_mnemonic(name))
         self.tabs.setTabData(idx, tab)
         self.tabs.setTabToolTip(idx, file_path or name)
         self.tabs.setCurrentIndex(idx)
@@ -1028,7 +1028,7 @@ class MainWindow(QMainWindow):
             grp.hide()
             return
         for fp in paths[:5]:
-            btn = QPushButton(os.path.basename(fp) or fp)
+            btn = QPushButton(self._escape_mnemonic(os.path.basename(fp) or fp))
             btn.setObjectName("PillBtn")
             btn.setToolTip(fp)
             btn.clicked.connect(lambda _chk=False, p=fp: self.open_pdf_path(p))
@@ -1055,9 +1055,14 @@ class MainWindow(QMainWindow):
         self._sync_recent_ui([])
         self.status_bar.showMessage("Cleared recent files list")
 
+    @staticmethod
+    def _escape_mnemonic(text: str) -> str:
+        """Escape single ampersands so Qt labels, tabs, and menus do not render mnemonics."""
+        return (text or "").replace("&", "&&")
+
     def _set_tab_dirty(self, tab: DocumentTab, dirty: bool = True) -> None:
         tab.dirty = dirty
-        title = f"* {tab.engine.name}" if dirty else tab.engine.name
+        title = self._escape_mnemonic(f"* {tab.engine.name}" if dirty else tab.engine.name)
         for i in range(self.tabs.count()):
             if self.tabs.tabData(i) is tab:
                 self.tabs.setTabText(i, title)

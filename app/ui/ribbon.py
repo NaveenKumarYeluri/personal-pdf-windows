@@ -598,7 +598,7 @@ class RibbonHeader(QWidget):
             empty.setEnabled(False)
             return
         for fp in paths:
-            act = self.recent_menu.addAction(fp)
+            act = self.recent_menu.addAction(fp.replace("&", "&&"))
             act.triggered.connect(lambda _chk=False, p=fp: self.recentFileClicked.emit(p))
         self.recent_menu.addSeparator()
         self.recent_menu.addAction("Clear Recent Files", self.clearRecentClicked.emit)

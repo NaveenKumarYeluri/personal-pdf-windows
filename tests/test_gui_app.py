@@ -4549,3 +4549,39 @@ def test_merge_dialog_displays_page_counts_and_skips_encrypted_or_corrupt(qtbot,
     assert dlg.file_paths == []
     assert "Add one or more PDF files" in dlg.lbl_summary.text()
 
+
+def test_ampersand_in_filename_escaped_in_tab_and_recent_menus(qtbot, tmp_path):
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QPushButton
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    settings = QSettings("Personal", "Personal PDF Suite")
+    prev_recent = settings.value("recentFiles", [])
+    try:
+        sub = tmp_path / "R&D"
+        sub.mkdir()
+        pdf_path = sub / "Q&A_Report.pdf"
+        pdf_path.write_bytes(create_sample_pdf_bytes())
+
+        win = MainWindow()
+        qtbot.addWidget(win)
+        tab = win.open_pdf_path(str(pdf_path))
+        assert tab is not None
+        assert win.tabs.tabText(0) == "Q&&A_Report.pdf"
+        win._set_tab_dirty(tab, True)
+        assert win.tabs.tabText(0) == "* Q&&A_Report.pdf"
+
+        recent_acts = [a for a in win.ribbon.recent_menu.actions() if "Q&&A_Report.pdf" in a.text()]
+        assert len(recent_acts) == 1
+        assert "R&&D" in recent_acts[0].text()
+
+        recent_btns = [
+            b
+            for b in win._welcome_recent_group.findChildren(QPushButton)
+            if b.text() == "Q&&A_Report.pdf"
+        ]
+        assert len(recent_btns) == 1
+        assert recent_btns[0].toolTip() == str(pdf_path)
+    finally:
+        settings.setValue("recentFiles", prev_recent)
+
