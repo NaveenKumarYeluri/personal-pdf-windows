@@ -4608,3 +4608,27 @@ def test_organizer_ctrl_d_select_all_and_engine_cache_release(qtbot):
     sc_all[0].activated.emit()
     assert len(dlg.grid.selectedItems()) == 3
 
+
+def test_ctrl_plus_and_ctrl_2_zoom_shortcuts(qtbot):
+    from PySide6.QtGui import QShortcut
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.load_sample_pdf()
+    assert tab is not None
+
+    win.set_zoom_mode("100%")
+    assert abs(tab.zoom - 1.0) < 1e-4
+
+    sc_plus = [sc for sc in win.findChildren(QShortcut) if sc.key().toString() == "Ctrl++"]
+    sc_fit_page = [sc for sc in win.findChildren(QShortcut) if sc.key().toString() == "Ctrl+2"]
+    assert len(sc_plus) == 1 and len(sc_fit_page) == 1
+
+    sc_plus[0].activated.emit()
+    assert tab.zoom > 1.1
+
+    sc_fit_page[0].activated.emit()
+    assert tab.zoom_mode == "Fit Page"
+    assert win.ribbon.btn_zoom_mode.text() == "Fit Page"
+
