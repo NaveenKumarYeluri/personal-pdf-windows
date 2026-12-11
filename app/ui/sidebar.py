@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QPoint, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QIcon, QImage, QKeySequence, QPainter, QPen, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -77,6 +77,18 @@ class SidebarPanel(QFrame):
         self.outline_list.itemClicked.connect(self._on_outline_clicked)
         self.outline_list.setContextMenuPolicy(Qt.CustomContextMenu)
         self.outline_list.customContextMenuRequested.connect(self._on_outline_context_menu)
+        QShortcut(
+            QKeySequence(Qt.Key_Delete),
+            self.outline_list,
+            context=Qt.WidgetWithChildrenShortcut,
+            activated=self._delete_selected_bookmark,
+        )
+        QShortcut(
+            QKeySequence(Qt.Key_Backspace),
+            self.outline_list,
+            context=Qt.WidgetWithChildrenShortcut,
+            activated=self._delete_selected_bookmark,
+        )
         ov.addWidget(self.outline_list)
         self.tabs.addTab(outline_wrap, "Outline")
 
@@ -475,7 +487,21 @@ class SidebarPanel(QFrame):
                 self.refresh_outline()
                 self.bookmarkRenamed.emit(old_title, new_title.strip(), pno)
         elif chosen is act_del:
-            self._last_bookmarks_before = list(self._engine.custom_bookmarks)
-            title, pno = self._engine.custom_bookmarks.pop(bm_idx)
-            self.refresh_outline()
-            self.bookmarkRemoved.emit(title, pno)
+            self._delete_bookmark_at(bm_idx)
+
+    def _delete_bookmark_at(self, bm_idx: int) -> bool:
+        if self._engine is None or not (0 <= bm_idx < len(self._engine.custom_bookmarks)):
+            return False
+        self._last_bookmarks_before = list(self._engine.custom_bookmarks)
+        title, pno = self._engine.custom_bookmarks.pop(bm_idx)
+        self.refresh_outline()
+        self.bookmarkRemoved.emit(title, pno)
+        return True
+
+    def _delete_selected_bookmark(self) -> None:
+        item = self.outline_list.currentItem()
+        if item is None:
+            return
+        bm_idx = item.data(Qt.UserRole + 1)
+        if isinstance(bm_idx, int):
+            self._delete_bookmark_at(bm_idx)

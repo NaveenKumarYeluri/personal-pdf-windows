@@ -4632,3 +4632,35 @@ def test_ctrl_plus_and_ctrl_2_zoom_shortcuts(qtbot):
     assert tab.zoom_mode == "Fit Page"
     assert win.ribbon.btn_zoom_mode.text() == "Fit Page"
 
+
+def test_sidebar_outline_delete_key_removes_custom_bookmark_with_undo(qtbot, monkeypatch):
+    from PySide6.QtGui import QShortcut
+    from PySide6.QtWidgets import QInputDialog
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.load_sample_pdf()
+    assert tab is not None
+
+    win._toggle_sidebar_tab(1)
+    monkeypatch.setattr(QInputDialog, "getText", staticmethod(lambda *a, **kw: ("Key Bookmark", True)))
+    win.sidebar._on_add_bookmark()
+    assert tab.engine.custom_bookmarks == [("Key Bookmark", 0)]
+    assert win.sidebar.outline_list.count() >= 1
+
+    win.sidebar.outline_list.setCurrentRow(0)
+    sc_del = [
+        sc
+        for sc in win.sidebar.outline_list.findChildren(QShortcut)
+        if sc.key().toString() in ("Del", "Delete")
+    ]
+    assert len(sc_del) == 1
+    sc_del[0].activated.emit()
+    assert tab.engine.custom_bookmarks == []
+
+    win.undo()
+    assert tab.engine.custom_bookmarks == [("Key Bookmark", 0)]
+    win.redo()
+    assert tab.engine.custom_bookmarks == []
+
