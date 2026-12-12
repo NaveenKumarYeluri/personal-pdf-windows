@@ -103,6 +103,18 @@ class SidebarPanel(QFrame):
         self.annot_list.itemClicked.connect(self._on_annot_clicked)
         self.annot_list.setContextMenuPolicy(Qt.CustomContextMenu)
         self.annot_list.customContextMenuRequested.connect(self._on_annot_context_menu)
+        QShortcut(
+            QKeySequence(Qt.Key_Delete),
+            self.annot_list,
+            context=Qt.WidgetWithChildrenShortcut,
+            activated=self._delete_selected_annotation,
+        )
+        QShortcut(
+            QKeySequence(Qt.Key_Backspace),
+            self.annot_list,
+            context=Qt.WidgetWithChildrenShortcut,
+            activated=self._delete_selected_annotation,
+        )
         av.addWidget(self.annot_list)
         self.tabs.addTab(annot_wrap, "Notes")
 
@@ -442,8 +454,7 @@ class SidebarPanel(QFrame):
         menu = QMenu(self)
         act_jump = menu.addAction("Go to Item")
         act_del = menu.addAction("Delete")
-        if kind in ("stamp", "textbox", "whiteout", "redact", "note") and getattr(payload, "locked", False):
-            act_del.setEnabled(False)
+        act_del.setEnabled(self._can_delete_annotation(kind, payload))
         chosen = menu.exec(self.annot_list.mapToGlobal(pos))
         if chosen is act_jump:
             if rect is not None:
@@ -451,6 +462,29 @@ class SidebarPanel(QFrame):
             else:
                 self.pageSelected.emit(pno)
         elif chosen is act_del:
+            self.annotationDeleteRequested.emit(pno, kind, payload)
+
+    @staticmethod
+    def _can_delete_annotation(kind: str, payload: object) -> bool:
+        if not kind:
+            return False
+        if kind in ("stamp", "textbox", "whiteout", "redact", "note") and getattr(payload, "locked", False):
+            return False
+        return True
+
+    def _delete_selected_annotation(self) -> None:
+        if self._engine is None:
+            return
+        item = self.annot_list.currentItem()
+        if item is None:
+            return
+        pno = item.data(Qt.UserRole)
+        meta = item.data(Qt.UserRole + 1)
+        if not isinstance(pno, int) or not isinstance(meta, dict):
+            return
+        kind = str(meta.get("kind") or "")
+        payload = meta.get("payload")
+        if self._can_delete_annotation(kind, payload):
             self.annotationDeleteRequested.emit(pno, kind, payload)
 
     def _on_add_bookmark(self) -> None:

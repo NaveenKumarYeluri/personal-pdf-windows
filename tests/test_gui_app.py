@@ -4749,3 +4749,41 @@ def test_find_replace_dialog_clears_stale_status_and_handles_empty_query(qtbot):
     dlg.chk_case.setChecked(True)
     assert dlg.lbl_status.text() == ""
 
+
+def test_sidebar_annot_list_delete_key_removes_unlocked_and_skips_locked(qtbot):
+    from PySide6.QtGui import QShortcut
+    from app.core.models import StickyNote
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.load_sample_pdf()
+    assert tab is not None
+
+    n_locked = StickyNote(page_idx=0, x=80.0, y=80.0, text="Locked note", locked=True)
+    n_free = StickyNote(page_idx=0, x=140.0, y=140.0, text="Removable note", locked=False)
+    tab.engine.sticky_notes[0] = [n_locked, n_free]
+    win._toggle_sidebar_tab(2)
+    win.sidebar.refresh_annotations()
+    assert win.sidebar.annot_list.count() == 2
+
+    sc_del = [
+        sc
+        for sc in win.sidebar.annot_list.findChildren(QShortcut)
+        if sc.key().toString() in ("Del", "Delete")
+    ]
+    assert len(sc_del) == 1
+
+    # Row 0 is locked -> Delete key does nothing
+    win.sidebar.annot_list.setCurrentRow(0)
+    sc_del[0].activated.emit()
+    assert len(tab.engine.sticky_notes[0]) == 2
+
+    # Row 1 is unlocked -> Delete key removes it with Undo/Redo support
+    win.sidebar.annot_list.setCurrentRow(1)
+    sc_del[0].activated.emit()
+    assert tab.engine.sticky_notes[0] == [n_locked]
+
+    win.undo()
+    assert tab.engine.sticky_notes[0] == [n_locked, n_free]
+
