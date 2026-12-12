@@ -4893,3 +4893,33 @@ def test_ribbon_action_buttons_track_open_tab_and_undo_redo_state(qtbot):
     assert not win.ribbon.btn_undo.isEnabled()
     assert not win.ribbon.btn_redo.isEnabled()
 
+
+def test_pdf_print_dialog_preview_buttons_track_page_bounds(qtbot):
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import PdfPrintDialog
+
+    dlg = PdfPrintDialog(create_sample_pdf_bytes(), current_page_zero=0, doc_name="sample.pdf")
+    qtbot.addWidget(dlg)
+    dlg.show()
+    QApplication.processEvents()
+    try:
+        # 2-page sample starts at page 1 of 2: Prev disabled, Next enabled
+        assert dlg.preview.pageCount() == 2
+        assert dlg.preview.currentPage() == 1
+        assert not dlg.btn_prev_p.isEnabled()
+        assert dlg.btn_next_p.isEnabled()
+
+        dlg._step_preview_page(1)
+        assert dlg.preview.currentPage() == 2
+        assert dlg.btn_prev_p.isEnabled()
+        assert not dlg.btn_next_p.isEnabled()
+
+        # Switching to Current Page yields a 1-page preview with both navigation buttons disabled
+        dlg.rb_current.setChecked(True)
+        QApplication.processEvents()
+        assert dlg.preview.pageCount() == 1
+        assert not dlg.btn_prev_p.isEnabled()
+        assert not dlg.btn_next_p.isEnabled()
+    finally:
+        dlg.close_doc()
+

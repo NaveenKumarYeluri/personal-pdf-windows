@@ -1775,7 +1775,11 @@ class PdfPrintDialog(QDialog):
         self._update_preview_label()
 
     def _update_preview_label(self) -> None:
-        self.lbl_prev_page.setText(f"Page {self.preview.currentPage()} / {max(1, self.preview.pageCount())}")
+        cnt = max(1, self.preview.pageCount())
+        cur = max(1, min(cnt, self.preview.currentPage()))
+        self.lbl_prev_page.setText(f"Page {self.preview.currentPage()} / {cnt}")
+        self.btn_prev_p.setEnabled(cur > 1)
+        self.btn_next_p.setEnabled(cur < cnt)
 
     def _update_range_status(self) -> None:
         if self._total_pages <= 0:
