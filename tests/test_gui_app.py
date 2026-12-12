@@ -4664,3 +4664,37 @@ def test_sidebar_outline_delete_key_removes_custom_bookmark_with_undo(qtbot, mon
     win.redo()
     assert tab.engine.custom_bookmarks == []
 
+
+def test_metadata_dialog_no_op_does_not_mark_dirty_or_push_undo(qtbot, monkeypatch):
+    from app.core.document_ops import get_metadata
+    from app.ui.dialogs import MetadataDialog
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    tab = win.load_sample_pdf()
+    assert tab is not None
+    assert not tab.dirty
+    assert tab.undo_stack == []
+    rev_before = tab.engine._base_revision
+
+    # Accepting unchanged metadata leaves tab clean and undo stack empty
+    monkeypatch.setattr(MetadataDialog, "exec", lambda self: 1)
+    win.open_metadata_dialog()
+    assert not tab.dirty
+    assert tab.undo_stack == []
+    assert tab.engine._base_revision == rev_before
+
+    # Changing a metadata field marks dirty and supports Undo
+    monkeypatch.setattr(
+        MetadataDialog,
+        "exec",
+        lambda self: (self.title.setText("Edited Title"), 1)[1],
+    )
+    win.open_metadata_dialog()
+    assert tab.dirty
+    assert len(tab.undo_stack) == 1
+    assert get_metadata(tab.engine.base_pdf_bytes)["title"] == "Edited Title"
+
+    win.undo()
+    assert get_metadata(tab.engine.base_pdf_bytes)["title"] != "Edited Title"
+

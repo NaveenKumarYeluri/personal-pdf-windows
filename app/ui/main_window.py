@@ -2738,19 +2738,24 @@ class MainWindow(QMainWindow):
         if not tab:
             return
         tab.commit_any_active_editor()
-        dlg = MetadataDialog(get_metadata(tab.engine.base_pdf_bytes), self)
+        cur_meta = get_metadata(tab.engine.base_pdf_bytes)
+        dlg = MetadataDialog(cur_meta, self)
         if dlg.exec():
+            new_meta = {
+                "title": dlg.title.text(),
+                "author": dlg.author.text(),
+                "subject": dlg.subject.text(),
+                "keywords": dlg.keywords.text(),
+            }
+            if all(new_meta[k] == str(cur_meta.get(k, "")) for k in new_meta):
+                self.status_bar.showMessage("No changes to document properties")
+                return
             before_snap = tab.engine.export_snapshot()
             prev_base_mod = tab.base_modified
             prev_page = tab.current_page
             tab.engine.base_pdf_bytes = update_metadata(
                 tab.engine.base_pdf_bytes,
-                {
-                    "title": dlg.title.text(),
-                    "author": dlg.author.text(),
-                    "subject": dlg.subject.text(),
-                    "keywords": dlg.keywords.text(),
-                },
+                new_meta,
             )
             tab.engine._base_revision += 1
             tab.engine.invalidate_cache()
