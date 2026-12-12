@@ -1263,15 +1263,61 @@ def test_apply_pending_redactions_redacts_reflowed_and_cascaded_text():
     assert eng.search_text("Page two body stays visible")
 
 
+def test_in_place_reflow_pushes_downstream_new_text_blocks_downward():
+    from app.core.models import TextEditOp
 
+    doc = pymupdf.open()
+    p0 = doc.new_page(width=460, height=600)
+    p0.insert_text((44, 70), "Original top block", fontsize=12)
+    raw = doc.tobytes()
+    doc.close()
 
+    eng = PDFDocumentEngine(raw, "push_new.pdf")
+    top_blk = eng.extract_text_blocks(0)[0]
 
+    # Add a new block via Add Text right below the original block
+    eng.set_in_place_edit(
+        TextEditOp(
+            edit_id="new_ed",
+            page_idx=0,
+            orig_rect=(44.0, 95.0, 260.0, 118.0),
+            target_rect=(44.0, 95.0, 260.0, 118.0),
+            original_text="",
+            original_html="",
+            new_text="Added_Block_Marker",
+            new_html='<div style="font-family:Arial,sans-serif;font-size:12pt;"><p>Added_Block_Marker</p></div>',
+            font_family="Arial",
+            font_size=12.0,
+            color_hex="#000000",
+            is_new_block=True,
+            block_id="new_added_1",
+        )
+    )
 
+    # Expand the top block so it would collide with y=95 unless it pushes new_added_1 downward
+    lines_html = "<br/>".join(f"Top expanded line {i}" for i in range(6))
+    eng.set_in_place_edit(
+        TextEditOp(
+            edit_id="top_ed",
+            page_idx=0,
+            orig_rect=top_blk.rect,
+            target_rect=top_blk.rect,
+            original_text=top_blk.plain_text,
+            original_html=top_blk.html,
+            new_text="\n".join(f"Top expanded line {i}" for i in range(6)),
+            new_html=f'<div style="font-family:Arial,sans-serif;font-size:12pt;"><p>{lines_html}</p></div>',
+            font_family="Arial",
+            font_size=12.0,
+            color_hex="#000000",
+            block_id=top_blk.block_id,
+            reflow_enabled=True,
+        )
+    )
 
-
-
-
-
-
-
+    out_bytes = eng.build_final_pdf_bytes()
+    out_eng = PDFDocumentEngine(out_bytes, "push_new_out.pdf")
+    top_last = out_eng.search_text("Top expanded line 5")
+    added_hits = out_eng.search_text("Added_Block_Marker")
+    assert len(top_last) == 1 and len(added_hits) == 1
+    assert added_hits[0].rect[1] > top_last[0].rect[3]
 

@@ -2155,18 +2155,20 @@ class PDFDocumentEngine:
             def _next_downstream_y0(op: TextEditOp) -> float | None:
                 ex0, ex1, ey1 = op.orig_rect[0], op.orig_rect[2], op.orig_rect[3]
                 wide = (ex1 - ex0) > (page_w * 0.5)
+                candidates = (
+                    [ob.rect for ob in orig_blocks if ob.block_id != op.block_id]
+                    + [img_info["bbox"] for img_info in orig_images]
+                    + [
+                        nb.target_rect
+                        for nb in new_blocks_ops
+                        if nb.block_id != op.block_id and nb.new_text.strip()
+                    ]
+                )
                 nearest: float | None = None
-                for ob in orig_blocks:
-                    if ob.block_id == op.block_id:
-                        continue
-                    oy0 = ob.rect[1]
-                    if oy0 >= ey1 - 4.0 and (wide or not (ob.rect[2] < ex0 - 20.0 or ob.rect[0] > ex1 + 20.0)):
-                        nearest = oy0 if nearest is None else min(nearest, oy0)
-                for img_info in orig_images:
-                    ib = img_info["bbox"]
-                    iy0 = float(ib[1])
-                    if iy0 >= ey1 - 4.0 and (wide or not (float(ib[2]) < ex0 - 20.0 or float(ib[0]) > ex1 + 20.0)):
-                        nearest = iy0 if nearest is None else min(nearest, iy0)
+                for cr in candidates:
+                    cx0, cy0, cx1 = float(cr[0]), float(cr[1]), float(cr[2])
+                    if cy0 >= ey1 - 4.0 and (wide or not (cx1 < ex0 - 20.0 or cx0 > ex1 + 20.0)):
+                        nearest = cy0 if nearest is None else min(nearest, cy0)
                 return nearest
 
             # Build vertical shift map from edited blocks
