@@ -4812,3 +4812,36 @@ def test_protect_dialog_show_password_and_live_match_status(qtbot):
     dlg.pw2.setText("Secret12!")
     assert "Passwords match." == dlg.lbl_match_status.text()
 
+
+def test_ctrl_a_selects_all_page_text_and_respects_focused_editor(qtbot):
+    from PySide6.QtGui import QShortcut
+    from PySide6.QtWidgets import QApplication
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.load_sample_pdf()
+    assert tab is not None
+
+    sc_a = [sc for sc in win.findChildren(QShortcut) if sc.key().toString() == "Ctrl+A"]
+    assert len(sc_a) == 1
+
+    # 1. Outside text inputs, Ctrl+A selects all words on current page and Ctrl+C copies them
+    win.go_to_page(1)
+    sc_a[0].activated.emit()
+    pw1 = tab.page_widgets[1]
+    assert len(pw1.get_selected_quads()) > 0
+    assert "Page 2" in pw1.get_selected_text()
+    win._shortcut_copy()
+    assert "Page 2" in QApplication.clipboard().text()
+
+    # 2. Inside focused InPlaceTextEditor, Ctrl+A selects editor text without changing page 1 selection
+    win.set_mode("edit")
+    pw0 = tab.page_widgets[0]
+    blk = tab.engine.extract_text_blocks(0)[0]
+    ed = pw0.open_editor_for_block(blk, is_new=False)
+    ed.setFocus()
+    sc_a[0].activated.emit()
+    assert ed.textCursor().selectedText().strip() != ""
+    pw0.cancel_active_editor()
+

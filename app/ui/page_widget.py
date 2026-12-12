@@ -2074,6 +2074,41 @@ class PDFPageWidget(QWidget):
         if hit is not None and not getattr(hit, "locked", False):
             self._remove_overlay_item(hit)
 
+    @staticmethod
+    def _extract_display_words_sorted(page: pymupdf.Page) -> list[tuple]:
+        words_raw = page.get_text("words") or []
+        if not words_raw:
+            return []
+        if page.rotation % 360:
+            rm = page.rotation_matrix
+            words = [
+                (r.x0, r.y0, r.x1, r.y1, w[4], w[5], w[6], w[7])
+                for w in words_raw
+                for r in (pymupdf.Rect(w[:4]) * rm,)
+            ]
+        else:
+            words = list(words_raw)
+        words.sort(key=lambda w: (int(w[5]), int(w[6]), round(w[1] / 6.0), float(w[0])))
+        return words
+
+    def select_all_text(self) -> int:
+        """Select all extractable words on this page in visual reading order."""
+        doc = self.engine._get_preview_doc()
+        if not (0 <= self.page_idx < len(doc)):
+            return 0
+        words = self._extract_display_words_sorted(doc[self.page_idx])
+        if not words:
+            self._selected_quads = []
+            self._selected_text = ""
+            self.update()
+            return 0
+        self._selected_quads = [(float(w[0]), float(w[1]), float(w[2]), float(w[3])) for w in words]
+        self._selected_text = heal_pdf_text(" ".join(str(w[4]) for w in words))
+        self.selected_item = None
+        self.itemSelected.emit(self, None)
+        self.update()
+        return len(words)
+
     def _update_text_selection(self) -> None:
         if self._sel_start is None or self._sel_cur is None:
             return
@@ -2096,17 +2131,7 @@ class PDFPageWidget(QWidget):
             my = (sy0 + sy1) * 0.5
             sy0, sy1 = my - 0.5, my + 0.5
         sel_rect = pymupdf.Rect(sx0, sy0, sx1, sy1)
-        words_raw = page.get_text("words") or []
-        if page.rotation % 360:
-            rm = page.rotation_matrix
-            words = [
-                (r.x0, r.y0, r.x1, r.y1, w[4], w[5], w[6], w[7])
-                for w in words_raw
-                for r in (pymupdf.Rect(w[:4]) * rm,)
-            ]
-        else:
-            words = words_raw
-        words_sorted = sorted(words, key=lambda w: (int(w[5]), int(w[6]), round(w[1] / 6.0), float(w[0])))
+        words_sorted = self._extract_display_words_sorted(page)
         rect_hits = [w for w in words_sorted if pymupdf.Rect(w[:4]).intersects(sel_rect)]
         if not rect_hits:
             self._selected_quads = []

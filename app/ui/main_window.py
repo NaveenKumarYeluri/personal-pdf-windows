@@ -661,6 +661,7 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+H"), self, activated=self.open_find_replace_dialog)
         QShortcut(QKeySequence("F3"), self, activated=lambda: self.step_search(1))
         QShortcut(QKeySequence("Shift+F3"), self, activated=lambda: self.step_search(-1))
+        QShortcut(QKeySequence("Ctrl+A"), self, activated=self._shortcut_select_all)
         QShortcut(QKeySequence("Ctrl+C"), self, activated=self._shortcut_copy)
         QShortcut(QKeySequence("Ctrl+V"), self, activated=self._shortcut_paste)
         QShortcut(QKeySequence("Ctrl+D"), self, activated=self._duplicate_selected_item)
@@ -744,10 +745,13 @@ class MainWindow(QMainWindow):
             self.tabs.setCurrentIndex((self.tabs.currentIndex() + delta) % count)
 
     def _focused_text_input(self):
-        """Return the focused text/line editor inside the window when visible."""
-        fw = QApplication.focusWidget() or self.focusWidget()
-        if isinstance(fw, (QTextEdit, QLineEdit)) and fw.isVisible():
-            return fw
+        """Return the focused text/line editor inside this window when visible."""
+        app_fw = QApplication.focusWidget()
+        if isinstance(app_fw, (QTextEdit, QLineEdit)) and app_fw.isVisible() and app_fw.window() is self:
+            return app_fw
+        win_fw = self.focusWidget()
+        if isinstance(win_fw, (QTextEdit, QLineEdit)) and win_fw.isVisible():
+            return win_fw
         return None
 
     def _shortcut_undo(self) -> None:
@@ -763,6 +767,21 @@ class MainWindow(QMainWindow):
             fw.redo()
             return
         self.redo()
+
+    def _shortcut_select_all(self) -> None:
+        fw = self._focused_text_input()
+        if fw is not None:
+            fw.selectAll()
+            return
+        tab = self.current_tab()
+        if tab is None or not (0 <= tab.current_page < len(tab.page_widgets)):
+            return
+        pw = tab.page_widgets[tab.current_page]
+        count = pw.select_all_text()
+        if count > 0:
+            self.status_bar.showMessage(f"Selected all text on Page {tab.current_page + 1}")
+        else:
+            self.status_bar.showMessage(f"No selectable text on Page {tab.current_page + 1}")
 
     def _shortcut_copy(self) -> None:
         fw = self._focused_text_input()
