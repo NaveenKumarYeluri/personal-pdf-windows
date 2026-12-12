@@ -4698,3 +4698,27 @@ def test_metadata_dialog_no_op_does_not_mark_dirty_or_push_undo(qtbot, monkeypat
     win.undo()
     assert get_metadata(tab.engine.base_pdf_bytes)["title"] != "Edited Title"
 
+
+def test_signature_dialog_threshold_controls_track_remove_bg(qtbot):
+    from app.ui.dialogs import SignatureDialog
+
+    dlg = SignatureDialog()
+    qtbot.addWidget(dlg)
+    dlg.tabs.setCurrentIndex(2)
+
+    assert dlg.chk_rm_bg.isChecked()
+    assert dlg.slider_thresh.isEnabled()
+    assert dlg.lbl_thresh_val.isEnabled()
+    assert dlg.lbl_thresh_val.text() == "215"
+
+    dlg.slider_thresh.setValue(180)
+    assert dlg.lbl_thresh_val.text() == "180"
+
+    dlg.chk_rm_bg.setChecked(False)
+    assert not dlg.slider_thresh.isEnabled()
+    assert not dlg.lbl_thresh_val.isEnabled()
+
+    dlg.chk_rm_bg.setChecked(True)
+    assert dlg.slider_thresh.isEnabled()
+    assert dlg.lbl_thresh_val.isEnabled()
+
