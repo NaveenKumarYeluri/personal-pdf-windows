@@ -4787,3 +4787,28 @@ def test_sidebar_annot_list_delete_key_removes_unlocked_and_skips_locked(qtbot):
     win.undo()
     assert tab.engine.sticky_notes[0] == [n_locked, n_free]
 
+
+def test_protect_dialog_show_password_and_live_match_status(qtbot):
+    from PySide6.QtWidgets import QLineEdit
+    from app.ui.dialogs import ProtectDialog
+
+    dlg = ProtectDialog()
+    qtbot.addWidget(dlg)
+
+    assert dlg.pw1.echoMode() == QLineEdit.Password
+    assert dlg.pw2.echoMode() == QLineEdit.Password
+    assert "Enter a password" in dlg.lbl_match_status.text()
+
+    dlg.chk_show_pw.setChecked(True)
+    assert dlg.pw1.echoMode() == QLineEdit.Normal
+    assert dlg.pw2.echoMode() == QLineEdit.Normal
+
+    dlg.pw1.setText("Secret12!")
+    assert "Confirm" in dlg.lbl_match_status.text()
+
+    dlg.pw2.setText("Different")
+    assert "do not match" in dlg.lbl_match_status.text().lower()
+
+    dlg.pw2.setText("Secret12!")
+    assert "Passwords match." == dlg.lbl_match_status.text()
+

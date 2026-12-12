@@ -1194,6 +1194,12 @@ class ProtectDialog(QDialog):
         self.pw1.setEchoMode(QLineEdit.Password)
         self.pw2 = QLineEdit()
         self.pw2.setEchoMode(QLineEdit.Password)
+        self.chk_show_pw = QCheckBox("Show passwords")
+        self.chk_show_pw.toggled.connect(self._toggle_password_visibility)
+        self.lbl_match_status = QLabel()
+        self.lbl_match_status.setStyleSheet("font-size: 11px;")
+        self.pw1.textChanged.connect(self._update_match_status)
+        self.pw2.textChanged.connect(self._update_match_status)
         self.allow_print = QCheckBox("Allow high-resolution printing")
         self.allow_print.setChecked(True)
         self.allow_copy = QCheckBox("Allow copying text and graphics")
@@ -1201,10 +1207,36 @@ class ProtectDialog(QDialog):
 
         form.addRow("Password:", self.pw1)
         form.addRow("Confirm Password:", self.pw2)
+        form.addRow(self.chk_show_pw)
+        form.addRow(self.lbl_match_status)
         form.addRow(self.allow_print)
         form.addRow(self.allow_copy)
+        self._update_match_status()
 
         form.addRow(_make_ok_cancel_buttons(self._validate, self.reject, "Encrypt & Save"))
+
+    def _toggle_password_visibility(self, visible: bool) -> None:
+        mode = QLineEdit.Normal if visible else QLineEdit.Password
+        self.pw1.setEchoMode(mode)
+        self.pw2.setEchoMode(mode)
+
+    def _update_match_status(self) -> None:
+        p1, p2 = self.pw1.text(), self.pw2.text()
+        if not p1:
+            self.lbl_match_status.setStyleSheet("font-size: 11px;")
+            self.lbl_match_status.setText("Enter a password to protect this PDF.")
+        elif not p1.strip():
+            self.lbl_match_status.setStyleSheet("font-size: 11px; color: #dc2626;")
+            self.lbl_match_status.setText("Password cannot be blank spaces.")
+        elif not p2:
+            self.lbl_match_status.setStyleSheet("font-size: 11px;")
+            self.lbl_match_status.setText("Confirm your password.")
+        elif p1 != p2:
+            self.lbl_match_status.setStyleSheet("font-size: 11px; color: #dc2626;")
+            self.lbl_match_status.setText("Passwords do not match.")
+        else:
+            self.lbl_match_status.setStyleSheet("font-size: 11px; color: #16a34a;")
+            self.lbl_match_status.setText("Passwords match.")
 
     def _validate(self) -> None:
         if not self.pw1.text().strip():
