@@ -470,6 +470,7 @@ class RibbonHeader(QWidget):
         self.btn_redo = self._icon_btn("redo", "Redo (Ctrl+Y)", self.redoClicked.emit)
         for b in (self.btn_open, self.btn_save, self.btn_print, self.btn_undo, self.btn_redo):
             tb.addWidget(b)
+        self.update_doc_action_state(has_doc=False, can_undo=False, can_redo=False)
 
         # Inline Document Tabs right inside the Top Bar
         self.inline_tabs = QTabBar()
@@ -663,6 +664,14 @@ class RibbonHeader(QWidget):
         self.current_mode = mode
         self._build_dynamic_tools(mode)
         self.modeChanged.emit(mode)
+
+    def update_doc_action_state(
+        self, *, has_doc: bool, can_undo: bool, can_redo: bool
+    ) -> None:
+        self.btn_save.setEnabled(bool(has_doc))
+        self.btn_print.setEnabled(bool(has_doc))
+        self.btn_undo.setEnabled(bool(has_doc and can_undo))
+        self.btn_redo.setEnabled(bool(has_doc and can_redo))
 
     def update_page_info(self, current_zero: int, total: int) -> None:
         self._total_pages = max(0, total)

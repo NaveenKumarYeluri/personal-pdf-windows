@@ -413,6 +413,7 @@ class MainWindow(QMainWindow):
         self._bind_shortcuts()
         self._apply_theme()
         self._sync_recent_ui(self._load_recent_files())
+        self._sync_doc_actions()
 
         if initial_file and os.path.isfile(initial_file):
             self.open_pdf_path(initial_file)
@@ -1019,6 +1020,7 @@ class MainWindow(QMainWindow):
         self._update_search_label(tab)
         if file_path:
             self._record_recent_file(file_path)
+        self._sync_doc_actions(tab)
         self.status_bar.showMessage(f"Opened {name} ({engine.page_count} pages)")
         return tab
 
@@ -1081,6 +1083,15 @@ class MainWindow(QMainWindow):
         """Escape single ampersands so Qt labels, tabs, and menus do not render mnemonics."""
         return (text or "").replace("&", "&&")
 
+    def _sync_doc_actions(self, tab: DocumentTab | None = None) -> None:
+        cur = tab if tab is not None else self.current_tab()
+        has_doc = bool(cur is not None and cur.engine.page_count > 0)
+        can_undo = bool(cur is not None and cur.undo_stack)
+        can_redo = bool(cur is not None and cur.redo_stack)
+        self.ribbon.update_doc_action_state(
+            has_doc=has_doc, can_undo=can_undo, can_redo=can_redo
+        )
+
     def _set_tab_dirty(self, tab: DocumentTab, dirty: bool = True) -> None:
         tab.dirty = dirty
         title = self._escape_mnemonic(f"* {tab.engine.name}" if dirty else tab.engine.name)
@@ -1088,6 +1099,8 @@ class MainWindow(QMainWindow):
             if self.tabs.tabData(i) is tab:
                 self.tabs.setTabText(i, title)
                 break
+        if tab is self.current_tab():
+            self._sync_doc_actions(tab)
 
     def _consume_bookmark_before(self) -> list[tuple[str, int]] | None:
         before = self.sidebar._last_bookmarks_before
@@ -1318,6 +1331,7 @@ class MainWindow(QMainWindow):
             self.ribbon.update_page_info(0, 0)
             self.ribbon.lbl_search_count.setText("0/0")
             self.ribbon.selection_bar.sync_from_item(None)
+            self.ribbon.update_doc_action_state(has_doc=False, can_undo=False, can_redo=False)
             self.doc_stack.hide()
             self.welcome_widget.show()
             return
@@ -1341,6 +1355,7 @@ class MainWindow(QMainWindow):
             pw.set_tool_state(**self.tool_state)
         self._update_search_label(tab)
         self._sync_selection_bar()
+        self._sync_doc_actions(tab)
 
     def _confirm_save_tab(self, tab: DocumentTab) -> bool:
         """Prompt to save unsaved changes in tab; return True if safe to close."""
@@ -1400,8 +1415,11 @@ class MainWindow(QMainWindow):
             self.ribbon.update_page_info(0, 0)
             self.ribbon.lbl_search_count.setText("0/0")
             self.ribbon.selection_bar.sync_from_item(None)
+            self.ribbon.update_doc_action_state(has_doc=False, can_undo=False, can_redo=False)
             self.doc_stack.hide()
             self.welcome_widget.show()
+        else:
+            self._sync_doc_actions()
 
     def _on_scroll(self, tab: DocumentTab) -> None:
         if tab is not self.current_tab() or not tab.page_widgets:

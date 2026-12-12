@@ -4856,3 +4856,40 @@ def test_theme_stylesheet_defines_disabled_control_rules():
         assert "QLineEdit:disabled" in css
         assert "QSlider::handle:horizontal:disabled" in css
 
+
+def test_ribbon_action_buttons_track_open_tab_and_undo_redo_state(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+
+    # Welcome screen: no active PDF -> Save, Print, Undo, Redo disabled; Open stays enabled
+    assert win.ribbon.btn_open.isEnabled()
+    assert not win.ribbon.btn_save.isEnabled()
+    assert not win.ribbon.btn_print.isEnabled()
+    assert not win.ribbon.btn_undo.isEnabled()
+    assert not win.ribbon.btn_redo.isEnabled()
+
+    tab = win.load_sample_pdf()
+    assert tab is not None
+    assert win.ribbon.btn_save.isEnabled()
+    assert win.ribbon.btn_print.isEnabled()
+    assert not win.ribbon.btn_undo.isEnabled()
+    assert not win.ribbon.btn_redo.isEnabled()
+
+    win._on_tool_action("place_stamp", {"label": "APPROVED"})
+    assert win.ribbon.btn_undo.isEnabled()
+    assert not win.ribbon.btn_redo.isEnabled()
+
+    win.undo()
+    assert not win.ribbon.btn_undo.isEnabled()
+    assert win.ribbon.btn_redo.isEnabled()
+
+    win.redo()
+    assert win.ribbon.btn_undo.isEnabled()
+    assert not win.ribbon.btn_redo.isEnabled()
+
+    win._close_tab(0)
+    assert not win.ribbon.btn_save.isEnabled()
+    assert not win.ribbon.btn_print.isEnabled()
+    assert not win.ribbon.btn_undo.isEnabled()
+    assert not win.ribbon.btn_redo.isEnabled()
+
