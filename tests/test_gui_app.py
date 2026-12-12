@@ -4845,3 +4845,14 @@ def test_ctrl_a_selects_all_page_text_and_respects_focused_editor(qtbot):
     assert ed.textCursor().selectedText().strip() != ""
     pw0.cancel_active_editor()
 
+
+def test_theme_stylesheet_defines_disabled_control_rules():
+    from app.ui.theme import build_stylesheet
+
+    for is_dark in (False, True):
+        css = build_stylesheet(dark=is_dark)
+        assert "QPushButton#PillBtn:disabled" in css
+        assert "QPushButton#PrimaryBtn:disabled" in css
+        assert "QLineEdit:disabled" in css
+        assert "QSlider::handle:horizontal:disabled" in css
+

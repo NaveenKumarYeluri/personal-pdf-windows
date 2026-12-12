@@ -36,6 +36,9 @@ def build_stylesheet(dark: bool = False, accent: str = "#ea2e3f", accent_hover: 
         border = "#383b46"
         text_primary = "#f1f5f9"
         text_secondary = "#94a3b8"
+        text_disabled = "#64748b"
+        bg_disabled = "#22242c"
+        border_disabled = "#2f323c"
         tab_active = "#32343d"
         danger_bg = "#3b181c"
         danger_hover = "#521f25"
@@ -49,6 +52,9 @@ def build_stylesheet(dark: bool = False, accent: str = "#ea2e3f", accent_hover: 
         border = "#d4d8e1"
         text_primary = "#0f172a"
         text_secondary = "#475569"
+        text_disabled = "#94a3b8"
+        bg_disabled = "#eef0f4"
+        border_disabled = "#e2e5ec"
         tab_active = "#f1f5f9"
         danger_bg = "#fef2f2"
         danger_hover = "#fee2e2"
@@ -227,6 +233,10 @@ def build_stylesheet(dark: bool = False, accent: str = "#ea2e3f", accent_hover: 
         background-color: {accent};
         color: #ffffff;
     }}
+    QPushButton:disabled {{
+        color: {text_disabled};
+        background-color: transparent;
+    }}
     QDialog QPushButton {{
         background-color: {bg_input};
         color: {text_primary};
@@ -336,6 +346,14 @@ def build_stylesheet(dark: bool = False, accent: str = "#ea2e3f", accent_hover: 
     QPushButton#DangerBtn:checked:hover {{
         background-color: #b91c1c;
         color: #ffffff;
+    }}
+    QDialog QPushButton:disabled,
+    QPushButton#PillBtn:disabled,
+    QPushButton#PrimaryBtn:disabled,
+    QPushButton#DangerBtn:disabled {{
+        background-color: {bg_disabled};
+        color: {text_disabled};
+        border: 1px solid {border_disabled};
     }}
     QFrame#TopDivider {{
         background-color: {border};
@@ -474,6 +492,11 @@ def build_stylesheet(dark: bool = False, accent: str = "#ea2e3f", accent_hover: 
     QComboBox:focus, QLineEdit:focus, QSpinBox:focus {{
         border-color: {accent};
     }}
+    QComboBox:disabled, QLineEdit:disabled, QSpinBox:disabled {{
+        background-color: {bg_disabled};
+        color: {text_disabled};
+        border-color: {border_disabled};
+    }}
     QTabBar#InlineDocTabs {{
         background: transparent;
         border: none;
@@ -535,6 +558,13 @@ def build_stylesheet(dark: bool = False, accent: str = "#ea2e3f", accent_hover: 
     }}
     QSlider::handle:horizontal:hover {{
         background: {accent_hover};
+    }}
+    QSlider::sub-page:horizontal:disabled {{
+        background: {border};
+    }}
+    QSlider::handle:horizontal:disabled {{
+        background: {text_disabled};
+        border-color: {bg_disabled};
     }}
     QTextEdit, QPlainTextEdit {{
         background-color: {bg_bar};
