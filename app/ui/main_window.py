@@ -2854,11 +2854,18 @@ class MainWindow(QMainWindow):
         dlg.find_input.selectAll()
         return dlg
 
+    def _set_find_replace_status(self, message: str) -> None:
+        dlg = getattr(self, "_find_replace_dlg", None)
+        if dlg is not None and shiboken6.isValid(dlg):
+            dlg.lbl_status.setText(message)
+
     def _on_fr_find_next(
         self, query: str, case_sensitive: bool, whole_word: bool, delta: int = 1
     ) -> None:
         tab = self.current_tab()
-        if not tab or not query:
+        if not tab or not query.strip():
+            if not query.strip():
+                self._set_find_replace_status("Enter text to find")
             return
         spec = (query.strip(), bool(case_sensitive), bool(whole_word))
         if tab.search_spec == spec and tab.search_hits:
@@ -2880,16 +2887,15 @@ class MainWindow(QMainWindow):
             self.run_search(query)
             if delta < 0 and len(tab.search_hits) > 1:
                 self.step_search(-1)
-        if self._find_replace_dlg is not None and shiboken6.isValid(self._find_replace_dlg):
-            total = len(tab.search_hits)
-            cur = (tab.search_idx + 1) if total > 0 and tab.search_idx >= 0 else 0
-            self._find_replace_dlg.lbl_status.setText(
-                f"Match {cur} of {total}" if total else "No matches found"
-            )
+        total = len(tab.search_hits)
+        cur = (tab.search_idx + 1) if total > 0 and tab.search_idx >= 0 else 0
+        self._set_find_replace_status(f"Match {cur} of {total}" if total else "No matches found")
 
     def _on_fr_replace_next(self, query: str, repl: str, case_sensitive: bool, whole_word: bool) -> None:
         tab = self.current_tab()
-        if not tab or not query:
+        if not tab or not query.strip():
+            if not query.strip():
+                self._set_find_replace_status("Enter text to find")
             return
         tab.commit_any_active_editor()
         spec = (query.strip(), bool(case_sensitive), bool(whole_word))
@@ -2924,8 +2930,7 @@ class MainWindow(QMainWindow):
             match_index=match_index,
         )
         if not changes:
-            if self._find_replace_dlg is not None and shiboken6.isValid(self._find_replace_dlg):
-                self._find_replace_dlg.lbl_status.setText("No editable matches found")
+            self._set_find_replace_status("No editable matches found")
             return
         tab.undo_stack.append(
             _UndoEntry(
@@ -2960,14 +2965,15 @@ class MainWindow(QMainWindow):
             tab.scroll_to_rect(replaced_op.page_idx, replaced_op.target_rect)
             self.ribbon.update_page_info(replaced_op.page_idx, tab.engine.page_count)
             self.sidebar.set_current_page(replaced_op.page_idx)
-        if self._find_replace_dlg is not None and shiboken6.isValid(self._find_replace_dlg):
-            rem = tab.engine.count_block_matches(query, case_sensitive=case_sensitive, whole_word=whole_word)
-            self._find_replace_dlg.lbl_status.setText(f"Replaced {count} occurrence ({rem} remaining)")
+        rem = tab.engine.count_block_matches(query, case_sensitive=case_sensitive, whole_word=whole_word)
+        self._set_find_replace_status(f"Replaced {count} occurrence ({rem} remaining)")
         self.status_bar.showMessage(f"Replaced {count} occurrence on Page {replaced_op.page_idx + 1}")
 
     def _on_fr_replace_all(self, query: str, repl: str, case_sensitive: bool, whole_word: bool) -> None:
         tab = self.current_tab()
-        if not tab or not query:
+        if not tab or not query.strip():
+            if not query.strip():
+                self._set_find_replace_status("Enter text to find")
             return
         tab.commit_any_active_editor()
         changes, count = tab.engine.replace_text_in_blocks(
@@ -2979,8 +2985,7 @@ class MainWindow(QMainWindow):
             start_page=0,
         )
         if not changes:
-            if self._find_replace_dlg is not None and shiboken6.isValid(self._find_replace_dlg):
-                self._find_replace_dlg.lbl_status.setText("No editable matches found")
+            self._set_find_replace_status("No editable matches found")
             return
         tab.undo_stack.append(
             _UndoEntry(
@@ -2997,10 +3002,7 @@ class MainWindow(QMainWindow):
         self.sidebar.refresh_annotations()
         self.sidebar.refresh_thumbnails()
         self._refresh_tab_search_after_doc_change(tab)
-        if self._find_replace_dlg is not None and shiboken6.isValid(self._find_replace_dlg):
-            self._find_replace_dlg.lbl_status.setText(
-                f"Replaced {count} occurrence(s) across {len(changes)} text block(s)"
-            )
+        self._set_find_replace_status(f"Replaced {count} occurrence(s) across {len(changes)} text block(s)")
         self.status_bar.showMessage(f"Replaced {count} occurrence(s) in {len(changes)} block(s)")
 
     def print_current_pdf(self) -> None:

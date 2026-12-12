@@ -4722,3 +4722,30 @@ def test_signature_dialog_threshold_controls_track_remove_bg(qtbot):
     assert dlg.slider_thresh.isEnabled()
     assert dlg.lbl_thresh_val.isEnabled()
 
+
+def test_find_replace_dialog_clears_stale_status_and_handles_empty_query(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.load_sample_pdf()
+
+    dlg = win.open_find_replace_dialog()
+    assert dlg is not None
+
+    dlg.find_input.setText("Vector")
+    dlg.btn_find.click()
+    assert "Match" in dlg.lbl_status.text()
+
+    # Changing search query or toggling options clears stale status text
+    dlg.find_input.setText("")
+    assert dlg.lbl_status.text() == ""
+
+    # Submitting an empty/whitespace query shows a helpful prompt instead of failing silently
+    dlg.btn_find.click()
+    assert dlg.lbl_status.text() == "Enter text to find"
+
+    dlg.find_input.setText("Vector")
+    dlg.btn_find.click()
+    assert "Match" in dlg.lbl_status.text()
+    dlg.chk_case.setChecked(True)
+    assert dlg.lbl_status.text() == ""
+
