@@ -4923,3 +4923,35 @@ def test_pdf_print_dialog_preview_buttons_track_page_bounds(qtbot):
     finally:
         dlg.close_doc()
 
+
+def test_find_replace_dialog_clears_status_on_tab_switch(qtbot, tmp_path):
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    p2 = tmp_path / "second.pdf"
+    p2.write_bytes(create_sample_pdf_bytes())
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    tab0 = win.load_sample_pdf()
+    tab1 = win.open_pdf_path(str(p2))
+    assert tab0 is not None and tab1 is not None
+    assert win.tabs.count() == 2
+
+    dlg = win.open_find_replace_dialog()
+    assert dlg is not None
+    dlg.find_input.setText("Vector")
+    dlg.btn_find.click()
+    assert "Match" in dlg.lbl_status.text()
+
+    # Switching tabs clears stale match status from the previously active document
+    win.tabs.setCurrentIndex(0)
+    assert win.current_tab() is tab0
+    assert dlg.lbl_status.text() == ""
+
+    # Closing remaining tabs back to the welcome screen also clears any active status
+    dlg.btn_find.click()
+    assert "Match" in dlg.lbl_status.text()
+    win._close_tab(1)
+    win._close_tab(0)
+    assert dlg.lbl_status.text() == ""
+

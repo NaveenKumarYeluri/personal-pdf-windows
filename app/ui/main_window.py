@@ -1326,6 +1326,7 @@ class MainWindow(QMainWindow):
         if page is not None:
             page.commit_active_editor()
         self._hide_floating_bar()
+        self._set_find_replace_status("")
         if idx < 0 or idx >= self.doc_stack.count():
             self.sidebar.set_engine(None)
             self.ribbon.update_page_info(0, 0)
