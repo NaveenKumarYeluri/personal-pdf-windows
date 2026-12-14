@@ -5064,3 +5064,27 @@ def test_find_replace_dialog_find_prev_button_steps_backward(qtbot):
     dlg.btn_find_prev.click()
     assert dlg.lbl_status.text() == f"Match {total - 1} of {total}"
 
+
+def test_sidebar_action_buttons_sync_with_open_and_locked_documents(qtbot):
+    from app.core.document_ops import encrypt_pdf_aes256
+    from app.core.pdf_engine import PDFDocumentEngine, create_sample_pdf_bytes
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    assert not win.sidebar.btn_add_bookmark.isEnabled()
+    assert not win.sidebar.btn_refresh_annots.isEnabled()
+
+    locked = PDFDocumentEngine(encrypt_pdf_aes256(create_sample_pdf_bytes(), "pw"), "locked.pdf")
+    win.sidebar.set_engine(locked)
+    assert locked.needs_password
+    assert not win.sidebar.btn_add_bookmark.isEnabled()
+    assert not win.sidebar.btn_refresh_annots.isEnabled()
+
+    win.load_sample_pdf()
+    assert win.sidebar.btn_add_bookmark.isEnabled()
+    assert win.sidebar.btn_refresh_annots.isEnabled()
+
+    win._close_tab(0)
+    assert not win.sidebar.btn_add_bookmark.isEnabled()
+    assert not win.sidebar.btn_refresh_annots.isEnabled()
+

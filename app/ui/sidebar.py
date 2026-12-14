@@ -117,6 +117,7 @@ class SidebarPanel(QFrame):
         )
         av.addWidget(self.annot_list)
         self.tabs.addTab(annot_wrap, "Notes")
+        self._sync_action_buttons()
 
     @staticmethod
     def _make_placeholder_icon() -> QIcon:
@@ -128,12 +129,18 @@ class SidebarPanel(QFrame):
         p.end()
         return QIcon(pm)
 
+    def _sync_action_buttons(self) -> None:
+        has_doc = self._engine is not None and not self._engine.needs_password
+        self.btn_add_bookmark.setEnabled(has_doc)
+        self.btn_refresh_annots.setEnabled(has_doc)
+
     def set_engine(
         self, engine: PDFDocumentEngine | None, current_page: int = 0, rotation: int = 0
     ) -> None:
         self._engine = engine
         self._current_page = current_page
         self._rotation = rotation % 360
+        self._sync_action_buttons()
         self.refresh_all()
 
     def set_rotation(self, rotation: int) -> None:
