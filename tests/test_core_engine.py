@@ -885,3 +885,13 @@ def test_typed_signature_handles_short_and_invalid_hex_colors():
     assert int(ink_bad[:, :3].max()) == 0
 
 
+def test_hex_to_rgb01_handles_short_and_invalid_hex_colors():
+    from app.core.document_ops import _hex_to_rgb01
+
+    assert _hex_to_rgb01("#f00") == (1.0, 0.0, 0.0)
+    assert _hex_to_rgb01(" #00FF80 ") == (0.0, 1.0, 128 / 255.0)
+    assert _hex_to_rgb01("#zzzzzz") == (0.0, 0.0, 0.0)
+    assert _hex_to_rgb01("#12") == (0.0, 0.0, 0.0)
+    assert _hex_to_rgb01("") == (0.0, 0.0, 0.0)
+
+

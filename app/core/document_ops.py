@@ -222,14 +222,19 @@ def organize_pages(pdf_bytes: bytes, operations: list[PageOp]) -> bytes:
 
 
 def _hex_to_rgb01(hex_color: str) -> tuple[float, float, float]:
-    clean = (hex_color or "#000000").lstrip("#")
+    clean = (hex_color or "").strip().lstrip("#")
+    if len(clean) == 3:
+        clean = "".join(ch * 2 for ch in clean)
     if len(clean) != 6:
         return (0.0, 0.0, 0.0)
-    return (
-        int(clean[0:2], 16) / 255.0,
-        int(clean[2:4], 16) / 255.0,
-        int(clean[4:6], 16) / 255.0,
-    )
+    try:
+        return (
+            int(clean[0:2], 16) / 255.0,
+            int(clean[2:4], 16) / 255.0,
+            int(clean[4:6], 16) / 255.0,
+        )
+    except ValueError:
+        return (0.0, 0.0, 0.0)
 
 
 def apply_watermark(
