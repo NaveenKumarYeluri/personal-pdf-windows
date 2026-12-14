@@ -835,3 +835,17 @@ def test_organize_pages_blank_page_matches_neighbor_or_source_size():
         out_rot.close()
 
 
+def test_split_by_ranges_deduplicates_repeated_filenames():
+    sample = create_sample_pdf_bytes()
+    parts = split_pdf_by_ranges(sample, "1, 1, 1-2, 1-2, 1", "report.pdf")
+    names = [name for name, _ in parts]
+    assert names == [
+        "report_page_1.pdf",
+        "report_page_1_2.pdf",
+        "report_pages_1-2.pdf",
+        "report_pages_1-2_2.pdf",
+        "report_page_1_3.pdf",
+    ]
+    assert len(set(names)) == len(names)
+
+

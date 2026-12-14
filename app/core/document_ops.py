@@ -95,6 +95,7 @@ def split_pdf_by_ranges(
 
     outputs: list[tuple[str, bytes]] = []
     clean_base = re.sub(r"\.pdf$", "", base_name or "document", flags=re.I)
+    seen_names: dict[str, int] = {}
     for start, end in ranges:
         out_doc = pymupdf.open()
         out_doc.insert_pdf(src, from_page=start - 1, to_page=end - 1)
@@ -102,7 +103,11 @@ def split_pdf_by_ranges(
         if sub_toc:
             out_doc.set_toc(sub_toc)
         label = f"page_{start}" if start == end else f"pages_{start}-{end}"
-        outputs.append((f"{clean_base}_{label}.pdf", out_doc.tobytes(deflate=True, garbage=3)))
+        stem = f"{clean_base}_{label}"
+        count = seen_names.get(stem, 0) + 1
+        seen_names[stem] = count
+        fname = f"{stem}.pdf" if count == 1 else f"{stem}_{count}.pdf"
+        outputs.append((fname, out_doc.tobytes(deflate=True, garbage=3)))
         out_doc.close()
     src.close()
     return outputs
