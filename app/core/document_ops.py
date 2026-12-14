@@ -365,6 +365,13 @@ def strip_bates_from_doc(doc: pymupdf.Document) -> dict | None:
     return extracted
 
 
+def format_bates_label(fmt_str: str, page_num: int, last_num: int, prefix: str = "") -> str:
+    """Render a single Bates/header/footer label from format template and optional prefix."""
+    label = (fmt_str or "Page {page} of {total}").replace("{page}", str(page_num)).replace("{total}", str(last_num))
+    clean_pref = (prefix or "").strip()
+    return f"{clean_pref} {label}" if clean_pref else label
+
+
 def apply_bates_to_doc(
     doc: pymupdf.Document,
     fmt: str = "Page {page} of {total}",
@@ -408,9 +415,7 @@ def apply_bates_to_doc(
     for idx, page in enumerate(doc):
         num = start_num + idx
         last_num = start_num + total - 1
-        label = fmt_str.replace("{page}", str(num)).replace("{total}", str(last_num))
-        if pref:
-            label = f"{pref} {label}"
+        label = format_bates_label(fmt_str, num, last_num, pref)
         tw = font.text_length(label, fontsize=fsize)
         w, h = page.rect.width, page.rect.height
 

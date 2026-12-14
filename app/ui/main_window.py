@@ -2465,7 +2465,7 @@ class MainWindow(QMainWindow):
 
         elif action == "open_bates":
             prev_cfg = copy.deepcopy(tab.engine.bates_config)
-            dlg = BatesDialog(self, config=prev_cfg)
+            dlg = BatesDialog(self, config=prev_cfg, total_pages=tab.engine.page_count)
             if dlg.exec():
                 new_cfg = None if dlg.remove_requested else dlg.get_config()
                 if new_cfg != prev_cfg:

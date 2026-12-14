@@ -52,7 +52,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.core.document_ops import PageOp, parse_page_ranges
+from app.core.document_ops import PageOp, format_bates_label, parse_page_ranges
 from app.core.fonts import available_ui_fonts
 from app.core.pdf_engine import PDFDocumentEngine
 from app.core.signature import extract_signature_ink_bytes, render_typed_signature_png
@@ -920,10 +920,11 @@ class OverlayTransformDialog(QDialog):
 
 
 class BatesDialog(QDialog):
-    def __init__(self, parent: QWidget | None = None, config: dict | None = None):
+    def __init__(self, parent: QWidget | None = None, config: dict | None = None, total_pages: int = 1):
         super().__init__(parent)
         self.setWindowTitle("Headers, Footers & Bates Numbering")
         self.remove_requested: bool = False
+        self._total_pages = max(1, int(total_pages))
         cfg = config or {}
         self.color_hex: str = str(cfg.get("color_hex") or "#333333")
         form = QFormLayout(self)
@@ -957,12 +958,20 @@ class BatesDialog(QDialog):
         _style_color_swatch_btn(self.btn_col, self.color_hex)
         self.btn_col.clicked.connect(self._pick_col)
 
+        self.lbl_preview = QLabel()
+        self.lbl_preview.setStyleSheet("font-size: 11px;")
+        self.prefix.textChanged.connect(self._update_preview)
+        self.start.valueChanged.connect(self._update_preview)
+        self.fmt.currentTextChanged.connect(self._update_preview)
+
         form.addRow("Prefix:", self.prefix)
         form.addRow("Start Number:", self.start)
         form.addRow("Format:", self.fmt)
         form.addRow("Position:", self.pos)
         form.addRow("Font Size:", self.font_size)
         form.addRow("Color:", self.btn_col)
+        form.addRow("Preview:", self.lbl_preview)
+        self._update_preview()
 
         btns = _make_ok_cancel_buttons(self.accept, self.reject, ok_text="Update Bates" if config else None)
         if config is not None:
@@ -972,6 +981,12 @@ class BatesDialog(QDialog):
         else:
             self.btn_remove = None
         form.addRow(btns)
+
+    def _update_preview(self) -> None:
+        start_num = self.start.value()
+        last_num = start_num + self._total_pages - 1
+        fmt_val = self.fmt.currentText().strip() or "Page {page} of {total}"
+        self.lbl_preview.setText(format_bates_label(fmt_val, start_num, last_num, self.prefix.text()))
 
     def _pick_col(self) -> None:
         c = QColorDialog.getColor(QColor(self.color_hex), self, "Bates Number Color")

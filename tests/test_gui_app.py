@@ -5025,3 +5025,21 @@ def test_merge_dialog_action_buttons_track_selection_bounds(qtbot, tmp_path):
     assert not dlg.btn_down.isEnabled()
     assert not dlg.btn_rm.isEnabled()
 
+
+def test_bates_dialog_live_preview_updates_with_inputs(qtbot):
+    from app.ui.dialogs import BatesDialog
+
+    dlg = BatesDialog(total_pages=5)
+    qtbot.addWidget(dlg)
+    assert dlg.lbl_preview.text() == "Page 1 of 5"
+
+    dlg.prefix.setText("EXH-")
+    dlg.start.setValue(10)
+    assert dlg.lbl_preview.text() == "EXH- Page 10 of 14"
+
+    dlg.fmt.setCurrentText("Doc {page}/{total}")
+    assert dlg.lbl_preview.text() == "EXH- Doc 10/14"
+
+    dlg.prefix.setText("   ")
+    assert dlg.lbl_preview.text() == "Doc 10/14"
+
