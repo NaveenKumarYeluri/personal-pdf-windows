@@ -5043,3 +5043,24 @@ def test_bates_dialog_live_preview_updates_with_inputs(qtbot):
     dlg.prefix.setText("   ")
     assert dlg.lbl_preview.text() == "Doc 10/14"
 
+
+def test_find_replace_dialog_find_prev_button_steps_backward(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    tab = win.load_sample_pdf()
+    assert tab is not None
+
+    dlg = win.open_find_replace_dialog()
+    assert dlg is not None
+    dlg.find_input.setText("a")
+    dlg.btn_find.click()
+    total = len(tab.search_hits)
+    assert total >= 2
+    assert dlg.lbl_status.text() == f"Match 1 of {total}"
+
+    # Clicking Find Prev wraps backward to the last match, then steps to total - 1
+    dlg.btn_find_prev.click()
+    assert dlg.lbl_status.text() == f"Match {total} of {total}"
+    dlg.btn_find_prev.click()
+    assert dlg.lbl_status.text() == f"Match {total - 1} of {total}"
+

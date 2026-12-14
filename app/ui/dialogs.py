@@ -2034,7 +2034,7 @@ class FindReplaceDialog(QDialog):
     def __init__(self, initial_query: str = "", parent: QWidget | None = None):
         super().__init__(parent)
         self.setWindowTitle("Find & Replace (Vector Text)")
-        self.resize(440, 190)
+        self.resize(480, 190)
 
         form = QFormLayout(self)
         self.find_input = QLineEdit(initial_query)
@@ -2057,15 +2057,23 @@ class FindReplaceDialog(QDialog):
         form.addRow(self.lbl_status)
 
         btn_row = QHBoxLayout()
+        self.btn_find_prev = QPushButton("Find Prev")
+        self.btn_find_prev.setToolTip("Find Previous (Shift+F3)")
         self.btn_find = QPushButton("Find Next")
+        self.btn_find.setToolTip("Find Next (F3)")
         self.btn_replace = QPushButton("Replace")
         self.btn_replace_all = QPushButton("Replace All")
         self.btn_replace_all.setObjectName("PrimaryBtn")
         self.btn_close = QPushButton("Close")
-        for b in (self.btn_find, self.btn_replace, self.btn_replace_all, self.btn_close):
+        for b in (self.btn_find_prev, self.btn_find, self.btn_replace, self.btn_replace_all, self.btn_close):
             btn_row.addWidget(b)
         form.addRow(btn_row)
 
+        self.btn_find_prev.clicked.connect(
+            lambda: self.findPrevRequested.emit(
+                self.find_input.text(), self.chk_case.isChecked(), self.chk_word.isChecked()
+            )
+        )
         self.btn_find.clicked.connect(
             lambda: self.findNextRequested.emit(
                 self.find_input.text(), self.chk_case.isChecked(), self.chk_word.isChecked()
