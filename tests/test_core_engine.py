@@ -805,3 +805,33 @@ def test_signature_extraction_preserves_transparent_png_alpha():
     assert int(arr2[58:63, 60:180, 3].max()) > 180
 
 
+def test_organize_pages_blank_page_matches_neighbor_or_source_size():
+    doc = pymupdf.open()
+    doc.new_page(width=612, height=792)  # US Letter portrait
+    doc.new_page(width=792, height=612)  # US Letter landscape
+    raw = doc.tobytes()
+    doc.close()
+
+    # Leading blank matches src[0] (612x792); blank after page 1 matches landscape (792x612)
+    organized = organize_pages(
+        raw,
+        [PageOp(None, 0), PageOp(0, 0), PageOp(1, 0), PageOp(None, 0)],
+    )
+    out = pymupdf.open(stream=organized, filetype="pdf")
+    try:
+        assert len(out) == 4
+        assert abs(out[0].rect.width - 612) < 1 and abs(out[0].rect.height - 792) < 1
+        assert abs(out[3].rect.width - 792) < 1 and abs(out[3].rect.height - 612) < 1
+    finally:
+        out.close()
+
+    # Blank inserted after a rotated portrait page matches its displayed landscape dimensions
+    rot_organized = organize_pages(raw, [PageOp(0, 90), PageOp(None, 0)])
+    out_rot = pymupdf.open(stream=rot_organized, filetype="pdf")
+    try:
+        assert len(out_rot) == 2
+        assert abs(out_rot[1].rect.width - 792) < 1 and abs(out_rot[1].rect.height - 612) < 1
+    finally:
+        out_rot.close()
+
+

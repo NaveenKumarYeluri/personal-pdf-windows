@@ -21,7 +21,7 @@ A4_HEIGHT = 841.89
 class PageOp:
     """Single page operation for organizer."""
 
-    original_index: int | None  # None means insert blank A4 page
+    original_index: int | None  # None means insert blank page (matches neighbor/source size or A4)
     rotation_delta: int = 0
 
 
@@ -178,7 +178,10 @@ def organize_pages(pdf_bytes: bytes, operations: list[PageOp]) -> bytes:
 
     for op in operations:
         if op.original_index is None:
-            page = out_doc.new_page(width=A4_WIDTH, height=A4_HEIGHT)
+            ref_rect = out_doc[-1].rect if len(out_doc) > 0 else (src[0].rect if len(src) > 0 else None)
+            bw = ref_rect.width if ref_rect is not None else A4_WIDTH
+            bh = ref_rect.height if ref_rect is not None else A4_HEIGHT
+            page = out_doc.new_page(width=bw, height=bh)
             if op.rotation_delta:
                 page.set_rotation(op.rotation_delta % 360)
         elif 0 <= op.original_index < len(src):
