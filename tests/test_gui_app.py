@@ -4985,3 +4985,43 @@ def test_organizer_reverse_order_and_live_status_label(qtbot):
     assert dlg.lbl_status.text() == "1 page(s)"
     assert not dlg.btn_reverse.isEnabled()
 
+
+def test_merge_dialog_action_buttons_track_selection_bounds(qtbot, tmp_path):
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import MergeDialog
+
+    p1 = tmp_path / "one.pdf"
+    p2 = tmp_path / "two.pdf"
+    p1.write_bytes(create_sample_pdf_bytes())
+    p2.write_bytes(create_sample_pdf_bytes())
+
+    dlg = MergeDialog(current_name=None)
+    qtbot.addWidget(dlg)
+    assert not dlg.btn_up.isEnabled()
+    assert not dlg.btn_down.isEnabled()
+    assert not dlg.btn_rm.isEnabled()
+
+    dlg.add_file_paths([str(p1), str(p2)], show_warnings=False)
+    dlg.list_widget.setCurrentRow(0)
+    assert not dlg.btn_up.isEnabled()
+    assert dlg.btn_down.isEnabled()
+    assert dlg.btn_rm.isEnabled()
+
+    dlg.btn_down.click()
+    assert dlg.list_widget.currentRow() == 1
+    assert dlg.btn_up.isEnabled()
+    assert not dlg.btn_down.isEnabled()
+    assert dlg.btn_rm.isEnabled()
+
+    dlg.btn_rm.click()
+    assert dlg.list_widget.count() == 1
+    assert not dlg.btn_up.isEnabled()
+    assert not dlg.btn_down.isEnabled()
+    assert dlg.btn_rm.isEnabled()
+
+    dlg.btn_rm.click()
+    assert dlg.list_widget.count() == 0
+    assert not dlg.btn_up.isEnabled()
+    assert not dlg.btn_down.isEnabled()
+    assert not dlg.btn_rm.isEnabled()
+

@@ -1096,17 +1096,18 @@ class MergeDialog(QDialog):
         bar = QHBoxLayout()
         btn_add = QPushButton("+ Add PDF Files...")
         btn_add.clicked.connect(self._add_files)
-        btn_up = QPushButton("▲ Move Up")
-        btn_up.clicked.connect(lambda: self._move(-1))
-        btn_down = QPushButton("▼ Move Down")
-        btn_down.clicked.connect(lambda: self._move(1))
-        btn_rm = QPushButton("✕ Remove")
-        btn_rm.clicked.connect(self._remove_selected)
-        for b in (btn_add, btn_up, btn_down, btn_rm):
+        self.btn_up = QPushButton("▲ Move Up")
+        self.btn_up.clicked.connect(lambda: self._move(-1))
+        self.btn_down = QPushButton("▼ Move Down")
+        self.btn_down.clicked.connect(lambda: self._move(1))
+        self.btn_rm = QPushButton("✕ Remove")
+        self.btn_rm.clicked.connect(self._remove_selected)
+        for b in (btn_add, self.btn_up, self.btn_down, self.btn_rm):
             bar.addWidget(b)
         root.addLayout(bar)
 
         self.list_widget = QListWidget()
+        self.list_widget.currentRowChanged.connect(self._sync_action_buttons)
         root.addWidget(self.list_widget)
         QShortcut(QKeySequence(Qt.Key_Delete), self.list_widget, activated=self._remove_selected, context=Qt.WidgetShortcut)
         QShortcut(QKeySequence(Qt.Key_Backspace), self.list_widget, activated=self._remove_selected, context=Qt.WidgetShortcut)
@@ -1115,6 +1116,7 @@ class MergeDialog(QDialog):
         self.lbl_summary.setStyleSheet("font-size: 11px;")
         root.addWidget(self.lbl_summary)
         self._update_summary()
+        self._sync_action_buttons()
 
         root.addWidget(_make_ok_cancel_buttons(self._validate_and_accept, self.reject, "Merge PDFs"))
 
@@ -1149,6 +1151,7 @@ class MergeDialog(QDialog):
             lbl = f"{os.path.basename(p)} ({n_pages} page{'s' if n_pages != 1 else ''}) — {p}"
             self.list_widget.addItem(lbl)
         self._update_summary()
+        self._sync_action_buttons()
         if skipped and show_warnings:
             details = "\n".join(f"• {os.path.basename(fp)}: {reason}" for fp, reason in skipped)
             QMessageBox.warning(self, "Combine PDFs", f"Skipped unreadable or encrypted file(s):\n{details}")
@@ -1173,6 +1176,7 @@ class MergeDialog(QDialog):
         if sync_counts:
             cnt = self._page_counts.pop(row)
             self._page_counts.insert(target, cnt)
+        self._sync_action_buttons()
 
     def _remove_selected(self) -> None:
         row = self.list_widget.currentRow()
@@ -1184,6 +1188,14 @@ class MergeDialog(QDialog):
         if sync_counts:
             self._page_counts.pop(row)
         self._update_summary()
+        self._sync_action_buttons()
+
+    def _sync_action_buttons(self) -> None:
+        row = self.list_widget.currentRow()
+        count = self.list_widget.count()
+        self.btn_up.setEnabled(row > 0)
+        self.btn_down.setEnabled(0 <= row < count - 1)
+        self.btn_rm.setEnabled(0 <= row < count)
 
     def _update_summary(self) -> None:
         inc_cur = bool(self.chk_include_current and self.chk_include_current.isChecked())
