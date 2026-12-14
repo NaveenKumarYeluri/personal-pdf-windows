@@ -849,3 +849,21 @@ def test_split_by_ranges_deduplicates_repeated_filenames():
     assert len(set(names)) == len(names)
 
 
+def test_write_bytes_atomic_cleans_temp_file_on_write_failure(tmp_path, monkeypatch):
+    import os
+    from app.core.document_ops import write_bytes_atomic
+
+    dest = tmp_path / "out.pdf"
+    dest.write_bytes(b"original")
+
+    def _boom(_fd: int) -> None:
+        raise OSError("simulated fsync failure")
+
+    monkeypatch.setattr(os, "fsync", _boom)
+    with pytest.raises(OSError, match="simulated fsync failure"):
+        write_bytes_atomic(str(dest), b"replacement")
+
+    assert dest.read_bytes() == b"original"
+    assert [p.name for p in tmp_path.iterdir()] == ["out.pdf"]
+
+

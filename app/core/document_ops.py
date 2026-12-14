@@ -575,11 +575,11 @@ def write_bytes_atomic(dest_path: str, data: bytes) -> None:
     os.makedirs(parent, exist_ok=True)
     base = os.path.basename(dest_path)
     tmp_path = os.path.join(parent, f".{base}.{os.getpid()}.tmp")
-    with open(tmp_path, "wb") as f:
-        f.write(data)
-        f.flush()
-        os.fsync(f.fileno())
     try:
+        with open(tmp_path, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(tmp_path, dest_path)
     except Exception:
         if os.path.exists(tmp_path):
