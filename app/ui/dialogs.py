@@ -96,12 +96,15 @@ class OrganizerDialog(QDialog):
             ("↻ Rotate Right", lambda: self._rotate(90)),
             ("⧉ Duplicate", self._duplicate),
             ("+ Blank Page", self._insert_blank),
+            ("⇅ Reverse", self._reverse),
             ("⤓ Extract Selected", self._extract),
             ("🗑 Delete", self._delete),
         ]:
             btn = QPushButton(label)
             if "Delete" in label:
                 btn.setObjectName("DangerBtn")
+            elif "Reverse" in label:
+                self.btn_reverse = btn
             btn.clicked.connect(slot)
             bar.addWidget(btn)
         root.addLayout(bar)
@@ -140,6 +143,11 @@ class OrganizerDialog(QDialog):
         )
         root.addWidget(self.grid)
 
+        self.lbl_status = QLabel()
+        self.lbl_status.setStyleSheet("font-size: 11px;")
+        root.addWidget(self.lbl_status)
+        self.grid.itemSelectionChanged.connect(self._update_status)
+
         self._populate()
 
         root.addWidget(_make_ok_cancel_buttons(self.accept, self.reject, "Apply Page Changes"))
@@ -155,6 +163,24 @@ class OrganizerDialog(QDialog):
             item.setData(Qt.UserRole + 1, pm)
             self.grid.addItem(item)
         self._engine.invalidate_cache()
+        self._update_status()
+
+    def _update_status(self) -> None:
+        total = self.grid.count()
+        sel = len(self.grid.selectedItems())
+        self.lbl_status.setText(f"{total} page(s) • {sel} selected" if sel else f"{total} page(s)")
+        self.btn_reverse.setEnabled(total >= 2)
+
+    def _reverse(self) -> None:
+        count = self.grid.count()
+        if count < 2:
+            return
+        selected_ids = {id(it) for it in self.grid.selectedItems()}
+        items = [self.grid.takeItem(0) for _ in range(count)]
+        for it in reversed(items):
+            self.grid.addItem(it)
+            it.setSelected(id(it) in selected_ids)
+        self._update_status()
 
     def _selected_rows(self) -> list[int]:
         return sorted({self.grid.row(it) for it in self.grid.selectedItems()})
@@ -204,6 +230,7 @@ class OrganizerDialog(QDialog):
             clone.setData(Qt.UserRole, data)
             clone.setData(Qt.UserRole + 1, src.data(Qt.UserRole + 1))
             self.grid.insertItem(r + 1, clone)
+        self._update_status()
 
     def _insert_blank(self) -> None:
         rows = self._selected_rows()
@@ -214,6 +241,7 @@ class OrganizerDialog(QDialog):
         it.setData(Qt.UserRole, {"orig_idx": None, "rot": 0})
         it.setData(Qt.UserRole + 1, pm)
         self.grid.insertItem(insert_at, it)
+        self._update_status()
 
     def _delete(self) -> None:
         rows = self._selected_rows()
@@ -224,6 +252,7 @@ class OrganizerDialog(QDialog):
             return
         for r in reversed(rows):
             self.grid.takeItem(r)
+        self._update_status()
 
     def _extract(self) -> None:
         indices: list[int] = []

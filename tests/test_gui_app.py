@@ -4955,3 +4955,33 @@ def test_find_replace_dialog_clears_status_on_tab_switch(qtbot, tmp_path):
     win._close_tab(0)
     assert dlg.lbl_status.text() == ""
 
+
+def test_organizer_reverse_order_and_live_status_label(qtbot):
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import OrganizerDialog
+
+    dlg = OrganizerDialog(create_sample_pdf_bytes())
+    qtbot.addWidget(dlg)
+    assert dlg.lbl_status.text() == "2 page(s)"
+    assert dlg.btn_reverse.isEnabled()
+
+    dlg.grid.item(0).setSelected(True)
+    assert dlg.lbl_status.text() == "2 page(s) • 1 selected"
+
+    dlg._rotate(90)
+    dlg.btn_reverse.click()
+    ops = dlg.get_operations()
+    assert [(op.original_index, op.rotation_delta) for op in ops] == [(1, 0), (0, 90)]
+    assert dlg.grid.item(1).isSelected()
+
+    dlg._insert_blank()
+    assert dlg.lbl_status.text() == "3 page(s) • 1 selected"
+
+    # Deleting down to 1 page disables Reverse
+    dlg.grid.clearSelection()
+    dlg.grid.item(0).setSelected(True)
+    dlg.grid.item(2).setSelected(True)
+    dlg._delete()
+    assert dlg.lbl_status.text() == "1 page(s)"
+    assert not dlg.btn_reverse.isEnabled()
+
