@@ -867,3 +867,21 @@ def test_write_bytes_atomic_cleans_temp_file_on_write_failure(tmp_path, monkeypa
     assert [p.name for p in tmp_path.iterdir()] == ["out.pdf"]
 
 
+def test_typed_signature_handles_short_and_invalid_hex_colors():
+    import numpy as np
+
+    short_blue = render_typed_signature_png("Alex", color_hex="#00f")
+    im_blue = Image.open(io.BytesIO(short_blue)).convert("RGBA")
+    arr_blue = np.array(im_blue)
+    ink_blue = arr_blue[arr_blue[:, :, 3] > 200]
+    assert len(ink_blue) > 0
+    assert int(ink_blue[:, 2].max()) > 200 and int(ink_blue[:, 0].max()) < 30
+
+    bad = render_typed_signature_png("Alex", color_hex="#zzzzzz")
+    im_bad = Image.open(io.BytesIO(bad)).convert("RGBA")
+    arr_bad = np.array(im_bad)
+    ink_bad = arr_bad[arr_bad[:, :, 3] > 200]
+    assert len(ink_bad) > 0
+    assert int(ink_bad[:, :3].max()) == 0
+
+

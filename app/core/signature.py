@@ -132,10 +132,14 @@ def render_typed_signature_png(
     if font is None:
         font = ImageFont.load_default()
 
-    hex_clean = color_hex.lstrip("#")
-    if len(hex_clean) == 6:
+    hex_clean = (color_hex or "").strip().lstrip("#")
+    if len(hex_clean) == 3:
+        hex_clean = "".join(ch * 2 for ch in hex_clean)
+    try:
+        if len(hex_clean) != 6:
+            raise ValueError("Invalid hex color length")
         rgb = (int(hex_clean[0:2], 16), int(hex_clean[2:4], 16), int(hex_clean[4:6], 16), 255)
-    else:
+    except ValueError:
         rgb = (0, 0, 0, 255)
 
     scratch_draw = ImageDraw.Draw(Image.new("RGBA", (1, 1), (0, 0, 0, 0)))
