@@ -470,7 +470,6 @@ class RibbonHeader(QWidget):
         self.btn_redo = self._icon_btn("redo", "Redo (Ctrl+Y)", self.redoClicked.emit)
         for b in (self.btn_open, self.btn_save, self.btn_print, self.btn_undo, self.btn_redo):
             tb.addWidget(b)
-        self.update_doc_action_state(has_doc=False, can_undo=False, can_redo=False)
 
         # Inline Document Tabs right inside the Top Bar
         self.inline_tabs = QTabBar()
@@ -550,6 +549,7 @@ class RibbonHeader(QWidget):
         # 3. Contextual Selected Item Properties Bar (visible whenever an item is selected)
         self.selection_bar = SelectionPropertiesBar(self)
         root.addWidget(self.selection_bar)
+        self.update_doc_action_state(has_doc=False, can_undo=False, can_redo=False)
 
     def _icon_btn(self, icon_name: str, tip: str, slot, size: int = 16) -> QPushButton:
         btn = QPushButton()
@@ -668,10 +668,22 @@ class RibbonHeader(QWidget):
     def update_doc_action_state(
         self, *, has_doc: bool, can_undo: bool, can_redo: bool
     ) -> None:
-        self.btn_save.setEnabled(bool(has_doc))
-        self.btn_print.setEnabled(bool(has_doc))
-        self.btn_undo.setEnabled(bool(has_doc and can_undo))
-        self.btn_redo.setEnabled(bool(has_doc and can_redo))
+        enabled = bool(has_doc)
+        self.btn_save.setEnabled(enabled)
+        self.btn_print.setEnabled(enabled)
+        self.btn_undo.setEnabled(enabled and bool(can_undo))
+        self.btn_redo.setEnabled(enabled and bool(can_redo))
+        for w in (
+            self.page_input,
+            self.btn_zoom_out,
+            self.btn_zoom_mode,
+            self.btn_zoom_in,
+            self.btn_rotate,
+            self.search_input,
+            self.btn_search_prev,
+            self.btn_search_next,
+        ):
+            w.setEnabled(enabled)
 
     def update_page_info(self, current_zero: int, total: int) -> None:
         self._total_pages = max(0, total)

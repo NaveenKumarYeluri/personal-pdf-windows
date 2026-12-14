@@ -729,6 +729,8 @@ class MainWindow(QMainWindow):
         self.sidebar._on_add_bookmark()
 
     def _focus_search(self) -> None:
+        if self.current_tab() is None:
+            return
         self.ribbon.search_input.setFocus()
         self.ribbon.search_input.selectAll()
 

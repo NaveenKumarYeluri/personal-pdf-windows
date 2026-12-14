@@ -5088,3 +5088,25 @@ def test_sidebar_action_buttons_sync_with_open_and_locked_documents(qtbot):
     assert not win.sidebar.btn_add_bookmark.isEnabled()
     assert not win.sidebar.btn_refresh_annots.isEnabled()
 
+
+def test_ribbon_view_and_search_controls_disable_without_document(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    controls = (
+        win.ribbon.page_input,
+        win.ribbon.btn_zoom_out,
+        win.ribbon.btn_zoom_mode,
+        win.ribbon.btn_zoom_in,
+        win.ribbon.btn_rotate,
+        win.ribbon.search_input,
+        win.ribbon.btn_search_prev,
+        win.ribbon.btn_search_next,
+    )
+    assert all(not w.isEnabled() for w in controls)
+
+    win.load_sample_pdf()
+    assert all(w.isEnabled() for w in controls)
+
+    win._close_tab(0)
+    assert all(not w.isEnabled() for w in controls)
+
