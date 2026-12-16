@@ -16,6 +16,7 @@ from functools import lru_cache
 import pymupdf
 
 from app.core.document_ops import (
+    _hex_to_rgb01,
     apply_bates_to_doc,
     normalize_bates_config,
     strip_bates_from_doc,
@@ -47,17 +48,6 @@ from app.core.models import (
 SAFE_TOP_MARGIN = 40.0
 SAFE_BOTTOM_MARGIN = 36.0
 PARA_GAP = 8.0
-
-
-def _hex_to_rgb01(hex_color: str) -> tuple[float, float, float]:
-    clean = (hex_color or "#000000").lstrip("#")
-    if len(clean) != 6:
-        return (0.0, 0.0, 0.0)
-    return (
-        int(clean[0:2], 16) / 255.0,
-        int(clean[2:4], 16) / 255.0,
-        int(clean[4:6], 16) / 255.0,
-    )
 
 
 def compile_text_pattern(query: str, case_sensitive: bool = False, whole_word: bool = False) -> re.Pattern[str]:
