@@ -5148,3 +5148,12 @@ def test_in_place_editor_handles_short_hex_contrast_and_background(qtbot):
     qtbot.addWidget(ed_bg)
     assert "background-color: #123;" in ed_bg.styleSheet()
 
+
+def test_open_status_message_pluralizes_page_count(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.new_blank_pdf()
+    assert win.status_bar.currentMessage() == "Opened Untitled.pdf (1 page)"
+    win.load_sample_pdf()
+    assert win.status_bar.currentMessage() == "Opened Sample_Document.pdf (2 pages)"
+

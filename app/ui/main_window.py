@@ -1023,7 +1023,8 @@ class MainWindow(QMainWindow):
         if file_path:
             self._record_recent_file(file_path)
         self._sync_doc_actions(tab)
-        self.status_bar.showMessage(f"Opened {name} ({engine.page_count} pages)")
+        page_lbl = "page" if engine.page_count == 1 else "pages"
+        self.status_bar.showMessage(f"Opened {name} ({engine.page_count} {page_lbl})")
         return tab
 
     def new_blank_pdf(self) -> DocumentTab | None:
