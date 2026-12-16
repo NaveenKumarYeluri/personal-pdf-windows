@@ -280,6 +280,8 @@ class OrganizerDialog(QDialog):
 class _SignaturePad(QWidget):
     """Canvas widget for drawing electronic signatures."""
 
+    strokesChanged = Signal(int)
+
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setFixedSize(480, 170)
@@ -290,11 +292,13 @@ class _SignaturePad(QWidget):
     def clear(self) -> None:
         self._strokes.clear()
         self._cur.clear()
+        self.strokesChanged.emit(0)
         self.update()
 
     def undo_stroke(self) -> None:
         if self._strokes:
             self._strokes.pop()
+            self.strokesChanged.emit(len(self._strokes))
             self.update()
 
     def mousePressEvent(self, event) -> None:
@@ -311,6 +315,7 @@ class _SignaturePad(QWidget):
         if self._cur:
             self._strokes.append(self._cur)
             self._cur = []
+            self.strokesChanged.emit(len(self._strokes))
             self.update()
 
     def _paint_strokes(self, p: QPainter, strokes: list[list[QPoint]], width: float) -> None:
@@ -420,17 +425,25 @@ class SignatureDialog(QDialog):
         self.pad = _SignaturePad()
         ld.addWidget(self.pad, alignment=Qt.AlignCenter)
         dh = QHBoxLayout()
-        btn_undo = QPushButton("Undo Stroke")
-        btn_undo.clicked.connect(self.pad.undo_stroke)
-        btn_clear = QPushButton("Clear")
-        btn_clear.clicked.connect(self.pad.clear)
+        self.btn_undo_stroke = QPushButton("Undo Stroke")
+        self.btn_undo_stroke.clicked.connect(self.pad.undo_stroke)
+        self.btn_clear_pad = QPushButton("Clear")
+        self.btn_clear_pad.clicked.connect(self.pad.clear)
+        self.btn_undo_stroke.setEnabled(False)
+        self.btn_clear_pad.setEnabled(False)
+        self.pad.strokesChanged.connect(
+            lambda n: (
+                self.btn_undo_stroke.setEnabled(n > 0),
+                self.btn_clear_pad.setEnabled(n > 0),
+            )
+        )
         btn_black = QPushButton("Black Ink")
         btn_black.clicked.connect(lambda: self._set_ink("#000000"))
         btn_blue = QPushButton("Blue Ink")
         btn_blue.clicked.connect(lambda: self._set_ink("#0033aa"))
         btn_red = QPushButton("Red Ink")
         btn_red.clicked.connect(lambda: self._set_ink("#b91c1c"))
-        for b in (btn_undo, btn_clear, btn_black, btn_blue, btn_red):
+        for b in (self.btn_undo_stroke, self.btn_clear_pad, btn_black, btn_blue, btn_red):
             dh.addWidget(b)
         dh.addStretch()
         ld.addLayout(dh)

@@ -5169,3 +5169,28 @@ def test_left_rail_copy_disables_without_document(qtbot):
     win._close_tab(0)
     assert not win.left_rail.btn_copy.isEnabled()
 
+
+def test_signature_pad_undo_and_clear_buttons_track_strokes(qtbot):
+    from app.ui.dialogs import SignatureDialog
+
+    dlg = SignatureDialog()
+    qtbot.addWidget(dlg)
+    assert not dlg.btn_undo_stroke.isEnabled()
+    assert not dlg.btn_clear_pad.isEnabled()
+
+    # Draw two strokes on the pad
+    QTest.mousePress(dlg.pad, Qt.LeftButton, Qt.NoModifier, QPoint(20, 40))
+    QTest.mouseRelease(dlg.pad, Qt.LeftButton, Qt.NoModifier, QPoint(60, 50))
+    assert dlg.btn_undo_stroke.isEnabled()
+    assert dlg.btn_clear_pad.isEnabled()
+
+    QTest.mousePress(dlg.pad, Qt.LeftButton, Qt.NoModifier, QPoint(80, 40))
+    QTest.mouseRelease(dlg.pad, Qt.LeftButton, Qt.NoModifier, QPoint(120, 55))
+    dlg.btn_undo_stroke.click()
+    assert dlg.btn_undo_stroke.isEnabled()
+    assert dlg.btn_clear_pad.isEnabled()
+
+    dlg.btn_clear_pad.click()
+    assert not dlg.btn_undo_stroke.isEnabled()
+    assert not dlg.btn_clear_pad.isEnabled()
+
