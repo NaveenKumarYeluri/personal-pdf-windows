@@ -905,3 +905,20 @@ def test_export_page_image_validates_dpi_and_closes_on_error():
         export_page_image(sample, 0, dpi=72, fmt="invalid_fmt")
 
 
+def test_split_by_ranges_closes_source_doc_on_invalid_range(monkeypatch):
+    opened: list[pymupdf.Document] = []
+    real_open = pymupdf.open
+
+    def _tracking_open(*args, **kwargs):
+        d = real_open(*args, **kwargs)
+        opened.append(d)
+        return d
+
+    sample = create_sample_pdf_bytes()
+    monkeypatch.setattr(pymupdf, "open", _tracking_open)
+    with pytest.raises(ValueError, match="exceeds document total pages"):
+        split_pdf_by_ranges(sample, "1-99", "doc.pdf")
+    assert len(opened) == 1
+    assert opened[0].is_closed
+
+

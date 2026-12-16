@@ -89,28 +89,32 @@ def split_pdf_by_ranges(
 ) -> list[tuple[str, bytes]]:
     """Split PDF into separate PDF byte buffers matching the validated page ranges."""
     src = pymupdf.open(stream=pdf_bytes, filetype="pdf")
-    total_pages = len(src)
-    ranges = parse_page_ranges(range_str, total_pages)
-    src_toc = src.get_toc(simple=True) or []
+    try:
+        total_pages = len(src)
+        ranges = parse_page_ranges(range_str, total_pages)
+        src_toc = src.get_toc(simple=True) or []
 
-    outputs: list[tuple[str, bytes]] = []
-    clean_base = re.sub(r"\.pdf$", "", base_name or "document", flags=re.I)
-    seen_names: dict[str, int] = {}
-    for start, end in ranges:
-        out_doc = pymupdf.open()
-        out_doc.insert_pdf(src, from_page=start - 1, to_page=end - 1)
-        sub_toc = _remap_toc_for_page_range(src_toc, start - 1, end - 1)
-        if sub_toc:
-            out_doc.set_toc(sub_toc)
-        label = f"page_{start}" if start == end else f"pages_{start}-{end}"
-        stem = f"{clean_base}_{label}"
-        count = seen_names.get(stem, 0) + 1
-        seen_names[stem] = count
-        fname = f"{stem}.pdf" if count == 1 else f"{stem}_{count}.pdf"
-        outputs.append((fname, out_doc.tobytes(deflate=True, garbage=3)))
-        out_doc.close()
-    src.close()
-    return outputs
+        outputs: list[tuple[str, bytes]] = []
+        clean_base = re.sub(r"\.pdf$", "", base_name or "document", flags=re.I)
+        seen_names: dict[str, int] = {}
+        for start, end in ranges:
+            out_doc = pymupdf.open()
+            try:
+                out_doc.insert_pdf(src, from_page=start - 1, to_page=end - 1)
+                sub_toc = _remap_toc_for_page_range(src_toc, start - 1, end - 1)
+                if sub_toc:
+                    out_doc.set_toc(sub_toc)
+                label = f"page_{start}" if start == end else f"pages_{start}-{end}"
+                stem = f"{clean_base}_{label}"
+                count = seen_names.get(stem, 0) + 1
+                seen_names[stem] = count
+                fname = f"{stem}.pdf" if count == 1 else f"{stem}_{count}.pdf"
+                outputs.append((fname, out_doc.tobytes(deflate=True, garbage=3)))
+            finally:
+                out_doc.close()
+        return outputs
+    finally:
+        src.close()
 
 
 def split_pdf_every_n(
@@ -121,25 +125,28 @@ def split_pdf_every_n(
     if n < 1:
         raise ValueError("Pages per split file must be 1 or greater.")
     src = pymupdf.open(stream=pdf_bytes, filetype="pdf")
-    total_pages = len(src)
-    if total_pages <= 0:
+    try:
+        total_pages = len(src)
+        if total_pages <= 0:
+            raise ValueError("The PDF document contains no pages.")
+        src_toc = src.get_toc(simple=True) or []
+        outputs: list[tuple[str, bytes]] = []
+        clean_base = re.sub(r"\.pdf$", "", base_name or "document", flags=re.I)
+        for start0 in range(0, total_pages, n):
+            end0 = min(total_pages - 1, start0 + n - 1)
+            out_doc = pymupdf.open()
+            try:
+                out_doc.insert_pdf(src, from_page=start0, to_page=end0)
+                sub_toc = _remap_toc_for_page_range(src_toc, start0, end0)
+                if sub_toc:
+                    out_doc.set_toc(sub_toc)
+                label = f"page_{start0 + 1}" if start0 == end0 else f"pages_{start0 + 1}-{end0 + 1}"
+                outputs.append((f"{clean_base}_{label}.pdf", out_doc.tobytes(deflate=True, garbage=3)))
+            finally:
+                out_doc.close()
+        return outputs
+    finally:
         src.close()
-        raise ValueError("The PDF document contains no pages.")
-    src_toc = src.get_toc(simple=True) or []
-    outputs: list[tuple[str, bytes]] = []
-    clean_base = re.sub(r"\.pdf$", "", base_name or "document", flags=re.I)
-    for start0 in range(0, total_pages, n):
-        end0 = min(total_pages - 1, start0 + n - 1)
-        out_doc = pymupdf.open()
-        out_doc.insert_pdf(src, from_page=start0, to_page=end0)
-        sub_toc = _remap_toc_for_page_range(src_toc, start0, end0)
-        if sub_toc:
-            out_doc.set_toc(sub_toc)
-        label = f"page_{start0 + 1}" if start0 == end0 else f"pages_{start0 + 1}-{end0 + 1}"
-        outputs.append((f"{clean_base}_{label}.pdf", out_doc.tobytes(deflate=True, garbage=3)))
-        out_doc.close()
-    src.close()
-    return outputs
 
 
 def merge_pdfs(pdf_bytes_list: list[bytes]) -> bytes:
@@ -147,78 +154,80 @@ def merge_pdfs(pdf_bytes_list: list[bytes]) -> bytes:
     if not pdf_bytes_list:
         raise ValueError("At least one PDF is required to merge.")
     merged = pymupdf.open()
-    combined_toc: list[list] = []
-    for raw in pdf_bytes_list:
-        part = pymupdf.open(stream=raw, filetype="pdf")
-        if part.needs_pass:
-            part.close()
-            merged.close()
-            raise ValueError("Password-protected PDFs must be unlocked before combining.")
-        page_offset = len(merged)
-        part_toc = part.get_toc(simple=True) or []
-        merged.insert_pdf(part)
-        part.close()
-        prev_lvl = 0
-        for item in part_toc:
-            if not isinstance(item, (list, tuple)) or len(item) < 3:
-                continue
-            lvl = max(1, int(item[0]))
-            lvl = 1 if prev_lvl == 0 else min(lvl, prev_lvl + 1)
-            combined_toc.append([lvl, str(item[1]), page_offset + max(1, int(item[2]))])
-            prev_lvl = lvl
-    if combined_toc:
-        merged.set_toc(combined_toc)
-    out = merged.tobytes(deflate=True, garbage=3)
-    merged.close()
-    return out
+    try:
+        combined_toc: list[list] = []
+        for raw in pdf_bytes_list:
+            part = pymupdf.open(stream=raw, filetype="pdf")
+            try:
+                if part.needs_pass:
+                    raise ValueError("Password-protected PDFs must be unlocked before combining.")
+                page_offset = len(merged)
+                part_toc = part.get_toc(simple=True) or []
+                merged.insert_pdf(part)
+            finally:
+                part.close()
+            prev_lvl = 0
+            for item in part_toc:
+                if not isinstance(item, (list, tuple)) or len(item) < 3:
+                    continue
+                lvl = max(1, int(item[0]))
+                lvl = 1 if prev_lvl == 0 else min(lvl, prev_lvl + 1)
+                combined_toc.append([lvl, str(item[1]), page_offset + max(1, int(item[2]))])
+                prev_lvl = lvl
+        if combined_toc:
+            merged.set_toc(combined_toc)
+        return merged.tobytes(deflate=True, garbage=3)
+    finally:
+        merged.close()
 
 
 def organize_pages(pdf_bytes: bytes, operations: list[PageOp]) -> bytes:
     """Rebuild PDF according to reorder, rotation, deletion, duplication, and blank-page ops."""
     src = pymupdf.open(stream=pdf_bytes, filetype="pdf")
-    bates_cfg = strip_bates_from_doc(src)
-    old_toc = src.get_toc(simple=True)
     out_doc = pymupdf.open()
-    old_to_new: dict[int, int] = {}
+    try:
+        bates_cfg = strip_bates_from_doc(src)
+        old_toc = src.get_toc(simple=True)
+        old_to_new: dict[int, int] = {}
 
-    for op in operations:
-        if op.original_index is None:
-            ref_rect = out_doc[-1].rect if len(out_doc) > 0 else (src[0].rect if len(src) > 0 else None)
-            bw = ref_rect.width if ref_rect is not None else A4_WIDTH
-            bh = ref_rect.height if ref_rect is not None else A4_HEIGHT
-            page = out_doc.new_page(width=bw, height=bh)
-            if op.rotation_delta:
-                page.set_rotation(op.rotation_delta % 360)
-        elif 0 <= op.original_index < len(src):
-            out_doc.insert_pdf(src, from_page=op.original_index, to_page=op.original_index)
-            page = out_doc[-1]
-            if op.rotation_delta:
-                page.set_rotation((page.rotation + op.rotation_delta) % 360)
-            old_to_new.setdefault(op.original_index + 1, len(out_doc))
+        for op in operations:
+            if op.original_index is None:
+                ref_rect = out_doc[-1].rect if len(out_doc) > 0 else (src[0].rect if len(src) > 0 else None)
+                bw = ref_rect.width if ref_rect is not None else A4_WIDTH
+                bh = ref_rect.height if ref_rect is not None else A4_HEIGHT
+                page = out_doc.new_page(width=bw, height=bh)
+                if op.rotation_delta:
+                    page.set_rotation(op.rotation_delta % 360)
+            elif 0 <= op.original_index < len(src):
+                out_doc.insert_pdf(src, from_page=op.original_index, to_page=op.original_index)
+                page = out_doc[-1]
+                if op.rotation_delta:
+                    page.set_rotation((page.rotation + op.rotation_delta) % 360)
+                old_to_new.setdefault(op.original_index + 1, len(out_doc))
 
-    if len(out_doc) == 0:
-        out_doc.new_page(width=A4_WIDTH, height=A4_HEIGHT)
+        if len(out_doc) == 0:
+            out_doc.new_page(width=A4_WIDTH, height=A4_HEIGHT)
 
-    if old_toc and old_to_new:
-        remapped_toc: list[list] = []
-        prev_lvl = 0
-        for item in old_toc:
-            lvl, title, p1 = int(item[0]), item[1], int(item[2])
-            if p1 not in old_to_new:
-                continue
-            safe_lvl = 1 if prev_lvl == 0 else max(1, min(lvl, prev_lvl + 1))
-            remapped_toc.append([safe_lvl, title, old_to_new[p1]])
-            prev_lvl = safe_lvl
-        if remapped_toc:
-            out_doc.set_toc(remapped_toc)
+        if old_toc and old_to_new:
+            remapped_toc: list[list] = []
+            prev_lvl = 0
+            for item in old_toc:
+                lvl, title, p1 = int(item[0]), item[1], int(item[2])
+                if p1 not in old_to_new:
+                    continue
+                safe_lvl = 1 if prev_lvl == 0 else max(1, min(lvl, prev_lvl + 1))
+                remapped_toc.append([safe_lvl, title, old_to_new[p1]])
+                prev_lvl = safe_lvl
+            if remapped_toc:
+                out_doc.set_toc(remapped_toc)
 
-    if bates_cfg:
-        apply_bates_to_doc(out_doc, **bates_cfg)
+        if bates_cfg:
+            apply_bates_to_doc(out_doc, **bates_cfg)
 
-    data = out_doc.tobytes(deflate=True, garbage=3)
-    out_doc.close()
-    src.close()
-    return data
+        return out_doc.tobytes(deflate=True, garbage=3)
+    finally:
+        out_doc.close()
+        src.close()
 
 
 def _hex_to_rgb01(hex_color: str) -> tuple[float, float, float]:
@@ -248,43 +257,46 @@ def apply_watermark(
 ) -> bytes:
     """Apply a centered vector text watermark across every page of the document."""
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
-    label = (text or "CONFIDENTIAL").strip() or "CONFIDENTIAL"
-    rgb = _hex_to_rgb01(color_hex)
-    opac = max(0.05, min(1.0, float(opacity)))
-    fsize = max(10, min(160, int(font_size)))
+    try:
+        label = (text or "CONFIDENTIAL").strip() or "CONFIDENTIAL"
+        rgb = _hex_to_rgb01(color_hex)
+        opac = max(0.05, min(1.0, float(opacity)))
+        fsize = max(10, min(160, int(font_size)))
 
-    font = (
-        pymupdf.Font("helv")
-        if (font_family or "").lower() in ("helv", "helvetica")
-        else resolve_mupdf_font(font_family, bold=True)
-    )
-    text_w = font.text_length(label, fontsize=fsize)
-    text_h = fsize * 0.72
+        font = (
+            pymupdf.Font("helv")
+            if (font_family or "").lower() in ("helv", "helvetica")
+            else resolve_mupdf_font(font_family, bold=True)
+        )
+        text_w = font.text_length(label, fontsize=fsize)
+        text_h = fsize * 0.72
 
-    for page in doc:
-        rect = page.rect
-        cx = rect.width / 2.0
-        cy = rect.height / 2.0
-        ctr = pymupdf.Point(cx, cy)
-        orig = pymupdf.Point(cx - text_w / 2.0, cy + text_h / 2.0)
-        mat = pymupdf.Matrix(float(angle))
-        rot = int(page.rotation or 0) % 360
-        if rot == 0:
-            tw = pymupdf.TextWriter(page.rect)
-            tw.append(orig, label, font=font, fontsize=fsize)
-            tw.write_text(page, color=rgb, opacity=opac, morph=(ctr, mat))
-        else:
-            td = pymupdf.open()
-            tp = td.new_page(width=rect.width, height=rect.height)
-            tw = pymupdf.TextWriter(tp.rect)
-            tw.append(orig, label, font=font, fontsize=fsize)
-            tw.write_text(tp, color=rgb, opacity=opac, morph=(ctr, mat))
-            page.show_pdf_page(page.mediabox, td, 0, rotate=rot)
-            td.close()
+        for page in doc:
+            rect = page.rect
+            cx = rect.width / 2.0
+            cy = rect.height / 2.0
+            ctr = pymupdf.Point(cx, cy)
+            orig = pymupdf.Point(cx - text_w / 2.0, cy + text_h / 2.0)
+            mat = pymupdf.Matrix(float(angle))
+            rot = int(page.rotation or 0) % 360
+            if rot == 0:
+                tw = pymupdf.TextWriter(page.rect)
+                tw.append(orig, label, font=font, fontsize=fsize)
+                tw.write_text(page, color=rgb, opacity=opac, morph=(ctr, mat))
+            else:
+                td = pymupdf.open()
+                try:
+                    tp = td.new_page(width=rect.width, height=rect.height)
+                    tw = pymupdf.TextWriter(tp.rect)
+                    tw.append(orig, label, font=font, fontsize=fsize)
+                    tw.write_text(tp, color=rgb, opacity=opac, morph=(ctr, mat))
+                    page.show_pdf_page(page.mediabox, td, 0, rotate=rot)
+                finally:
+                    td.close()
 
-    out = doc.tobytes(deflate=True, garbage=3)
-    doc.close()
-    return out
+        return doc.tobytes(deflate=True, garbage=3)
+    finally:
+        doc.close()
 
 
 BATES_OCG_NAME = "PersonalPDF_Bates"
@@ -455,18 +467,19 @@ def apply_bates_numbering(
 ) -> bytes:
     """Apply dynamic header/footer page or Bates numbering to every page without overlapping prior Bates."""
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
-    apply_bates_to_doc(
-        doc,
-        fmt=fmt,
-        position=position,
-        start_number=start_number,
-        prefix=prefix,
-        font_size=font_size,
-        color_hex=color_hex,
-    )
-    out = doc.tobytes(deflate=True, garbage=3)
-    doc.close()
-    return out
+    try:
+        apply_bates_to_doc(
+            doc,
+            fmt=fmt,
+            position=position,
+            start_number=start_number,
+            prefix=prefix,
+            font_size=font_size,
+            color_hex=color_hex,
+        )
+        return doc.tobytes(deflate=True, garbage=3)
+    finally:
+        doc.close()
 
 
 def get_metadata(pdf_bytes: bytes) -> dict[str, str | int]:
