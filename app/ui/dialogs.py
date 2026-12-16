@@ -477,7 +477,7 @@ class SignatureDialog(QDialog):
         self.type_preview.setStyleSheet(
             "background-color: #ffffff; color: #000000; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px;"
         )
-        self.type_input.textChanged.connect(lambda t: self.type_preview.setText(t or "Your Signature"))
+        self.type_input.textChanged.connect(lambda t: self.type_preview.setText(t.strip() or "Your Signature"))
         lt.addWidget(self.type_preview, stretch=1)
         self.tabs.addTab(w_type, "Type")
 

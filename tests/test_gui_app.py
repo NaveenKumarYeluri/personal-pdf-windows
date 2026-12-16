@@ -5194,3 +5194,14 @@ def test_signature_pad_undo_and_clear_buttons_track_strokes(qtbot):
     assert not dlg.btn_undo_stroke.isEnabled()
     assert not dlg.btn_clear_pad.isEnabled()
 
+
+def test_typed_signature_preview_keeps_placeholder_for_whitespace(qtbot):
+    from app.ui.dialogs import SignatureDialog
+
+    dlg = SignatureDialog()
+    qtbot.addWidget(dlg)
+    dlg.type_input.setText("   ")
+    assert dlg.type_preview.text() == "Your Signature"
+    dlg.type_input.setText("  Jane Doe  ")
+    assert dlg.type_preview.text() == "Jane Doe"
+
