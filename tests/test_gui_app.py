@@ -5110,3 +5110,40 @@ def test_ribbon_view_and_search_controls_disable_without_document(qtbot):
     win._close_tab(0)
     assert all(not w.isEnabled() for w in controls)
 
+
+def test_in_place_editor_handles_short_hex_contrast_and_background(qtbot):
+    from app.core.models import TextBlock
+    from app.ui.text_editor import InPlaceTextEditor
+
+    blk_white = TextBlock(
+        block_id="blk_white",
+        page_idx=0,
+        rect=(40.0, 40.0, 220.0, 70.0),
+        plain_text="Light text",
+        html='<p style="color:#fff;">Light text</p>',
+        font_family="Arial",
+        font_size=12.0,
+        color_hex="#fff",
+        is_bold=False,
+        is_italic=False,
+    )
+    ed_white = InPlaceTextEditor(blk_white, zoom=1.0)
+    qtbot.addWidget(ed_white)
+    assert "background-color: #333333;" in ed_white.styleSheet()
+
+    blk_bg = TextBlock(
+        block_id="blk_bg",
+        page_idx=0,
+        rect=(40.0, 40.0, 220.0, 70.0),
+        plain_text="Dark chip",
+        html='<p style="background-color:#123;color:#fff;">Dark chip</p>',
+        font_family="Arial",
+        font_size=12.0,
+        color_hex="#fff",
+        is_bold=False,
+        is_italic=False,
+    )
+    ed_bg = InPlaceTextEditor(blk_bg, zoom=1.0)
+    qtbot.addWidget(ed_bg)
+    assert "background-color: #123;" in ed_bg.styleSheet()
+

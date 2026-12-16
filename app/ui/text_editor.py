@@ -17,6 +17,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QFrame, QTextEdit, QWidget
 
+from app.core.document_ops import _hex_to_rgb01
 from app.core.models import TextBlock
 
 
@@ -80,17 +81,16 @@ class InPlaceTextEditor(QTextEdit):
 
         import re as _re
 
-        bg_m = _re.search(r"background-color\s*:\s*(#[0-9a-fA-F]{6})", block.html or "", _re.IGNORECASE)
+        bg_m = _re.search(
+            r"background-color\s*:\s*(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3})\b",
+            block.html or "",
+            _re.IGNORECASE,
+        )
         editor_bg = bg_m.group(1) if bg_m else "#ffffff"
         if not bg_m:
-            raw_c = (block.color_hex or "#000000").strip().lstrip("#")
-            if len(raw_c) == 6:
-                try:
-                    lum = (0.299 * int(raw_c[0:2], 16) + 0.587 * int(raw_c[2:4], 16) + 0.114 * int(raw_c[4:6], 16)) / 255.0
-                    if lum > 0.80:
-                        editor_bg = "#333333"
-                except ValueError:
-                    pass
+            r, g, b = _hex_to_rgb01(block.color_hex)
+            if (0.299 * r + 0.587 * g + 0.114 * b) > 0.80:
+                editor_bg = "#333333"
 
         # Compact margins matching PDF coordinates 1:1
         self.document().setDocumentMargin(2.0)
