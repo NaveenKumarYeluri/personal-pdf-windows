@@ -2867,6 +2867,10 @@ class MainWindow(QMainWindow):
             return False
         tab.engine.file_path = path
         tab.engine.name = os.path.basename(path)
+        for i in range(self.tabs.count()):
+            if self.tabs.tabData(i) is tab:
+                self.tabs.setTabToolTip(i, path)
+                break
         self._replace_tab_document(tab, out_bytes, mark_dirty=False, record_undo=False)
         self._record_recent_file(path)
         self.status_bar.showMessage(f"Saved as {path}")
