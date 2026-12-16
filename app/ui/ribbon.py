@@ -1053,6 +1053,7 @@ class LeftToolsRail(QFrame):
         layout.addWidget(self.btn_copy)
 
         layout.addStretch()
+        self.btn_copy.setEnabled(False)
         self.buttons["view"][0].setChecked(True)
         self._sync_button_icons()
 

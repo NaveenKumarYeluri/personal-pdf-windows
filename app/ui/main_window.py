@@ -1086,12 +1086,20 @@ class MainWindow(QMainWindow):
         """Escape single ampersands so Qt labels, tabs, and menus do not render mnemonics."""
         return (text or "").replace("&", "&&")
 
+    def _apply_doc_action_state(
+        self, *, has_doc: bool, can_undo: bool, can_redo: bool
+    ) -> None:
+        self.ribbon.update_doc_action_state(
+            has_doc=has_doc, can_undo=can_undo, can_redo=can_redo
+        )
+        self.left_rail.btn_copy.setEnabled(has_doc)
+
     def _sync_doc_actions(self, tab: DocumentTab | None = None) -> None:
         cur = tab if tab is not None else self.current_tab()
         has_doc = bool(cur is not None and cur.engine.page_count > 0)
         can_undo = bool(cur is not None and cur.undo_stack)
         can_redo = bool(cur is not None and cur.redo_stack)
-        self.ribbon.update_doc_action_state(
+        self._apply_doc_action_state(
             has_doc=has_doc, can_undo=can_undo, can_redo=can_redo
         )
 
@@ -1335,7 +1343,7 @@ class MainWindow(QMainWindow):
             self.ribbon.update_page_info(0, 0)
             self.ribbon.lbl_search_count.setText("0/0")
             self.ribbon.selection_bar.sync_from_item(None)
-            self.ribbon.update_doc_action_state(has_doc=False, can_undo=False, can_redo=False)
+            self._apply_doc_action_state(has_doc=False, can_undo=False, can_redo=False)
             self.doc_stack.hide()
             self.welcome_widget.show()
             return
@@ -1419,7 +1427,7 @@ class MainWindow(QMainWindow):
             self.ribbon.update_page_info(0, 0)
             self.ribbon.lbl_search_count.setText("0/0")
             self.ribbon.selection_bar.sync_from_item(None)
-            self.ribbon.update_doc_action_state(has_doc=False, can_undo=False, can_redo=False)
+            self._apply_doc_action_state(has_doc=False, can_undo=False, can_redo=False)
             self.doc_stack.hide()
             self.welcome_widget.show()
         else:

@@ -5157,3 +5157,15 @@ def test_open_status_message_pluralizes_page_count(qtbot):
     win.load_sample_pdf()
     assert win.status_bar.currentMessage() == "Opened Sample_Document.pdf (2 pages)"
 
+
+def test_left_rail_copy_disables_without_document(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    assert not win.left_rail.btn_copy.isEnabled()
+
+    win.load_sample_pdf()
+    assert win.left_rail.btn_copy.isEnabled()
+
+    win._close_tab(0)
+    assert not win.left_rail.btn_copy.isEnabled()
+
