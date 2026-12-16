@@ -895,3 +895,13 @@ def test_hex_to_rgb01_handles_short_and_invalid_hex_colors():
     assert _hex_to_rgb01("") == (0.0, 0.0, 0.0)
 
 
+def test_export_page_image_validates_dpi_and_closes_on_error():
+    sample = create_sample_pdf_bytes()
+    with pytest.raises(ValueError, match="DPI"):
+        export_page_image(sample, 0, dpi=0)
+    with pytest.raises(ValueError, match="DPI"):
+        export_page_image(sample, 0, dpi=-72)
+    with pytest.raises(ValueError):
+        export_page_image(sample, 0, dpi=72, fmt="invalid_fmt")
+
+

@@ -472,31 +472,33 @@ def apply_bates_numbering(
 def get_metadata(pdf_bytes: bytes) -> dict[str, str | int]:
     """Read document metadata dictionary and page count."""
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
-    meta = doc.metadata or {}
-    res = {
-        "title": meta.get("title") or "",
-        "author": meta.get("author") or "",
-        "subject": meta.get("subject") or "",
-        "keywords": meta.get("keywords") or "",
-        "creator": meta.get("creator") or "",
-        "producer": meta.get("producer") or "",
-        "pageCount": len(doc),
-    }
-    doc.close()
-    return res
+    try:
+        meta = doc.metadata or {}
+        return {
+            "title": meta.get("title") or "",
+            "author": meta.get("author") or "",
+            "subject": meta.get("subject") or "",
+            "keywords": meta.get("keywords") or "",
+            "creator": meta.get("creator") or "",
+            "producer": meta.get("producer") or "",
+            "pageCount": len(doc),
+        }
+    finally:
+        doc.close()
 
 
 def update_metadata(pdf_bytes: bytes, meta: dict[str, str]) -> bytes:
     """Update PDF Title, Author, Subject, and Keywords."""
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
-    current = dict(doc.metadata or {})
-    for key in ("title", "author", "subject", "keywords", "creator"):
-        if key in meta:
-            current[key] = meta[key]
-    doc.set_metadata(current)
-    out = doc.tobytes(deflate=True, garbage=3)
-    doc.close()
-    return out
+    try:
+        current = dict(doc.metadata or {})
+        for key in ("title", "author", "subject", "keywords", "creator"):
+            if key in meta:
+                current[key] = meta[key]
+        doc.set_metadata(current)
+        return doc.tobytes(deflate=True, garbage=3)
+    finally:
+        doc.close()
 
 
 def encrypt_pdf_aes256(
@@ -510,47 +512,54 @@ def encrypt_pdf_aes256(
     if not pw.strip():
         raise ValueError("A non-empty password is required to encrypt the PDF.")
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
-    perms = pymupdf.PDF_PERM_ACCESSIBILITY
-    if allow_print:
-        perms |= pymupdf.PDF_PERM_PRINT | pymupdf.PDF_PERM_PRINT_HQ
-    if allow_copy:
-        perms |= pymupdf.PDF_PERM_COPY
-    out = doc.tobytes(
-        encryption=pymupdf.PDF_ENCRYPT_AES_256,
-        user_pw=pw,
-        owner_pw=pw,
-        permissions=perms,
-        deflate=True,
-        garbage=3,
-    )
-    doc.close()
-    return out
+    try:
+        perms = pymupdf.PDF_PERM_ACCESSIBILITY
+        if allow_print:
+            perms |= pymupdf.PDF_PERM_PRINT | pymupdf.PDF_PERM_PRINT_HQ
+        if allow_copy:
+            perms |= pymupdf.PDF_PERM_COPY
+        return doc.tobytes(
+            encryption=pymupdf.PDF_ENCRYPT_AES_256,
+            user_pw=pw,
+            owner_pw=pw,
+            permissions=perms,
+            deflate=True,
+            garbage=3,
+        )
+    finally:
+        doc.close()
 
 
 def flatten_form_fields(pdf_bytes: bytes) -> tuple[bytes, int]:
     """Bake interactive PDF form widgets permanently into page graphics."""
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
-    widget_count = sum(1 for page in doc for _ in page.widgets())
-    if widget_count == 0:
+    try:
+        widget_count = sum(1 for page in doc for _ in page.widgets())
+        if widget_count == 0:
+            return pdf_bytes, 0
+        doc.bake(annots=False, widgets=True)
+        return doc.tobytes(deflate=True, garbage=3), widget_count
+    finally:
         doc.close()
-        return pdf_bytes, 0
-    doc.bake(annots=False, widgets=True)
-    out = doc.tobytes(deflate=True, garbage=3)
-    doc.close()
-    return out, widget_count
 
 
 def export_page_image(
     pdf_bytes: bytes, page_idx: int, dpi: int = 200, fmt: str = "png"
 ) -> bytes:
     """Render a single PDF page to PNG or JPEG bytes."""
+    dpi_val = int(dpi)
+    if dpi_val < 1:
+        raise ValueError("Export DPI must be 1 or greater.")
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
-    page = doc[max(0, min(page_idx, len(doc) - 1))]
-    zoom = dpi / 72.0
-    pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
-    data = pix.tobytes(output=fmt.lower())
-    doc.close()
-    return data
+    try:
+        if len(doc) == 0:
+            raise ValueError("The PDF document contains no pages.")
+        page = doc[max(0, min(page_idx, len(doc) - 1))]
+        zoom = dpi_val / 72.0
+        pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+        return pix.tobytes(output=fmt.lower())
+    finally:
+        doc.close()
 
 
 def _extract_page_clean_text(page: pymupdf.Page) -> str:
@@ -571,12 +580,14 @@ def _extract_page_clean_text(page: pymupdf.Page) -> str:
 def extract_clean_text(pdf_bytes: bytes) -> str:
     """Extract healed plain text from all pages of the PDF in visual reading order."""
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
-    chunks: list[str] = []
-    for idx, page in enumerate(doc):
-        txt = _extract_page_clean_text(page)
-        chunks.append(f"--- Page {idx + 1} ---\n{txt.strip()}\n")
-    doc.close()
-    return "\n".join(chunks)
+    try:
+        chunks: list[str] = []
+        for idx, page in enumerate(doc):
+            txt = _extract_page_clean_text(page)
+            chunks.append(f"--- Page {idx + 1} ---\n{txt.strip()}\n")
+        return "\n".join(chunks)
+    finally:
+        doc.close()
 
 
 def write_bytes_atomic(dest_path: str, data: bytes) -> None:
