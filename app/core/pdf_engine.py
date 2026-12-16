@@ -54,7 +54,7 @@ def compile_text_pattern(query: str, case_sensitive: bool = False, whole_word: b
     """Compile a literal search regex with optional case sensitivity and whole-word boundaries."""
     escaped = re.escape(query)
     if whole_word:
-        escaped = rf"\b{escaped}\b"
+        escaped = rf"(?<!\w){escaped}(?!\w)"
     flags = 0 if case_sensitive else re.IGNORECASE
     return re.compile(escaped, flags)
 
@@ -1189,8 +1189,8 @@ class PDFDocumentEngine:
                         first_tok = q.split()[0]
                         last_tok = q.split()[-1]
                         if not (
-                            re.search(rf"\b{re.escape(first_tok)}$", joined_w, 0 if case_sensitive else re.IGNORECASE)
-                            or re.search(rf"^{re.escape(last_tok)}\b", joined_w, 0 if case_sensitive else re.IGNORECASE)
+                            re.search(rf"(?<!\w){re.escape(first_tok)}$", joined_w, 0 if case_sensitive else re.IGNORECASE)
+                            or re.search(rf"^{re.escape(last_tok)}(?!\w)", joined_w, 0 if case_sensitive else re.IGNORECASE)
                         ):
                             continue
                 page_rects.append(pymupdf.Rect(r))

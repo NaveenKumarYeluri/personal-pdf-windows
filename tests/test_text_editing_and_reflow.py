@@ -1321,3 +1321,27 @@ def test_in_place_reflow_pushes_downstream_new_text_blocks_downward():
     assert len(top_last) == 1 and len(added_hits) == 1
     assert added_hits[0].rect[1] > top_last[0].rect[3]
 
+
+def test_whole_word_search_matches_symbol_bounded_queries():
+    from app.core.pdf_engine import compile_text_pattern
+
+    pat_cpp = compile_text_pattern("C++", whole_word=True)
+    assert pat_cpp.search("Learn C++ today")
+    assert pat_cpp.search("Use C++.")
+    assert not pat_cpp.search("prefixC++")
+    assert not pat_cpp.search("C++2")
+
+    pat_price = compile_text_pattern("$100", whole_word=True)
+    assert pat_price.search("Total is $100!")
+    assert not pat_price.search("Total is $1000!")
+
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((50, 80), "Learn C++ today, costs $100! Not $1000 or C++2.", fontsize=12)
+    raw = doc.tobytes()
+    doc.close()
+
+    eng = PDFDocumentEngine(raw, "symbols.pdf")
+    assert len(eng.search_text("C++", whole_word=True)) == 1
+    assert len(eng.search_text("$100", whole_word=True)) == 1
+
