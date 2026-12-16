@@ -3234,7 +3234,8 @@ class MainWindow(QMainWindow):
                 if tab is None:
                     continue
                 try:
-                    raw = open(path, "rb").read()
+                    with open(path, "rb") as f:
+                        raw = f.read()
                 except OSError:
                     continue
                 if low.endswith((".bmp", ".webp")):
