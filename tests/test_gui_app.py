@@ -5255,3 +5255,16 @@ def test_sidebar_outline_double_click_renames_custom_bookmark(qtbot, monkeypatch
     win.undo()
     assert tab.engine.custom_bookmarks == [("Draft", 0)]
 
+
+def test_word_flow_dialog_ctrl_enter_accepts(qtbot):
+    from PySide6.QtGui import QShortcut
+    from app.ui.dialogs import WordFlowDialog
+
+    dlg = WordFlowDialog("<p>Hello world</p>")
+    qtbot.addWidget(dlg)
+    sc_keys = {sc.key().toString(): sc for sc in dlg.findChildren(QShortcut)}
+    assert "Ctrl+Return" in sc_keys and "Ctrl+Enter" in sc_keys
+
+    sc_keys["Ctrl+Return"].activated.emit()
+    assert dlg.result() == WordFlowDialog.Accepted
+

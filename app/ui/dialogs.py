@@ -1689,6 +1689,8 @@ class WordFlowDialog(QDialog):
         root.addWidget(self.fmt_bar)
         root.addWidget(self.editor, stretch=1)
         root.addWidget(_make_ok_cancel_buttons(self.accept, self.reject, "Apply to Document (Vector PDF)"))
+        QShortcut(QKeySequence("Ctrl+Return"), self, activated=self.accept)
+        QShortcut(QKeySequence("Ctrl+Enter"), self, activated=self.accept)
 
     def get_baseline_html(self) -> str:
         return self._baseline_qt_html
