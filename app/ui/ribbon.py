@@ -512,7 +512,7 @@ class RibbonHeader(QWidget):
         self._zoom_actions: dict[str, QAction] = {}
         self._build_zoom_menu()
         self.btn_zoom_in = self._icon_btn("zoom_in", "Zoom In (Ctrl+=)", self.zoomInClicked.emit, size=15)
-        self.btn_rotate = self._icon_btn("rotate", "Rotate 90° CW", self.rotateCWClicked.emit, size=15)
+        self.btn_rotate = self._icon_btn("rotate", "Rotate 90° CW (Ctrl+R)", self.rotateCWClicked.emit, size=15)
         for w in (self.btn_zoom_out, self.btn_zoom_mode, self.btn_zoom_in, self.btn_rotate):
             tb.addWidget(w)
 

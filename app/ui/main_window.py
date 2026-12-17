@@ -675,6 +675,8 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+0"), self, activated=lambda: self.set_zoom_mode("Fit Width"))
         QShortcut(QKeySequence("Ctrl+1"), self, activated=lambda: self.set_zoom_mode("100%"))
         QShortcut(QKeySequence("Ctrl+2"), self, activated=lambda: self.set_zoom_mode("Fit Page"))
+        QShortcut(QKeySequence("Ctrl+R"), self, activated=lambda: self._shortcut_rotate_view(90))
+        QShortcut(QKeySequence("Ctrl+Shift+R"), self, activated=lambda: self._shortcut_rotate_view(-90))
         QShortcut(QKeySequence("Alt+Right"), self, activated=lambda: self._navigate_page("next"))
         QShortcut(QKeySequence("Ctrl+PgDown"), self, activated=lambda: self._navigate_page("next"))
         QShortcut(QKeySequence("Alt+Left"), self, activated=lambda: self._navigate_page("prev"))
@@ -3127,14 +3129,22 @@ class MainWindow(QMainWindow):
         self.ribbon.set_zoom_label(f"{int(round(tab.zoom * 100))}%")
         self._position_floating_bar()
 
-    def rotate_clockwise(self) -> None:
+    def _shortcut_rotate_view(self, delta: int) -> None:
+        if self._focused_text_input() is not None:
+            return
+        self._rotate_view(delta)
+
+    def _rotate_view(self, delta: int) -> None:
         tab = self.current_tab()
         if not tab:
             return
         tab.commit_any_active_editor()
-        tab.rotation = (tab.rotation + 90) % 360
+        tab.rotation = (tab.rotation + delta) % 360
         tab.refresh_all_pages()
         self.sidebar.set_rotation(tab.rotation)
+
+    def rotate_clockwise(self) -> None:
+        self._rotate_view(90)
 
     def _scroll_to_search_hit(self, tab: DocumentTab, hit: SearchHit) -> None:
         tab.scroll_to_rect(hit.page_idx, hit.rect)

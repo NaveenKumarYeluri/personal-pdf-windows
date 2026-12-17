@@ -5205,3 +5205,30 @@ def test_typed_signature_preview_keeps_placeholder_for_whitespace(qtbot):
     dlg.type_input.setText("  Jane Doe  ")
     assert dlg.type_preview.text() == "Jane Doe"
 
+
+def test_ctrl_r_and_ctrl_shift_r_rotate_view_shortcuts(qtbot):
+    from PySide6.QtGui import QShortcut
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.load_sample_pdf()
+    assert tab is not None
+    assert tab.rotation == 0
+
+    sc_map = {sc.key().toString(): sc for sc in win.findChildren(QShortcut)}
+    assert "Ctrl+R" in sc_map and "Ctrl+Shift+R" in sc_map
+
+    sc_map["Ctrl+R"].activated.emit()
+    assert tab.rotation == 90
+    sc_map["Ctrl+Shift+R"].activated.emit()
+    assert tab.rotation == 0
+    sc_map["Ctrl+Shift+R"].activated.emit()
+    assert tab.rotation == 270
+
+    # Ignored when a text input inside the window holds focus
+    win.ribbon.search_input.setFocus()
+    QApplication.processEvents()
+    sc_map["Ctrl+R"].activated.emit()
+    assert tab.rotation == 270
+
