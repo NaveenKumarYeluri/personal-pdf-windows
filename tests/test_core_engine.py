@@ -961,3 +961,12 @@ def test_build_final_pdf_bytes_closes_doc_on_error(monkeypatch):
     assert opened[0].is_closed
 
 
+def test_parse_page_ranges_normalizes_unicode_dashes():
+    assert parse_page_ranges("1\u20133, 5, 7\u20148, 9\u221210", 10) == [
+        (1, 3),
+        (5, 5),
+        (7, 8),
+        (9, 10),
+    ]
+
+

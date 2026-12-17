@@ -35,7 +35,8 @@ def parse_page_ranges(range_str: str, total_pages: int) -> list[tuple[int, int]]
     if total_pages <= 0:
         raise ValueError("The PDF document contains no pages.")
 
-    segments = [seg.strip() for seg in range_str.split(",") if seg.strip()]
+    normalized = range_str.replace("\u2013", "-").replace("\u2014", "-").replace("\u2212", "-")
+    segments = [seg.strip() for seg in normalized.split(",") if seg.strip()]
     if not segments:
         raise ValueError("Please enter valid page ranges (e.g. 1-2, 3-5).")
 
