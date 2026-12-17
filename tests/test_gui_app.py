@@ -5232,3 +5232,26 @@ def test_ctrl_r_and_ctrl_shift_r_rotate_view_shortcuts(qtbot):
     sc_map["Ctrl+R"].activated.emit()
     assert tab.rotation == 270
 
+
+def test_sidebar_outline_double_click_renames_custom_bookmark(qtbot, monkeypatch):
+    from PySide6.QtWidgets import QInputDialog
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    tab = win.load_sample_pdf()
+    assert tab is not None
+
+    tab.engine.custom_bookmarks.append(("Draft", 0))
+    win.sidebar.refresh_outline()
+    item = win.sidebar.outline_list.item(0)
+    assert item is not None and "Draft" in item.text()
+
+    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **kw: ("Final", True))
+    win.sidebar.outline_list.itemDoubleClicked.emit(item)
+    assert tab.engine.custom_bookmarks == [("Final", 0)]
+    assert "Final" in win.sidebar.outline_list.item(0).text()
+
+    # Undo restores the previous bookmark title
+    win.undo()
+    assert tab.engine.custom_bookmarks == [("Draft", 0)]
+

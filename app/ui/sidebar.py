@@ -75,6 +75,7 @@ class SidebarPanel(QFrame):
         ov.addLayout(oh)
         self.outline_list = QListWidget()
         self.outline_list.itemClicked.connect(self._on_outline_clicked)
+        self.outline_list.itemDoubleClicked.connect(self._on_outline_double_clicked)
         self.outline_list.setContextMenuPolicy(Qt.CustomContextMenu)
         self.outline_list.customContextMenuRequested.connect(self._on_outline_context_menu)
         QShortcut(
@@ -520,15 +521,28 @@ class SidebarPanel(QFrame):
         act_del = menu.addAction("Delete Bookmark")
         chosen = menu.exec(self.outline_list.mapToGlobal(pos))
         if chosen is act_ren:
-            old_title, pno = self._engine.custom_bookmarks[bm_idx]
-            new_title, ok = QInputDialog.getText(self, "Rename Bookmark", "Bookmark title:", text=old_title)
-            if ok and new_title.strip() and new_title.strip() != old_title:
-                self._last_bookmarks_before = list(self._engine.custom_bookmarks)
-                self._engine.custom_bookmarks[bm_idx] = (new_title.strip(), pno)
-                self.refresh_outline()
-                self.bookmarkRenamed.emit(old_title, new_title.strip(), pno)
+            self._rename_bookmark_at(bm_idx)
         elif chosen is act_del:
             self._delete_bookmark_at(bm_idx)
+
+    def _rename_bookmark_at(self, bm_idx: int) -> bool:
+        if self._engine is None or not (0 <= bm_idx < len(self._engine.custom_bookmarks)):
+            return False
+        old_title, pno = self._engine.custom_bookmarks[bm_idx]
+        new_title, ok = QInputDialog.getText(self, "Rename Bookmark", "Bookmark title:", text=old_title)
+        cleaned = new_title.strip()
+        if ok and cleaned and cleaned != old_title:
+            self._last_bookmarks_before = list(self._engine.custom_bookmarks)
+            self._engine.custom_bookmarks[bm_idx] = (cleaned, pno)
+            self.refresh_outline()
+            self.bookmarkRenamed.emit(old_title, cleaned, pno)
+            return True
+        return False
+
+    def _on_outline_double_clicked(self, item: QListWidgetItem) -> None:
+        bm_idx = item.data(Qt.UserRole + 1)
+        if isinstance(bm_idx, int):
+            self._rename_bookmark_at(bm_idx)
 
     def _delete_bookmark_at(self, bm_idx: int) -> bool:
         if self._engine is None or not (0 <= bm_idx < len(self._engine.custom_bookmarks)):
