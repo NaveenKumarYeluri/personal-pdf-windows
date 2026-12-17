@@ -2665,6 +2665,11 @@ class MainWindow(QMainWindow):
         if img.isNull() or img.width() <= 0 or img.height() <= 0:
             QMessageBox.warning(self, "Insert Image", "The selected image could not be decoded.")
             return False
+        if not img_bytes.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")):
+            buf = QBuffer()
+            buf.open(QIODevice.WriteOnly)
+            if img.save(buf, "PNG"):
+                img_bytes = bytes(buf.data())
         scale = min(max_w / float(img.width()), max_h / float(img.height()))
         w_pt = max(24.0, img.width() * scale)
         h_pt = max(24.0, img.height() * scale)
@@ -3261,13 +3266,6 @@ class MainWindow(QMainWindow):
                         raw = f.read()
                 except OSError:
                     continue
-                if low.endswith((".bmp", ".webp")):
-                    img = QImage.fromData(raw)
-                    if not img.isNull():
-                        buf = QBuffer()
-                        buf.open(QIODevice.WriteOnly)
-                        img.save(buf, "PNG")
-                        raw = bytes(buf.data())
                 self._place_image_overlay(tab, raw, max_w=220.0, max_h=220.0)
 
 

@@ -5282,3 +5282,25 @@ def test_word_flow_dialog_shows_live_word_and_char_count(qtbot):
     dlg.editor.setPlainText("")
     assert dlg.lbl_stats.text() == "0 words • 0 characters"
 
+
+def test_place_image_overlay_normalizes_bmp_to_png(qtbot):
+    from PySide6.QtCore import QBuffer, QIODevice
+    from PySide6.QtGui import QColor, QImage
+
+    img = QImage(40, 20, QImage.Format_RGB32)
+    img.fill(QColor("#dc2626"))
+    buf = QBuffer()
+    buf.open(QIODevice.WriteOnly)
+    assert img.save(buf, "BMP")
+    bmp_bytes = bytes(buf.data())
+    assert bmp_bytes.startswith(b"BM")
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    tab = win.load_sample_pdf()
+    assert tab is not None
+    assert win._place_image_overlay(tab, bmp_bytes, max_w=120.0, max_h=120.0)
+    stp = tab.engine.stamps[0][-1]
+    assert stp.image_bytes is not None
+    assert stp.image_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+
