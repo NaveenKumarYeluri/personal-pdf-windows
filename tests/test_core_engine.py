@@ -922,3 +922,21 @@ def test_split_by_ranges_closes_source_doc_on_invalid_range(monkeypatch):
     assert opened[0].is_closed
 
 
+def test_authenticate_closes_doc_on_wrong_and_valid_password(monkeypatch):
+    enc = encrypt_pdf_aes256(create_sample_pdf_bytes(), "Secret42!")
+    eng = PDFDocumentEngine(enc, "enc.pdf")
+    opened: list[pymupdf.Document] = []
+    real_open = pymupdf.open
+
+    def _tracking_open(*args, **kwargs):
+        d = real_open(*args, **kwargs)
+        opened.append(d)
+        return d
+
+    monkeypatch.setattr(pymupdf, "open", _tracking_open)
+    assert eng.authenticate("wrong") is False
+    assert eng.authenticate("Secret42!") is True
+    assert len(opened) == 2
+    assert all(d.is_closed for d in opened)
+
+

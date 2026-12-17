@@ -890,27 +890,27 @@ class PDFDocumentEngine:
 
     def authenticate(self, password: str) -> bool:
         doc = pymupdf.open(stream=self.base_pdf_bytes, filetype="pdf")
-        if not doc.is_pdf:
+        try:
+            if not doc.is_pdf:
+                return False
+            if not doc.needs_pass:
+                self.needs_password = False
+                return True
+            ok = bool(doc.authenticate(password))
+            if ok:
+                # Normalize to decrypted in-memory bytes so editing/saving works smoothly
+                pt, pv = doc.xref_get_key(-1, "Encrypt/P")
+                self._encryption_perms = int(pv) if pt == "int" else int(doc.permissions)
+                self._lift_bates_from_doc(doc)
+                self._lift_sticky_notes_from_doc(doc)
+                self.base_pdf_bytes = doc.tobytes(deflate=True, garbage=3)
+                self._password = password
+                self.needs_password = False
+                self._base_revision += 1
+                self.invalidate_cache()
+            return ok
+        finally:
             doc.close()
-            return False
-        if not doc.needs_pass:
-            doc.close()
-            self.needs_password = False
-            return True
-        ok = bool(doc.authenticate(password))
-        if ok:
-            # Normalize to decrypted in-memory bytes so editing/saving works smoothly
-            pt, pv = doc.xref_get_key(-1, "Encrypt/P")
-            self._encryption_perms = int(pv) if pt == "int" else int(doc.permissions)
-            self._lift_bates_from_doc(doc)
-            self._lift_sticky_notes_from_doc(doc)
-            self.base_pdf_bytes = doc.tobytes(deflate=True, garbage=3)
-            self._password = password
-            self.needs_password = False
-            self._base_revision += 1
-            self.invalidate_cache()
-        doc.close()
-        return ok
 
     def invalidate_cache(self) -> None:
         self._working_bytes_cache = None
@@ -2784,13 +2784,15 @@ class PDFDocumentEngine:
             self.in_place_edits.clear()
 
         doc = pymupdf.open(stream=src_bytes, filetype="pdf")
-        for page_idx, redacts in self.redactions.items():
-            if not redacts or not (0 <= page_idx < len(doc)):
-                continue
-            self._apply_redactions_to_page(doc[page_idx], redacts)
+        try:
+            for page_idx, redacts in self.redactions.items():
+                if not redacts or not (0 <= page_idx < len(doc)):
+                    continue
+                self._apply_redactions_to_page(doc[page_idx], redacts)
 
-        out = doc.tobytes(deflate=True, garbage=3)
-        doc.close()
+            out = doc.tobytes(deflate=True, garbage=3)
+        finally:
+            doc.close()
         self.base_pdf_bytes = out
         self.redactions.clear()
         self._base_revision += 1
@@ -3496,11 +3498,12 @@ def build_pdf_from_word_flow_html(
 
     res_doc = pymupdf.open(stream=out_stream.getvalue(), filetype="pdf")
     try:
-        res_doc.subset_fonts()
-    except Exception:
-        pass
-    plain_source = html_lib.unescape(re.sub(r"<[^>]+>", " ", prepared_html))
-    repair_pdf_tounicode_cmaps(res_doc, source_text=plain_source)
-    out = res_doc.tobytes(deflate=True, garbage=3)
-    res_doc.close()
-    return out
+        try:
+            res_doc.subset_fonts()
+        except Exception:
+            pass
+        plain_source = html_lib.unescape(re.sub(r"<[^>]+>", " ", prepared_html))
+        repair_pdf_tounicode_cmaps(res_doc, source_text=plain_source)
+        return res_doc.tobytes(deflate=True, garbage=3)
+    finally:
+        res_doc.close()
