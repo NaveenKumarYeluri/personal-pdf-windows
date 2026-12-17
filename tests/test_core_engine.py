@@ -940,3 +940,24 @@ def test_authenticate_closes_doc_on_wrong_and_valid_password(monkeypatch):
     assert all(d.is_closed for d in opened)
 
 
+def test_build_final_pdf_bytes_closes_doc_on_error(monkeypatch):
+    eng = PDFDocumentEngine(create_sample_pdf_bytes(), "sample.pdf")
+    opened: list[pymupdf.Document] = []
+    real_open = pymupdf.open
+
+    def _tracking_open(*args, **kwargs):
+        d = real_open(*args, **kwargs)
+        opened.append(d)
+        return d
+
+    def _boom(*_args, **_kwargs):
+        raise RuntimeError("simulated export error")
+
+    monkeypatch.setattr(pymupdf, "open", _tracking_open)
+    monkeypatch.setattr(eng, "_apply_redactions_to_page", _boom)
+    with pytest.raises(RuntimeError, match="simulated export error"):
+        eng.build_final_pdf_bytes()
+    assert len(opened) == 1
+    assert opened[0].is_closed
+
+

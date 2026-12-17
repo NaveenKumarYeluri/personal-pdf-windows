@@ -2661,95 +2661,96 @@ class PDFDocumentEngine:
             else self.base_pdf_bytes
         )
         doc = pymupdf.open(stream=working_bytes, filetype="pdf")
-        pre_tounicode_xrefs = collect_tounicode_xrefs(doc)
-        if self.form_values:
-            self._apply_form_values_to_doc(doc)
-
-        for page_idx in range(len(doc)):
-            page = doc[page_idx]
-            rot = int(page.rotation or 0) % 360
-            derot_m = page.derotation_matrix if rot else None
-
-            # 1. Permanent true redactions (remove underlying text & images in box)
-            self._apply_redactions_to_page(page, self.redactions.get(page_idx, []))
-
-            # 2-7. Vector/rich overlays drawn in display coords (composited when rotated)
-            has_overlays = any(
-                bool(bucket.get(page_idx))
-                for bucket in (
-                    self.whiteouts,
-                    self.markups,
-                    self.ink_strokes,
-                    self.shapes,
-                    self.text_boxes,
-                    self.stamps,
-                )
-            )
-            if has_overlays:
-                if rot:
-                    disp = page.rect
-                    td = pymupdf.open()
-                    try:
-                        tp = td.new_page(width=disp.width, height=disp.height)
-                        self._render_page_overlays_on_page(tp, page_idx)
-                        page.show_pdf_page(disp * derot_m, td, 0, rotate=rot)
-                    finally:
-                        td.close()
-                else:
-                    self._render_page_overlays_on_page(page, page_idx)
-
-            # 8. Sticky notes (native PDF Text annotations)
-            for note in self.sticky_notes.get(page_idx, []):
-                note_pt = (
-                    pymupdf.Point(note.x, note.y) * derot_m
-                    if derot_m is not None
-                    else pymupdf.Point(note.x, note.y)
-                )
-                annot = page.add_text_annot(note_pt, note.text, icon="Comment")
-                annot.set_info(title=note.author, content=note.text)
-                if note.color_hex:
-                    annot.set_colors(stroke=_hex_to_rgb01(note.color_hex))
-                if getattr(note, "locked", False):
-                    annot.set_flags(annot.flags | pymupdf.PDF_ANNOT_IS_LOCKED)
-                annot.update()
-
-        if self.bates_config:
-            apply_bates_to_doc(doc, **self.bates_config)
-
-        # Append custom bookmarks to TOC safely (ensuring monotonic valid TOC levels)
-        if self.custom_bookmarks:
-            raw_toc = doc.get_toc(simple=True) or []
-            for title, p_idx in self.custom_bookmarks:
-                if 0 <= p_idx < len(doc):
-                    raw_toc.append([1, title, p_idx + 1])
-            norm_toc: list[list] = []
-            prev_lvl = 0
-            for entry in raw_toc:
-                if not isinstance(entry, (list, tuple)) or len(entry) < 3:
-                    continue
-                lvl = max(1, int(entry[0]))
-                lvl = 1 if not norm_toc else min(lvl, prev_lvl + 1)
-                norm_toc.append([lvl, str(entry[1]), max(1, min(len(doc), int(entry[2])))])
-                prev_lvl = lvl
-            if norm_toc:
-                doc.set_toc(norm_toc)
-
         try:
-            doc.subset_fonts()
-        except Exception:
-            pass
-        overlay_source_text = "\n".join(
-            [
-                html_lib.unescape(re.sub(r"<[^>]+>", " ", f"{getattr(tb, 'plain_text', '')} {getattr(tb, 'html', '')}"))
-                for tbs in self.text_boxes.values()
-                for tb in tbs
-            ]
-            + [getattr(st, "text", "") for stps in self.stamps.values() for st in stps]
-        )
-        repair_pdf_tounicode_cmaps(doc, source_text=overlay_source_text, skip_xrefs=pre_tounicode_xrefs)
-        out = doc.tobytes(deflate=True, garbage=3)
-        doc.close()
-        return out
+            pre_tounicode_xrefs = collect_tounicode_xrefs(doc)
+            if self.form_values:
+                self._apply_form_values_to_doc(doc)
+
+            for page_idx in range(len(doc)):
+                page = doc[page_idx]
+                rot = int(page.rotation or 0) % 360
+                derot_m = page.derotation_matrix if rot else None
+
+                # 1. Permanent true redactions (remove underlying text & images in box)
+                self._apply_redactions_to_page(page, self.redactions.get(page_idx, []))
+
+                # 2-7. Vector/rich overlays drawn in display coords (composited when rotated)
+                has_overlays = any(
+                    bool(bucket.get(page_idx))
+                    for bucket in (
+                        self.whiteouts,
+                        self.markups,
+                        self.ink_strokes,
+                        self.shapes,
+                        self.text_boxes,
+                        self.stamps,
+                    )
+                )
+                if has_overlays:
+                    if rot:
+                        disp = page.rect
+                        td = pymupdf.open()
+                        try:
+                            tp = td.new_page(width=disp.width, height=disp.height)
+                            self._render_page_overlays_on_page(tp, page_idx)
+                            page.show_pdf_page(disp * derot_m, td, 0, rotate=rot)
+                        finally:
+                            td.close()
+                    else:
+                        self._render_page_overlays_on_page(page, page_idx)
+
+                # 8. Sticky notes (native PDF Text annotations)
+                for note in self.sticky_notes.get(page_idx, []):
+                    note_pt = (
+                        pymupdf.Point(note.x, note.y) * derot_m
+                        if derot_m is not None
+                        else pymupdf.Point(note.x, note.y)
+                    )
+                    annot = page.add_text_annot(note_pt, note.text, icon="Comment")
+                    annot.set_info(title=note.author, content=note.text)
+                    if note.color_hex:
+                        annot.set_colors(stroke=_hex_to_rgb01(note.color_hex))
+                    if getattr(note, "locked", False):
+                        annot.set_flags(annot.flags | pymupdf.PDF_ANNOT_IS_LOCKED)
+                    annot.update()
+
+            if self.bates_config:
+                apply_bates_to_doc(doc, **self.bates_config)
+
+            # Append custom bookmarks to TOC safely (ensuring monotonic valid TOC levels)
+            if self.custom_bookmarks:
+                raw_toc = doc.get_toc(simple=True) or []
+                for title, p_idx in self.custom_bookmarks:
+                    if 0 <= p_idx < len(doc):
+                        raw_toc.append([1, title, p_idx + 1])
+                norm_toc: list[list] = []
+                prev_lvl = 0
+                for entry in raw_toc:
+                    if not isinstance(entry, (list, tuple)) or len(entry) < 3:
+                        continue
+                    lvl = max(1, int(entry[0]))
+                    lvl = 1 if not norm_toc else min(lvl, prev_lvl + 1)
+                    norm_toc.append([lvl, str(entry[1]), max(1, min(len(doc), int(entry[2])))])
+                    prev_lvl = lvl
+                if norm_toc:
+                    doc.set_toc(norm_toc)
+
+            try:
+                doc.subset_fonts()
+            except Exception:
+                pass
+            overlay_source_text = "\n".join(
+                [
+                    html_lib.unescape(re.sub(r"<[^>]+>", " ", f"{getattr(tb, 'plain_text', '')} {getattr(tb, 'html', '')}"))
+                    for tbs in self.text_boxes.values()
+                    for tb in tbs
+                ]
+                + [getattr(st, "text", "") for stps in self.stamps.values() for st in stps]
+            )
+            repair_pdf_tounicode_cmaps(doc, source_text=overlay_source_text, skip_xrefs=pre_tounicode_xrefs)
+            return doc.tobytes(deflate=True, garbage=3)
+        finally:
+            doc.close()
 
     def apply_pending_redactions(self) -> int:
         """
