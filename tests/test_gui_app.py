@@ -5268,3 +5268,17 @@ def test_word_flow_dialog_ctrl_enter_accepts(qtbot):
     sc_keys["Ctrl+Return"].activated.emit()
     assert dlg.result() == WordFlowDialog.Accepted
 
+
+def test_word_flow_dialog_shows_live_word_and_char_count(qtbot):
+    from app.ui.dialogs import WordFlowDialog
+
+    dlg = WordFlowDialog("<p>Hello world</p>")
+    qtbot.addWidget(dlg)
+    assert dlg.lbl_stats.text() == "2 words • 11 characters"
+
+    dlg.editor.setPlainText("Solo")
+    assert dlg.lbl_stats.text() == "1 word • 4 characters"
+
+    dlg.editor.setPlainText("")
+    assert dlg.lbl_stats.text() == "0 words • 0 characters"
+

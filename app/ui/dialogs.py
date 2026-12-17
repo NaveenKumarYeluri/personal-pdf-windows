@@ -1688,9 +1688,25 @@ class WordFlowDialog(QDialog):
 
         root.addWidget(self.fmt_bar)
         root.addWidget(self.editor, stretch=1)
-        root.addWidget(_make_ok_cancel_buttons(self.accept, self.reject, "Apply to Document (Vector PDF)"))
+        bottom = QHBoxLayout()
+        self.lbl_stats = QLabel()
+        self.lbl_stats.setStyleSheet("font-size: 11px;")
+        bottom.addWidget(self.lbl_stats)
+        bottom.addStretch()
+        bottom.addWidget(_make_ok_cancel_buttons(self.accept, self.reject, "Apply to Document (Vector PDF)"))
+        root.addLayout(bottom)
+        self.editor.textChanged.connect(self._update_stats)
+        self._update_stats()
         QShortcut(QKeySequence("Ctrl+Return"), self, activated=self.accept)
         QShortcut(QKeySequence("Ctrl+Enter"), self, activated=self.accept)
+
+    def _update_stats(self) -> None:
+        plain = self.editor.toPlainText()
+        words = len(plain.split())
+        chars = len(plain)
+        w_lbl = "word" if words == 1 else "words"
+        c_lbl = "character" if chars == 1 else "characters"
+        self.lbl_stats.setText(f"{words} {w_lbl} • {chars} {c_lbl}")
 
     def get_baseline_html(self) -> str:
         return self._baseline_qt_html
