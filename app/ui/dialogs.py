@@ -1553,6 +1553,14 @@ class _RichFormatToolbar(QWidget):
             self._syncing = False
 
 
+def _format_text_stats(plain: str) -> str:
+    words = len(plain.split())
+    chars = len(plain)
+    w_lbl = "word" if words == 1 else "words"
+    c_lbl = "character" if chars == 1 else "characters"
+    return f"{words} {w_lbl} • {chars} {c_lbl}"
+
+
 class StickyNoteDialog(QDialog):
     """Theme-aware rich-text Sticky Note editor with color, author, and lock controls."""
 
@@ -1601,13 +1609,21 @@ class StickyNoteDialog(QDialog):
         root.addWidget(self.fmt_bar)
         root.addWidget(self.editor, stretch=1)
 
-        root.addWidget(
+        bottom = QHBoxLayout()
+        self.lbl_stats = QLabel()
+        self.lbl_stats.setStyleSheet("font-size: 11px;")
+        bottom.addWidget(self.lbl_stats)
+        bottom.addStretch()
+        bottom.addWidget(
             _make_ok_cancel_buttons(
                 self._validate_and_accept,
                 self.reject,
                 "Save Note" if editing else "Add Note",
             )
         )
+        root.addLayout(bottom)
+        self.editor.textChanged.connect(lambda: self.lbl_stats.setText(_format_text_stats(self.editor.toPlainText())))
+        self.lbl_stats.setText(_format_text_stats(self.editor.toPlainText()))
         QShortcut(QKeySequence("Ctrl+Return"), self, activated=self._validate_and_accept)
         QShortcut(QKeySequence("Ctrl+Enter"), self, activated=self._validate_and_accept)
         self._sync_lock_state(bool(locked))
@@ -1701,12 +1717,7 @@ class WordFlowDialog(QDialog):
         QShortcut(QKeySequence("Ctrl+Enter"), self, activated=self.accept)
 
     def _update_stats(self) -> None:
-        plain = self.editor.toPlainText()
-        words = len(plain.split())
-        chars = len(plain)
-        w_lbl = "word" if words == 1 else "words"
-        c_lbl = "character" if chars == 1 else "characters"
-        self.lbl_stats.setText(f"{words} {w_lbl} • {chars} {c_lbl}")
+        self.lbl_stats.setText(_format_text_stats(self.editor.toPlainText()))
 
     def get_baseline_html(self) -> str:
         return self._baseline_qt_html

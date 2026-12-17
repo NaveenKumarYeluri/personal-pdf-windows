@@ -5304,3 +5304,17 @@ def test_place_image_overlay_normalizes_bmp_to_png(qtbot):
     assert stp.image_bytes is not None
     assert stp.image_bytes.startswith(b"\x89PNG\r\n\x1a\n")
 
+
+def test_sticky_note_dialog_shows_live_word_and_char_count(qtbot):
+    from app.ui.dialogs import StickyNoteDialog
+
+    dlg = StickyNoteDialog(text="Review note")
+    qtbot.addWidget(dlg)
+    assert dlg.lbl_stats.text() == "2 words • 11 characters"
+
+    dlg.editor.setPlainText("Done")
+    assert dlg.lbl_stats.text() == "1 word • 4 characters"
+
+    dlg.editor.setPlainText("")
+    assert dlg.lbl_stats.text() == "0 words • 0 characters"
+
