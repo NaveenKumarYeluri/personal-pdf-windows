@@ -5354,3 +5354,21 @@ def test_pdf_print_dialog_blank_doc_name_defaults_to_document(qtbot, monkeypatch
     finally:
         dlg.close_doc()
 
+
+def test_export_png_default_filename_includes_document_stem(qtbot, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+
+    seen: list[str] = []
+
+    def _capture_save(_parent, _title, suggested, _filt):
+        seen.append(suggested)
+        return ("", "")
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", _capture_save)
+    win = MainWindow()
+    qtbot.addWidget(win)
+    tab = win.load_sample_pdf()
+    assert tab is not None
+    win._on_tool_action("export_png", {})
+    assert seen == ["Sample_Document_page_1.png"]
+

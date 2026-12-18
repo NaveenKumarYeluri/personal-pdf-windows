@@ -2612,10 +2612,11 @@ class MainWindow(QMainWindow):
 
         elif action == "export_png":
             cur_bytes = tab.engine.build_final_pdf_bytes()
+            base = os.path.splitext(tab.engine.name)[0].strip() or "document"
             path, selected_filter = QFileDialog.getSaveFileName(
                 self,
                 "Export Page as Image",
-                f"page_{tab.current_page + 1}.png",
+                f"{base}_page_{tab.current_page + 1}.png",
                 "PNG Image (*.png);;JPEG Image (*.jpg *.jpeg)",
             )
             if path:
