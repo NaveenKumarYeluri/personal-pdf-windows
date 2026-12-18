@@ -5372,3 +5372,28 @@ def test_export_png_default_filename_includes_document_stem(qtbot, monkeypatch):
     win._on_tool_action("export_png", {})
     assert seen == ["Sample_Document_page_1.png"]
 
+
+def test_export_all_png_uses_document_stem_and_export_text_fallbacks(qtbot, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *a, **kw: str(tmp_path))
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **kw: QMessageBox.Ok)
+
+    seen_txt: list[str] = []
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda _p, _t, sug, _f: (seen_txt.append(sug), ("", ""))[1])
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    tab = win.load_sample_pdf()
+    assert tab is not None
+
+    win._on_tool_action("export_all_png", {})
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "Sample_Document_page_1.png",
+        "Sample_Document_page_2.png",
+    ]
+
+    tab.engine.name = ".pdf"
+    win._on_tool_action("export_text", {})
+    assert seen_txt == ["document.txt"]
+

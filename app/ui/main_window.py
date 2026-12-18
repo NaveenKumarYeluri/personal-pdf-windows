@@ -2612,7 +2612,7 @@ class MainWindow(QMainWindow):
 
         elif action == "export_png":
             cur_bytes = tab.engine.build_final_pdf_bytes()
-            base = os.path.splitext(tab.engine.name)[0].strip() or "document"
+            base = self._document_stem(tab.engine.name)
             path, selected_filter = QFileDialog.getSaveFileName(
                 self,
                 "Export Page as Image",
@@ -2634,10 +2634,11 @@ class MainWindow(QMainWindow):
             out_dir = QFileDialog.getExistingDirectory(self, "Select Output Folder for Page Images")
             if out_dir:
                 cur_bytes = tab.engine.build_final_pdf_bytes()
+                base = self._document_stem(tab.engine.name)
                 try:
                     for pno in range(tab.engine.page_count):
                         write_bytes_atomic(
-                            os.path.join(out_dir, f"page_{pno + 1}.png"),
+                            os.path.join(out_dir, f"{base}_page_{pno + 1}.png"),
                             export_page_image(cur_bytes, pno, dpi=200, fmt="png"),
                         )
                 except Exception as err:
@@ -2647,7 +2648,7 @@ class MainWindow(QMainWindow):
 
         elif action == "export_text":
             cur_bytes = tab.engine.build_final_pdf_bytes()
-            base = os.path.splitext(tab.engine.name)[0]
+            base = self._document_stem(tab.engine.name)
             path, _ = QFileDialog.getSaveFileName(self, "Export Text", f"{base}.txt", "Text Files (*.txt)")
             if path:
                 path = self._ensure_file_suffix(path, ".txt")
@@ -2830,6 +2831,16 @@ class MainWindow(QMainWindow):
             tab.redo_stack.clear()
             self._set_tab_dirty(tab, True)
             self.status_bar.showMessage("Updated document metadata")
+
+    @staticmethod
+    def _document_stem(name: str) -> str:
+        """Return a safe filename stem for export defaults."""
+        clean = (name or "").strip()
+        if clean.lower().endswith(".pdf"):
+            clean = clean[:-4]
+        else:
+            clean = os.path.splitext(clean)[0]
+        return clean.strip() or "document"
 
     @staticmethod
     def _ensure_file_suffix(
