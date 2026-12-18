@@ -2012,7 +2012,8 @@ class PdfPrintDialog(QDialog):
             return
         dest = self.printer_combo.currentText()
         if dest == self.PDF_FILE_OPTION:
-            base = self._doc_name[:-4] if self._doc_name.lower().endswith(".pdf") else self._doc_name
+            raw_base = self._doc_name[:-4] if self._doc_name.lower().endswith(".pdf") else self._doc_name
+            base = raw_base.strip() or "document"
             out_path, _ = QFileDialog.getSaveFileName(
                 self, "Save Print Output as PDF", f"{base}_printed.pdf", "PDF Files (*.pdf)"
             )

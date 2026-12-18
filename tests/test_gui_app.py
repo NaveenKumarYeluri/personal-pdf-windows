@@ -5331,3 +5331,26 @@ def test_make_icon_caches_rendered_icons(qtbot):
     info = make_icon.cache_info()
     assert info.hits == 1 and info.misses == 2
 
+
+def test_pdf_print_dialog_blank_doc_name_defaults_to_document(qtbot, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import PdfPrintDialog
+
+    seen_suggested: list[str] = []
+
+    def _capture_save(_parent, _title, suggested, _filt):
+        seen_suggested.append(suggested)
+        return ("", "")
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", _capture_save)
+    dlg = PdfPrintDialog(create_sample_pdf_bytes(), doc_name=".pdf")
+    qtbot.addWidget(dlg)
+    try:
+        idx = dlg.printer_combo.findText(dlg.PDF_FILE_OPTION)
+        dlg.printer_combo.setCurrentIndex(idx)
+        dlg._on_print_clicked()
+        assert seen_suggested == ["document_printed.pdf"]
+    finally:
+        dlg.close_doc()
+
