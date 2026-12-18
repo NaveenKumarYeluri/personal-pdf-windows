@@ -724,44 +724,46 @@ def _split_plain_words(
 def create_blank_pdf_bytes(width: float = 595.28, height: float = 841.89) -> bytes:
     """Create a clean single-page blank PDF document (default A4 portrait)."""
     doc = pymupdf.open()
-    doc.new_page(width=width, height=height)
-    data = doc.tobytes(deflate=True, garbage=3)
-    doc.close()
-    return data
+    try:
+        doc.new_page(width=width, height=height)
+        return doc.tobytes(deflate=True, garbage=3)
+    finally:
+        doc.close()
 
 
 def create_sample_pdf_bytes() -> bytes:
     """Generate a crisp sample multi-page PDF for quick testing and welcome flow."""
     doc = pymupdf.open()
-    p1 = doc.new_page(width=595.28, height=841.89)
-    p1.insert_text((44, 56), "Personal PDF Suite — Windows Edition", fontname="hebo", fontsize=20, color=(0.91, 0.18, 0.25))
-    p1.insert_text((44, 88), "Vector In-Place Text Editing & Professional PDF Toolkit", fontname="helv", fontsize=12, color=(0.3, 0.35, 0.42))
-    p1.insert_htmlbox(
-        pymupdf.Rect(44, 114, 550, 260),
-        "<p>Click any paragraph in <b>Edit &amp; Watermark</b> mode to modify text directly in place. "
-        "Formatting such as <b>bold</b>, <i>italic</i>, <u>underline</u>, and "
-        "<span style='color:#2563eb'>custom colors</span> is preserved as sharp vector text.</p>"
-        "<p>If you add multiple paragraphs, lower content automatically reflows downward and cascades "
-        "cleanly onto Page 2 without clipping or pixel blur.</p>",
-    )
-    p1.insert_text((44, 290), "Key Capabilities:", fontname="hebo", fontsize=14, color=(0.06, 0.09, 0.16))
-    p1.insert_htmlbox(
-        pymupdf.Rect(44, 312, 550, 460),
-        "<p>• Native Qt6 High-DPI Continuous Viewer with Search &amp; Bookmarks</p>"
-        "<p>• Vector Redactions, Whiteout, AES-256 Encryption &amp; Signatures</p>"
-        "<p>• Visual Page Organizer, Split, Merge, Watermarks &amp; Bates Numbering</p>",
-    )
+    try:
+        p1 = doc.new_page(width=595.28, height=841.89)
+        p1.insert_text((44, 56), "Personal PDF Suite — Windows Edition", fontname="hebo", fontsize=20, color=(0.91, 0.18, 0.25))
+        p1.insert_text((44, 88), "Vector In-Place Text Editing & Professional PDF Toolkit", fontname="helv", fontsize=12, color=(0.3, 0.35, 0.42))
+        p1.insert_htmlbox(
+            pymupdf.Rect(44, 114, 550, 260),
+            "<p>Click any paragraph in <b>Edit &amp; Watermark</b> mode to modify text directly in place. "
+            "Formatting such as <b>bold</b>, <i>italic</i>, <u>underline</u>, and "
+            "<span style='color:#2563eb'>custom colors</span> is preserved as sharp vector text.</p>"
+            "<p>If you add multiple paragraphs, lower content automatically reflows downward and cascades "
+            "cleanly onto Page 2 without clipping or pixel blur.</p>",
+        )
+        p1.insert_text((44, 290), "Key Capabilities:", fontname="hebo", fontsize=14, color=(0.06, 0.09, 0.16))
+        p1.insert_htmlbox(
+            pymupdf.Rect(44, 312, 550, 460),
+            "<p>• Native Qt6 High-DPI Continuous Viewer with Search &amp; Bookmarks</p>"
+            "<p>• Vector Redactions, Whiteout, AES-256 Encryption &amp; Signatures</p>"
+            "<p>• Visual Page Organizer, Split, Merge, Watermarks &amp; Bates Numbering</p>",
+        )
 
-    p2 = doc.new_page(width=595.28, height=841.89)
-    p2.insert_text((44, 60), "Page 2 — Reflow & Multi-Page Workspace", fontname="hebo", fontsize=16, color=(0.06, 0.09, 0.16))
-    p2.insert_htmlbox(
-        pymupdf.Rect(44, 92, 550, 220),
-        "<p>Content overflowing from Page 1 cascades cleanly above this paragraph while keeping "
-        "all margins, fonts, and vector crispness intact.</p>",
-    )
-    data = doc.tobytes(deflate=True, garbage=3)
-    doc.close()
-    return data
+        p2 = doc.new_page(width=595.28, height=841.89)
+        p2.insert_text((44, 60), "Page 2 — Reflow & Multi-Page Workspace", fontname="hebo", fontsize=16, color=(0.06, 0.09, 0.16))
+        p2.insert_htmlbox(
+            pymupdf.Rect(44, 92, 550, 220),
+            "<p>Content overflowing from Page 1 cascades cleanly above this paragraph while keeping "
+            "all margins, fonts, and vector crispness intact.</p>",
+        )
+        return doc.tobytes(deflate=True, garbage=3)
+    finally:
+        doc.close()
 
 
 def _detect_html_align(html_str: str, fallback: str = "left") -> str:
