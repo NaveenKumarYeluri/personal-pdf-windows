@@ -970,3 +970,12 @@ def test_parse_page_ranges_normalizes_unicode_dashes():
     ]
 
 
+def test_split_falls_back_to_document_stem_for_blank_names():
+    from app.core.document_ops import split_pdf_every_n
+
+    sample = create_sample_pdf_bytes()
+    assert split_pdf_by_ranges(sample, "1", ".pdf")[0][0] == "document_page_1.pdf"
+    assert split_pdf_by_ranges(sample, "1", "   ")[0][0] == "document_page_1.pdf"
+    assert split_pdf_every_n(sample, 1, ".PDF")[0][0] == "document_page_1.pdf"
+
+

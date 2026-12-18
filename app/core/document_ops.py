@@ -85,6 +85,11 @@ def _remap_toc_for_page_range(src_toc: list, start0: int, end0: int) -> list[lis
     return sub_toc
 
 
+def _clean_pdf_stem(base_name: str) -> str:
+    clean = re.sub(r"\.pdf$", "", (base_name or "").strip(), flags=re.I).strip()
+    return clean or "document"
+
+
 def split_pdf_by_ranges(
     pdf_bytes: bytes, range_str: str, base_name: str = "document"
 ) -> list[tuple[str, bytes]]:
@@ -96,7 +101,7 @@ def split_pdf_by_ranges(
         src_toc = src.get_toc(simple=True) or []
 
         outputs: list[tuple[str, bytes]] = []
-        clean_base = re.sub(r"\.pdf$", "", base_name or "document", flags=re.I)
+        clean_base = _clean_pdf_stem(base_name)
         seen_names: dict[str, int] = {}
         for start, end in ranges:
             out_doc = pymupdf.open()
@@ -132,7 +137,7 @@ def split_pdf_every_n(
             raise ValueError("The PDF document contains no pages.")
         src_toc = src.get_toc(simple=True) or []
         outputs: list[tuple[str, bytes]] = []
-        clean_base = re.sub(r"\.pdf$", "", base_name or "document", flags=re.I)
+        clean_base = _clean_pdf_stem(base_name)
         for start0 in range(0, total_pages, n):
             end0 = min(total_pages - 1, start0 + n - 1)
             out_doc = pymupdf.open()
