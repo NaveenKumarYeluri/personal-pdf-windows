@@ -5414,3 +5414,12 @@ def test_metadata_dialog_displays_creator_and_producer_read_only(qtbot):
     assert dlg.lbl_producer.text() == "—"
     assert bool(dlg.lbl_creator.textInteractionFlags() & Qt.TextSelectableByMouse)
 
+
+def test_qcolor_helper_falls_back_to_black_on_invalid_input(qtbot):
+    from app.ui.page_widget import _qcolor
+
+    c = _qcolor("not-a-color", alpha=0.5)
+    assert c.isValid()
+    assert c.name() == "#000000"
+    assert abs(c.alphaF() - 0.5) < 0.01
+

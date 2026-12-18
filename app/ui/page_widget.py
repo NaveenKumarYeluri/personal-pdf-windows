@@ -55,6 +55,8 @@ from app.ui.text_editor import InPlaceTextEditor
 
 def _qcolor(hex_str: str, alpha: float = 1.0) -> QColor:
     c = QColor(hex_str or "#000000")
+    if not c.isValid():
+        c = QColor("#000000")
     c.setAlphaF(max(0.0, min(1.0, alpha)))
     return c
 
