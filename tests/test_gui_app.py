@@ -5397,3 +5397,20 @@ def test_export_all_png_uses_document_stem_and_export_text_fallbacks(qtbot, tmp_
     win._on_tool_action("export_text", {})
     assert seen_txt == ["document.txt"]
 
+
+def test_metadata_dialog_displays_creator_and_producer_read_only(qtbot):
+    from app.ui.dialogs import MetadataDialog
+
+    dlg = MetadataDialog(
+        {
+            "title": "Spec",
+            "pageCount": 3,
+            "creator": "LibreOffice",
+            "producer": "",
+        }
+    )
+    qtbot.addWidget(dlg)
+    assert dlg.lbl_creator.text() == "LibreOffice"
+    assert dlg.lbl_producer.text() == "—"
+    assert bool(dlg.lbl_creator.textInteractionFlags() & Qt.TextSelectableByMouse)
+

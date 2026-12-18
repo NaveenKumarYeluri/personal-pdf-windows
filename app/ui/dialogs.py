@@ -1321,7 +1321,7 @@ class MetadataDialog(QDialog):
     def __init__(self, meta: dict, parent: QWidget | None = None):
         super().__init__(parent)
         self.setWindowTitle("Document Properties")
-        self.resize(420, 260)
+        self.resize(420, 310)
         form = QFormLayout(self)
 
         self.title = QLineEdit(str(meta.get("title", "")))
@@ -1329,12 +1329,19 @@ class MetadataDialog(QDialog):
         self.subject = QLineEdit(str(meta.get("subject", "")))
         self.keywords = QLineEdit(str(meta.get("keywords", "")))
         pages = QLabel(str(meta.get("pageCount", 0)))
+        self.lbl_creator = QLabel(str(meta.get("creator") or "").strip() or "—")
+        self.lbl_producer = QLabel(str(meta.get("producer") or "").strip() or "—")
+        for lbl in (self.lbl_creator, self.lbl_producer):
+            lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            lbl.setWordWrap(True)
 
         form.addRow("Title:", self.title)
         form.addRow("Author:", self.author)
         form.addRow("Subject:", self.subject)
         form.addRow("Keywords:", self.keywords)
         form.addRow("Page Count:", pages)
+        form.addRow("Creator:", self.lbl_creator)
+        form.addRow("Producer:", self.lbl_producer)
 
         form.addRow(_make_ok_cancel_buttons(self.accept, self.reject))
 
