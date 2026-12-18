@@ -5423,3 +5423,13 @@ def test_qcolor_helper_falls_back_to_black_on_invalid_input(qtbot):
     assert c.name() == "#000000"
     assert abs(c.alphaF() - 0.5) < 0.01
 
+
+def test_make_swatch_icon_falls_back_to_black_on_invalid_color(qtbot):
+    from app.ui.ribbon import _make_swatch_icon
+
+    icon = _make_swatch_icon("not-a-color", size=12)
+    img = icon.pixmap(12, 12).toImage()
+    center = img.pixelColor(6, 6)
+    assert center.alpha() > 200
+    assert center.red() == 0 and center.green() == 0 and center.blue() == 0
+

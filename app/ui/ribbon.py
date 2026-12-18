@@ -43,7 +43,10 @@ def _make_swatch_icon(color_hex: str, size: int = 12) -> QIcon:
     p = QPainter(pm)
     p.setRenderHint(QPainter.Antialiasing, True)
     p.setPen(QColor("#64748b"))
-    p.setBrush(QColor(color_hex or "#000000"))
+    fill = QColor(color_hex or "#000000")
+    if not fill.isValid():
+        fill = QColor("#000000")
+    p.setBrush(fill)
     p.drawRoundedRect(1, 1, size - 2, size - 2, 2.5, 2.5)
     p.end()
     return QIcon(pm)
