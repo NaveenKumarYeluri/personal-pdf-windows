@@ -5318,3 +5318,16 @@ def test_sticky_note_dialog_shows_live_word_and_char_count(qtbot):
     dlg.editor.setPlainText("")
     assert dlg.lbl_stats.text() == "0 words • 0 characters"
 
+
+def test_make_icon_caches_rendered_icons(qtbot):
+    from app.ui.icons import make_icon
+
+    make_icon.cache_clear()
+    i1 = make_icon("save", "#334155", 16)
+    i2 = make_icon("save", "#334155", 16)
+    i3 = make_icon("save", "#ffffff", 16)
+    assert i1 is i2
+    assert i1 is not i3
+    info = make_icon.cache_info()
+    assert info.hits == 1 and info.misses == 2
+

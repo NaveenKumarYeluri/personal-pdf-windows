@@ -45,6 +45,7 @@ _SVGS: dict[str, str] = {
 }
 
 
+@lru_cache(maxsize=256)
 def make_icon(name: str, color: str = "#334155", size: int = 18) -> QIcon:
     """Render a crisp HiDPI SVG icon in the requested stroke color."""
     body = _SVGS.get(name, _SVGS["pages"])
