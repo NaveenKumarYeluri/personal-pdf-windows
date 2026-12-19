@@ -190,17 +190,25 @@ class OrganizerDialog(QDialog):
         if not rows:
             return
         if delta < 0:
+            limit = 0
             for r in rows:
-                if r > 0:
+                if r > limit:
                     it = self.grid.takeItem(r)
                     self.grid.insertItem(r - 1, it)
                     it.setSelected(True)
+                    limit = r
+                else:
+                    limit = r + 1
         else:
+            limit = self.grid.count() - 1
             for r in reversed(rows):
-                if r < self.grid.count() - 1:
+                if r < limit:
                     it = self.grid.takeItem(r)
                     self.grid.insertItem(r + 1, it)
                     it.setSelected(True)
+                    limit = r
+                else:
+                    limit = r - 1
 
     @staticmethod
     def _format_page_label(data: dict) -> str:

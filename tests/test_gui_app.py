@@ -5517,3 +5517,40 @@ def test_middle_click_tab_closes_document(qtbot):
     assert win.tabs.count() == 1
     assert win.current_tab().engine.name == "Sample_Document.pdf"
 
+
+def test_organizer_multi_select_move_preserves_order_at_boundaries(qtbot):
+    from app.core.document_ops import PageOp, organize_pages
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import OrganizerDialog
+
+    base = create_sample_pdf_bytes()
+    four_page_bytes = organize_pages(
+        base,
+        [PageOp(0), PageOp(1), PageOp(0), PageOp(1)],
+    )
+    dlg = OrganizerDialog(four_page_bytes)
+    qtbot.addWidget(dlg)
+
+    # Select first two pages [0, 1] and move left: order must stay [0, 1, 2, 3]
+    dlg.grid.clearSelection()
+    dlg.grid.item(0).setSelected(True)
+    dlg.grid.item(1).setSelected(True)
+    dlg._move(-1)
+    assert [op.original_index for op in dlg.get_operations()] == [0, 1, 2, 3]
+
+    # Select [0, 2] and move left: page 0 stays at 0, page 2 moves to index 1
+    dlg.grid.clearSelection()
+    dlg.grid.item(0).setSelected(True)
+    dlg.grid.item(2).setSelected(True)
+    dlg._move(-1)
+    assert [op.original_index for op in dlg.get_operations()] == [0, 2, 1, 3]
+    assert dlg._selected_rows() == [0, 1]
+
+    # Select last two pages [2, 3] (values 1, 3) and move right: order must stay [0, 2, 1, 3]
+    dlg.grid.clearSelection()
+    dlg.grid.item(2).setSelected(True)
+    dlg.grid.item(3).setSelected(True)
+    dlg._move(1)
+    assert [op.original_index for op in dlg.get_operations()] == [0, 2, 1, 3]
+
+
