@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPushButton,
     QScrollArea,
@@ -455,6 +456,8 @@ class MainWindow(QMainWindow):
         self.tabs.tabCloseRequested.connect(self._request_close_tab)
         self.tabs.currentChanged.connect(self._on_tab_changed)
         self.tabs.tabMoved.connect(self._on_tab_moved)
+        self.tabs.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.tabs.customContextMenuRequested.connect(self._on_tab_context_menu)
         self.tabs.installEventFilter(self)
 
         body.addWidget(self.center_host, stretch=1)
@@ -1398,13 +1401,54 @@ class MainWindow(QMainWindow):
             return self.save_current_pdf()
         return True
 
-    def _request_close_tab(self, idx: int) -> None:
+    def _request_close_tab(self, idx: int) -> bool:
         if idx < 0 or idx >= self.doc_stack.count():
-            return
+            return False
         w = self.tabs.tabData(idx)
         if isinstance(w, DocumentTab) and not self._confirm_save_tab(w):
-            return
+            return False
         self._close_tab(idx)
+        return True
+
+    def _close_other_tabs(self, keep_idx: int) -> None:
+        keep_tab = self.tabs.tabData(keep_idx)
+        if keep_tab is None:
+            return
+        for i in range(self.tabs.count() - 1, -1, -1):
+            if self.tabs.tabData(i) is not keep_tab:
+                if not self._request_close_tab(i):
+                    return
+
+    def _close_tabs_to_right(self, idx: int) -> None:
+        for i in range(self.tabs.count() - 1, idx, -1):
+            if not self._request_close_tab(i):
+                return
+
+    def _on_tab_context_menu(self, pos: QPoint) -> None:
+        idx = self.tabs.tabAt(pos)
+        if idx < 0:
+            return
+        tab = self.tabs.tabData(idx)
+        menu = QMenu(self)
+        act_close = menu.addAction("Close Tab")
+        act_close_others = menu.addAction("Close Other Tabs")
+        act_close_others.setEnabled(self.tabs.count() > 1)
+        act_close_right = menu.addAction("Close Tabs to the Right")
+        act_close_right.setEnabled(idx < self.tabs.count() - 1)
+        act_copy_path = None
+        if isinstance(tab, DocumentTab) and tab.engine.file_path:
+            menu.addSeparator()
+            act_copy_path = menu.addAction("Copy File Path")
+        chosen = menu.exec(self.tabs.mapToGlobal(pos))
+        if chosen is act_close:
+            self._request_close_tab(idx)
+        elif chosen is act_close_others:
+            self._close_other_tabs(idx)
+        elif chosen is act_close_right:
+            self._close_tabs_to_right(idx)
+        elif act_copy_path is not None and chosen is act_copy_path:
+            QApplication.clipboard().setText(tab.engine.file_path)
+            self.status_bar.showMessage(f"Copied path: {tab.engine.file_path}")
 
     def _close_tab(self, idx: int) -> None:
         if idx < 0 or idx >= self.doc_stack.count():

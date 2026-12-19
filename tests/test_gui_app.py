@@ -5611,5 +5611,52 @@ def test_sidebar_bookmark_f2_shortcut_renames_selected_bookmark(qtbot, monkeypat
     assert tab.engine.custom_bookmarks == [("Renamed Chapter", 0)]
 
 
+def test_tab_context_menu_close_others_right_and_copy_path(qtbot, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QMenu
+    from app.core.pdf_engine import create_blank_pdf_bytes
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+
+    p1 = tmp_path / "doc1.pdf"
+    p1.write_bytes(create_blank_pdf_bytes())
+    t0 = win.open_pdf_path(str(p1))
+    t1 = win.new_blank_pdf()
+    t2 = win.load_sample_pdf()
+    assert win.tabs.count() == 3
+
+    # Copy File Path from tab 0 context menu
+    captured_actions = []
+
+    class _FakeMenu(QMenu):
+        def exec(self, *_args, **_kwargs):
+            for act in self.actions():
+                captured_actions.append(act.text())
+                if act.text() == "Copy File Path":
+                    return act
+            return None
+
+    monkeypatch.setattr("app.ui.main_window.QMenu", _FakeMenu)
+    win._on_tab_context_menu(win.tabs.tabRect(0).center())
+    assert "Close Other Tabs" in captured_actions
+    assert "Close Tabs to the Right" in captured_actions
+    assert QApplication.clipboard().text() == str(p1)
+
+    # Close Tabs to the Right from index 1 closes t2, leaving t0 and t1
+    win._close_tabs_to_right(1)
+    assert win.tabs.count() == 2
+    assert win.tabs.tabData(0) is t0
+    assert win.tabs.tabData(1) is t1
+
+    # Add a third tab back, then Close Other Tabs keeping index 1 (t1)
+    win.load_sample_pdf()
+    assert win.tabs.count() == 3
+    win._close_other_tabs(1)
+    assert win.tabs.count() == 1
+    assert win.current_tab() is t1
+
+
+
 
 
