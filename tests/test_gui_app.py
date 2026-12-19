@@ -5502,3 +5502,18 @@ def test_metadata_dialog_handles_none_values_as_empty_strings(qtbot):
     assert dlg.subject.text() == ""
     assert dlg.keywords.text() == ""
 
+
+def test_middle_click_tab_closes_document(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    win.new_blank_pdf()
+    win.load_sample_pdf()
+    assert win.tabs.count() == 2
+
+    rect0 = win.tabs.tabRect(0)
+    QTest.mouseClick(win.tabs, Qt.MiddleButton, Qt.NoModifier, rect0.center())
+    QApplication.processEvents()
+    assert win.tabs.count() == 1
+    assert win.current_tab().engine.name == "Sample_Document.pdf"
+

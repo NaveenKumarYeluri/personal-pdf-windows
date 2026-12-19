@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 import pymupdf
 import shiboken6
-from PySide6.QtCore import QBuffer, QIODevice, QPoint, QPointF, QSettings, QSize, Qt, QTimer, QUrl
+from PySide6.QtCore import QBuffer, QEvent, QIODevice, QPoint, QPointF, QSettings, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import (
     QCloseEvent,
     QDesktopServices,
@@ -455,6 +455,7 @@ class MainWindow(QMainWindow):
         self.tabs.tabCloseRequested.connect(self._request_close_tab)
         self.tabs.currentChanged.connect(self._on_tab_changed)
         self.tabs.tabMoved.connect(self._on_tab_moved)
+        self.tabs.installEventFilter(self)
 
         body.addWidget(self.center_host, stretch=1)
 
@@ -1436,8 +1437,17 @@ class MainWindow(QMainWindow):
             self._apply_doc_action_state(has_doc=False, can_undo=False, can_redo=False)
             self.doc_stack.hide()
             self.welcome_widget.show()
-        else:
+        elif idx >= 0:
             self._sync_doc_actions()
+
+    def eventFilter(self, watched, event) -> bool:
+        if watched is self.tabs and event.type() == QEvent.MouseButtonRelease:
+            if event.button() == Qt.MiddleButton:
+                idx = self.tabs.tabAt(event.position().toPoint())
+                if idx >= 0:
+                    self._request_close_tab(idx)
+                    return True
+        return super().eventFilter(watched, event)
 
     def _on_scroll(self, tab: DocumentTab) -> None:
         if tab is not self.current_tab() or not tab.page_widgets:
