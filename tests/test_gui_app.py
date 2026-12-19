@@ -5433,3 +5433,16 @@ def test_make_swatch_icon_falls_back_to_black_on_invalid_color(qtbot):
     assert center.alpha() > 200
     assert center.red() == 0 and center.green() == 0 and center.blue() == 0
 
+
+def test_ribbon_menu_doc_actions_sync_with_open_document(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    assert len(win.ribbon._doc_menu_actions) == 5
+    assert all(not a.isEnabled() for a in win.ribbon._doc_menu_actions)
+
+    win.load_sample_pdf()
+    assert all(a.isEnabled() for a in win.ribbon._doc_menu_actions)
+
+    win._close_tab(0)
+    assert all(not a.isEnabled() for a in win.ribbon._doc_menu_actions)
+

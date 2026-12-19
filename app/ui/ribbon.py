@@ -570,12 +570,14 @@ class RibbonHeader(QWidget):
         menu.addAction("Open PDF... (Ctrl+O)", self.openClicked.emit)
         self.recent_menu = menu.addMenu("Recent Files")
         self.update_recent_files([])
-        menu.addAction("Save (Ctrl+S)", self.saveClicked.emit)
-        menu.addAction("Save As... (Ctrl+Shift+S)", self.saveAsClicked.emit)
-        menu.addAction("Print... (Ctrl+P)", self.printClicked.emit)
-        menu.addAction("Find & Replace... (Ctrl+H)", self.findReplaceClicked.emit)
+        self._doc_menu_actions: list[QAction] = [
+            menu.addAction("Save (Ctrl+S)", self.saveClicked.emit),
+            menu.addAction("Save As... (Ctrl+Shift+S)", self.saveAsClicked.emit),
+            menu.addAction("Print... (Ctrl+P)", self.printClicked.emit),
+            menu.addAction("Find & Replace... (Ctrl+H)", self.findReplaceClicked.emit),
+        ]
         menu.addSeparator()
-        menu.addAction("Document Properties...", self.propsClicked.emit)
+        self._doc_menu_actions.append(menu.addAction("Document Properties...", self.propsClicked.emit))
         self.act_theme = menu.addAction("Toggle Dark / Light Theme", self.themeToggled.emit)
         self.act_theme.setCheckable(True)
         accent_sub = menu.addMenu("Accent Color")
@@ -687,6 +689,8 @@ class RibbonHeader(QWidget):
             self.btn_search_next,
         ):
             w.setEnabled(enabled)
+        for act in getattr(self, "_doc_menu_actions", ()):
+            act.setEnabled(enabled)
 
     def update_page_info(self, current_zero: int, total: int) -> None:
         self._total_pages = max(0, total)
