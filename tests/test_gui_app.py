@@ -5554,3 +5554,31 @@ def test_organizer_multi_select_move_preserves_order_at_boundaries(qtbot):
     assert [op.original_index for op in dlg.get_operations()] == [0, 2, 1, 3]
 
 
+def test_sidebar_thumbnail_delete_shortcut_deletes_selected_page(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    win.load_sample_pdf()
+    tab = win.current_tab()
+    assert tab is not None
+    assert tab.engine.page_count == 2
+
+    win.sidebar.show()
+    win.sidebar.tabs.setCurrentIndex(0)
+    win.activateWindow()
+    QApplication.processEvents()
+    win.sidebar.thumb_list.setCurrentRow(1)
+    win.sidebar.thumb_list.setFocus()
+    QApplication.processEvents()
+    QTest.keyClick(win.sidebar.thumb_list, Qt.Key_Delete)
+    QApplication.processEvents()
+    assert tab.engine.page_count == 1
+
+    # On a 1-page document, Delete is a safe no-op without deleting the last page
+    win.sidebar.thumb_list.setCurrentRow(0)
+    QTest.keyClick(win.sidebar.thumb_list, Qt.Key_Delete)
+    QApplication.processEvents()
+    assert tab.engine.page_count == 1
+
+
+

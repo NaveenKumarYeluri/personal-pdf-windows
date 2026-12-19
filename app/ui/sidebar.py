@@ -62,6 +62,18 @@ class SidebarPanel(QFrame):
         self.thumb_list.setContextMenuPolicy(Qt.CustomContextMenu)
         self.thumb_list.customContextMenuRequested.connect(self._on_thumb_context_menu)
         self.thumb_list.verticalScrollBar().valueChanged.connect(self._render_visible_thumbnails)
+        QShortcut(
+            QKeySequence(Qt.Key_Delete),
+            self.thumb_list,
+            context=Qt.WidgetWithChildrenShortcut,
+            activated=self._delete_selected_thumbnail,
+        )
+        QShortcut(
+            QKeySequence(Qt.Key_Backspace),
+            self.thumb_list,
+            context=Qt.WidgetWithChildrenShortcut,
+            activated=self._delete_selected_thumbnail,
+        )
         self.tabs.addTab(self.thumb_list, "Pages")
 
         # 2. Bookmarks / Outline
@@ -402,6 +414,16 @@ class SidebarPanel(QFrame):
         pno = item.data(Qt.UserRole)
         if isinstance(pno, int):
             self.pageSelected.emit(pno)
+
+    def _delete_selected_thumbnail(self) -> None:
+        if self._engine is None or self._engine.needs_password or self._engine.page_count <= 1:
+            return
+        item = self.thumb_list.currentItem()
+        if item is None:
+            return
+        pno = item.data(Qt.UserRole)
+        if isinstance(pno, int):
+            self.pageActionRequested.emit("delete", pno)
 
     def _on_thumb_context_menu(self, pos: QPoint) -> None:
         if self._engine is None or self._engine.needs_password:
