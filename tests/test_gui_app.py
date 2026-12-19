@@ -5474,3 +5474,20 @@ def test_welcome_clear_recent_button_clears_list_and_hides_group(qtbot, tmp_path
     assert win._welcome_recent_group.isHidden()
     assert win._load_recent_files() == []
 
+
+def test_open_protect_uses_safe_document_stem_for_blank_name(qtbot, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+    from app.ui.dialogs import ProtectDialog
+
+    seen: list[str] = []
+    monkeypatch.setattr(ProtectDialog, "exec", lambda self: ProtectDialog.Accepted)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda _p, _t, sug, _f: (seen.append(sug), ("", ""))[1])
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    tab = win.load_sample_pdf()
+    assert tab is not None
+    tab.engine.name = ".pdf"
+    win._on_tool_action("open_protect", {})
+    assert seen == ["Protected_document.pdf"]
+

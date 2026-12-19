@@ -2374,7 +2374,7 @@ class MainWindow(QMainWindow):
                         else [PageOp(original_index=i) for i in dlg.extract_indices]
                     )
                     extracted = organize_pages(cur_bytes, ext_ops)
-                    self.open_pdf_bytes(extracted, f"Extracted_{tab.engine.name}")
+                    self.open_pdf_bytes(extracted, f"Extracted_{self._document_stem(tab.engine.name)}.pdf")
                 else:
                     new_bytes = organize_pages(cur_bytes, dlg.get_operations())
                     self._replace_tab_document(tab, new_bytes)
@@ -2510,7 +2510,10 @@ class MainWindow(QMainWindow):
             dlg = ProtectDialog(self)
             if dlg.exec():
                 path, _ = QFileDialog.getSaveFileName(
-                    self, "Save Encrypted PDF", f"Protected_{tab.engine.name}", "PDF Files (*.pdf)"
+                    self,
+                    "Save Encrypted PDF",
+                    f"Protected_{self._document_stem(tab.engine.name)}.pdf",
+                    "PDF Files (*.pdf)",
                 )
                 if path:
                     path = self._ensure_file_suffix(path, ".pdf")
