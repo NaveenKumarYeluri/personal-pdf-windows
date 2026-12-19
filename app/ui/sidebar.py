@@ -102,6 +102,12 @@ class SidebarPanel(QFrame):
             context=Qt.WidgetWithChildrenShortcut,
             activated=self._delete_selected_bookmark,
         )
+        QShortcut(
+            QKeySequence(Qt.Key_F2),
+            self.outline_list,
+            context=Qt.WidgetWithChildrenShortcut,
+            activated=self._rename_selected_bookmark,
+        )
         ov.addWidget(self.outline_list)
         self.tabs.addTab(outline_wrap, "Outline")
 
@@ -565,6 +571,11 @@ class SidebarPanel(QFrame):
         bm_idx = item.data(Qt.UserRole + 1)
         if isinstance(bm_idx, int):
             self._rename_bookmark_at(bm_idx)
+
+    def _rename_selected_bookmark(self) -> None:
+        item = self.outline_list.currentItem()
+        if item is not None:
+            self._on_outline_double_clicked(item)
 
     def _delete_bookmark_at(self, bm_idx: int) -> bool:
         if self._engine is None or not (0 <= bm_idx < len(self._engine.custom_bookmarks)):

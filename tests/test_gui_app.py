@@ -5581,4 +5581,35 @@ def test_sidebar_thumbnail_delete_shortcut_deletes_selected_page(qtbot):
     assert tab.engine.page_count == 1
 
 
+def test_sidebar_bookmark_f2_shortcut_renames_selected_bookmark(qtbot, monkeypatch):
+    from PySide6.QtWidgets import QInputDialog
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.load_sample_pdf()
+    tab.engine.custom_bookmarks.append(("Old Chapter", 0))
+    win.sidebar.refresh_outline()
+    win.sidebar.show()
+    win.sidebar.tabs.setCurrentIndex(1)
+    win.activateWindow()
+    QApplication.processEvents()
+
+    target_row = -1
+    for i in range(win.sidebar.outline_list.count()):
+        if isinstance(win.sidebar.outline_list.item(i).data(Qt.UserRole + 1), int):
+            target_row = i
+            break
+    assert target_row >= 0
+    win.sidebar.outline_list.setCurrentRow(target_row)
+    win.sidebar.outline_list.setFocus()
+    QApplication.processEvents()
+
+    monkeypatch.setattr(QInputDialog, "getText", staticmethod(lambda *args, **kwargs: ("Renamed Chapter", True)))
+    QTest.keyClick(win.sidebar.outline_list, Qt.Key_F2)
+    QApplication.processEvents()
+    assert tab.engine.custom_bookmarks == [("Renamed Chapter", 0)]
+
+
+
 
