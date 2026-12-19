@@ -671,6 +671,8 @@ class SignatureDialog(QDialog):
 
 def _style_color_swatch_btn(btn: QPushButton, color_hex: str) -> None:
     col = QColor(color_hex or "#000000")
+    if not col.isValid():
+        col = QColor("#000000")
     lum = 0.299 * col.red() + 0.587 * col.green() + 0.114 * col.blue()
     fg = "#0f172a" if lum > 150 else "#ffffff"
     btn.setText(col.name().upper())

@@ -5446,3 +5446,14 @@ def test_ribbon_menu_doc_actions_sync_with_open_document(qtbot):
     win._close_tab(0)
     assert all(not a.isEnabled() for a in win.ribbon._doc_menu_actions)
 
+
+def test_style_color_swatch_btn_falls_back_to_black_on_invalid_color(qtbot):
+    from PySide6.QtWidgets import QPushButton
+    from app.ui.dialogs import _style_color_swatch_btn
+
+    btn = QPushButton()
+    qtbot.addWidget(btn)
+    _style_color_swatch_btn(btn, "not-a-color")
+    assert btn.text() == "#000000"
+    assert "background-color: #000000;" in btn.styleSheet()
+
