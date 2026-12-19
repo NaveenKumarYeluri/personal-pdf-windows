@@ -1326,11 +1326,11 @@ class MetadataDialog(QDialog):
         self.resize(420, 310)
         form = QFormLayout(self)
 
-        self.title = QLineEdit(str(meta.get("title", "")))
-        self.author = QLineEdit(str(meta.get("author", "")))
-        self.subject = QLineEdit(str(meta.get("subject", "")))
-        self.keywords = QLineEdit(str(meta.get("keywords", "")))
-        pages = QLabel(str(meta.get("pageCount", 0)))
+        self.title = QLineEdit(str(meta.get("title") or ""))
+        self.author = QLineEdit(str(meta.get("author") or ""))
+        self.subject = QLineEdit(str(meta.get("subject") or ""))
+        self.keywords = QLineEdit(str(meta.get("keywords") or ""))
+        pages = QLabel(str(meta.get("pageCount") or 0))
         self.lbl_creator = QLabel(str(meta.get("creator") or "").strip() or "—")
         self.lbl_producer = QLabel(str(meta.get("producer") or "").strip() or "—")
         for lbl in (self.lbl_creator, self.lbl_producer):

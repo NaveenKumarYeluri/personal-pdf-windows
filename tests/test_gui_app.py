@@ -5491,3 +5491,14 @@ def test_open_protect_uses_safe_document_stem_for_blank_name(qtbot, monkeypatch)
     win._on_tool_action("open_protect", {})
     assert seen == ["Protected_document.pdf"]
 
+
+def test_metadata_dialog_handles_none_values_as_empty_strings(qtbot):
+    from app.ui.dialogs import MetadataDialog
+
+    dlg = MetadataDialog({"title": None, "author": None, "subject": None, "keywords": None, "pageCount": None})
+    qtbot.addWidget(dlg)
+    assert dlg.title.text() == ""
+    assert dlg.author.text() == ""
+    assert dlg.subject.text() == ""
+    assert dlg.keywords.text() == ""
+
