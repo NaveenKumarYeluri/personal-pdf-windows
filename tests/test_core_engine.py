@@ -588,6 +588,7 @@ def test_rotated_pages_search_and_form_widget_display_coords():
 
 def test_rotated_pages_extract_text_blocks_and_sticky_note_lift():
     doc = pymupdf.open()
+    expected_note_tl: list[tuple[float, float]] = []
     for rot in (90, 180, 270):
         pg = doc.new_page(width=400, height=700)
         pg.set_rotation(rot)
@@ -609,6 +610,8 @@ def test_rotated_pages_extract_text_blocks_and_sticky_note_lift():
         )
         an = pg.add_text_annot(pymupdf.Point(90.0, 190.0) * pg.derotation_matrix, f"Note {rot}")
         an.update()
+        exp_r = an.rect * pg.rotation_matrix
+        expected_note_tl.append((float(exp_r.x0), float(exp_r.y0)))
     raw = doc.tobytes()
     doc.close()
 
@@ -623,7 +626,8 @@ def test_rotated_pages_extract_text_blocks_and_sticky_note_lift():
         notes = eng.sticky_notes.get(idx, [])
         assert len(notes) == 1
         assert notes[0].text == f"Note {rot}"
-        assert abs(notes[0].x - 90.0) < 2.0 and abs(notes[0].y - 190.0) < 2.0
+        exp_x, exp_y = expected_note_tl[idx]
+        assert abs(notes[0].x - exp_x) < 2.0 and abs(notes[0].y - exp_y) < 2.0
 
 
 def test_rotated_pages_export_overlays_sticky_notes_and_redactions():
@@ -977,5 +981,33 @@ def test_split_falls_back_to_document_stem_for_blank_names():
     assert split_pdf_by_ranges(sample, "1", ".pdf")[0][0] == "document_page_1.pdf"
     assert split_pdf_by_ranges(sample, "1", "   ")[0][0] == "document_page_1.pdf"
     assert split_pdf_every_n(sample, 1, ".PDF")[0][0] == "document_page_1.pdf"
+
+
+def test_rotated_sticky_note_export_compensates_annot_offset(monkeypatch):
+    from app.core.models import StickyNote
+
+    doc = pymupdf.open()
+    pg = doc.new_page(width=400, height=700)
+    pg.set_rotation(90)
+    raw = doc.tobytes()
+    doc.close()
+
+    orig_add = pymupdf.Page.add_text_annot
+
+    def _shifted_add(self, point, text, icon="Note"):
+        # Simulate PyMuPDF versions where rot=90 shifts annot rect by -16 in display X (+16 in unrot Y)
+        shifted_pt = pymupdf.Point(point.x, point.y + 16.0) if (self.rotation % 360) == 90 else point
+        return orig_add(self, shifted_pt, text, icon=icon)
+
+    monkeypatch.setattr(pymupdf.Page, "add_text_annot", _shifted_add)
+
+    eng = PDFDocumentEngine(raw, "rot_shift.pdf")
+    eng.sticky_notes[0] = [StickyNote(page_idx=0, x=85.0, y=320.0, text="Shifted90")]
+    out_bytes = eng.build_final_pdf_bytes()
+
+    out_eng = PDFDocumentEngine(out_bytes, "rot_shift_out.pdf")
+    notes = out_eng.sticky_notes.get(0, [])
+    assert len(notes) == 1
+    assert abs(notes[0].x - 85.0) < 2.0 and abs(notes[0].y - 320.0) < 2.0
 
 

@@ -2709,6 +2709,14 @@ class PDFDocumentEngine:
                         else pymupdf.Point(note.x, note.y)
                     )
                     annot = page.add_text_annot(note_pt, note.text, icon="Comment")
+                    if rot:
+                        cur_disp = annot.rect * page.rotation_matrix
+                        dx_d = note.x - float(cur_disp.x0)
+                        dy_d = note.y - float(cur_disp.y0)
+                        if abs(dx_d) > 1.0 or abs(dy_d) > 1.0:
+                            page.delete_annot(annot)
+                            corr_pt = pymupdf.Point(note.x + dx_d, note.y + dy_d) * derot_m
+                            annot = page.add_text_annot(corr_pt, note.text, icon="Comment")
                     annot.set_info(title=note.author, content=note.text)
                     if note.color_hex:
                         annot.set_colors(stroke=_hex_to_rgb01(note.color_hex))
