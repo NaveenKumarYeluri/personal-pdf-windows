@@ -641,6 +641,10 @@ class MainWindow(QMainWindow):
         self._welcome_recent_buttons_box.setSpacing(4)
         self._welcome_recent_buttons_box.setAlignment(Qt.AlignCenter)
         self._welcome_recent_layout.addLayout(self._welcome_recent_buttons_box)
+        self.btn_welcome_clear_recent = QPushButton("Clear Recent Files")
+        self.btn_welcome_clear_recent.setObjectName("PillBtn")
+        self.btn_welcome_clear_recent.clicked.connect(self._clear_recent_files)
+        self._welcome_recent_layout.addWidget(self.btn_welcome_clear_recent, alignment=Qt.AlignCenter)
         self._welcome_recent_group.hide()
 
         v.addWidget(title)

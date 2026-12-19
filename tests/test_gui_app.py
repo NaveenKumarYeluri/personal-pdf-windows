@@ -5457,3 +5457,20 @@ def test_style_color_swatch_btn_falls_back_to_black_on_invalid_color(qtbot):
     assert btn.text() == "#000000"
     assert "background-color: #000000;" in btn.styleSheet()
 
+
+def test_welcome_clear_recent_button_clears_list_and_hides_group(qtbot, tmp_path):
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    p = tmp_path / "recent_demo.pdf"
+    p.write_bytes(create_sample_pdf_bytes())
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.open_pdf_path(str(p))
+    win._close_tab(0)
+    assert not win._welcome_recent_group.isHidden()
+
+    win.btn_welcome_clear_recent.click()
+    assert win._welcome_recent_group.isHidden()
+    assert win._load_recent_files() == []
+
