@@ -1019,4 +1019,19 @@ def test_heal_pdf_text_preserves_literal_question_marks_in_urls_and_prose():
     assert heal_pdf_text("par\ufffdon") == "partition"
 
 
+def test_normalize_bates_config_handles_none_numeric_fields():
+    from app.core.document_ops import normalize_bates_config
+
+    cfg = normalize_bates_config({"start_number": None, "font_size": None, "prefix": None, "fmt": None})
+    assert cfg == {
+        "fmt": "Page {page} of {total}",
+        "position": "bottom-center",
+        "start_number": 1,
+        "prefix": "",
+        "font_size": 10,
+        "color_hex": "#333333",
+    }
+
+
+
 
