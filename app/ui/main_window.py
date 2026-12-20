@@ -1104,6 +1104,13 @@ class MainWindow(QMainWindow):
         )
         self.left_rail.btn_copy.setEnabled(has_doc)
 
+    def _sync_window_title(self, tab: DocumentTab | None = None) -> None:
+        if tab is None:
+            self.setWindowTitle("Personal PDF Suite — Windows Edition")
+            return
+        prefix = "*" if tab.dirty else ""
+        self.setWindowTitle(f"{tab.engine.name}{prefix} — Personal PDF Suite")
+
     def _sync_doc_actions(self, tab: DocumentTab | None = None) -> None:
         cur = tab if tab is not None else self.current_tab()
         has_doc = bool(cur is not None and cur.engine.page_count > 0)
@@ -1112,6 +1119,7 @@ class MainWindow(QMainWindow):
         self._apply_doc_action_state(
             has_doc=has_doc, can_undo=can_undo, can_redo=can_redo
         )
+        self._sync_window_title(cur if has_doc else None)
 
     def _set_tab_dirty(self, tab: DocumentTab, dirty: bool = True) -> None:
         tab.dirty = dirty
@@ -1354,6 +1362,7 @@ class MainWindow(QMainWindow):
             self.ribbon.lbl_search_count.setText("0/0")
             self.ribbon.selection_bar.sync_from_item(None)
             self._apply_doc_action_state(has_doc=False, can_undo=False, can_redo=False)
+            self._sync_window_title(None)
             self.doc_stack.hide()
             self.welcome_widget.show()
             return
@@ -1479,6 +1488,7 @@ class MainWindow(QMainWindow):
             self.ribbon.lbl_search_count.setText("0/0")
             self.ribbon.selection_bar.sync_from_item(None)
             self._apply_doc_action_state(has_doc=False, can_undo=False, can_redo=False)
+            self._sync_window_title(None)
             self.doc_stack.hide()
             self.welcome_widget.show()
         elif idx >= 0:

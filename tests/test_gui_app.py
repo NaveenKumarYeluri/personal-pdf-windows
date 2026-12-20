@@ -5683,6 +5683,31 @@ def test_dialog_color_pickers_fall_back_to_black_on_invalid_hex(qtbot, monkeypat
     assert all(c.isValid() and c.name() == "#000000" for c in seen)
 
 
+def test_window_title_syncs_with_active_document_and_dirty_state(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    assert win.windowTitle() == "Personal PDF Suite — Windows Edition"
+
+    t0 = win.new_blank_pdf()
+    assert win.windowTitle() == "Untitled.pdf — Personal PDF Suite"
+
+    win._set_tab_dirty(t0, True)
+    assert win.windowTitle() == "Untitled.pdf* — Personal PDF Suite"
+
+    win.load_sample_pdf()
+    assert win.windowTitle() == "Sample_Document.pdf — Personal PDF Suite"
+
+    win.tabs.setCurrentIndex(0)
+    assert win.windowTitle() == "Untitled.pdf* — Personal PDF Suite"
+
+    win._set_tab_dirty(t0, False)
+    win._close_tab(1)
+    win._close_tab(0)
+    assert win.windowTitle() == "Personal PDF Suite — Windows Edition"
+
+
+
 
 
 
