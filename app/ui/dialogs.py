@@ -677,10 +677,13 @@ class SignatureDialog(QDialog):
         self.accept()
 
 
-def _style_color_swatch_btn(btn: QPushButton, color_hex: str) -> None:
+def _safe_qcolor(color_hex: str) -> QColor:
     col = QColor(color_hex or "#000000")
-    if not col.isValid():
-        col = QColor("#000000")
+    return col if col.isValid() else QColor("#000000")
+
+
+def _style_color_swatch_btn(btn: QPushButton, color_hex: str) -> None:
+    col = _safe_qcolor(color_hex)
     lum = 0.299 * col.red() + 0.587 * col.green() + 0.114 * col.blue()
     fg = "#0f172a" if lum > 150 else "#ffffff"
     btn.setText(col.name().upper())
@@ -775,7 +778,7 @@ class WatermarkDialog(QDialog):
         form.addRow(_make_ok_cancel_buttons(self.accept, self.reject))
 
     def _pick_col(self) -> None:
-        c = QColorDialog.getColor(QColor(self.color_hex), self, "Watermark Color")
+        c = QColorDialog.getColor(_safe_qcolor(self.color_hex), self, "Watermark Color")
         if c.isValid():
             self.color_hex = c.name()
             _style_color_swatch_btn(self.btn_col, self.color_hex)
@@ -872,7 +875,7 @@ class StampPropertiesDialog(QDialog):
         form.addRow(_make_ok_cancel_buttons(self.accept, self.reject))
 
     def _pick_col(self) -> None:
-        c = QColorDialog.getColor(QColor(self.color_hex), self, "Stamp Color")
+        c = QColorDialog.getColor(_safe_qcolor(self.color_hex), self, "Stamp Color")
         if c.isValid():
             self.color_hex = c.name()
             _style_color_swatch_btn(self.btn_col, self.color_hex)
@@ -1012,7 +1015,7 @@ class BatesDialog(QDialog):
         self.lbl_preview.setText(format_bates_label(fmt_val, start_num, last_num, self.prefix.text()))
 
     def _pick_col(self) -> None:
-        c = QColorDialog.getColor(QColor(self.color_hex), self, "Bates Number Color")
+        c = QColorDialog.getColor(_safe_qcolor(self.color_hex), self, "Bates Number Color")
         if c.isValid():
             self.color_hex = c.name()
             _style_color_swatch_btn(self.btn_col, self.color_hex)
@@ -1647,7 +1650,7 @@ class StickyNoteDialog(QDialog):
         self.editor.setFocus()
 
     def _pick_note_color(self) -> None:
-        c = QColorDialog.getColor(QColor(self.color_hex), self, "Sticky Note Color")
+        c = QColorDialog.getColor(_safe_qcolor(self.color_hex), self, "Sticky Note Color")
         if c.isValid():
             self.color_hex = c.name()
             _style_color_swatch_btn(self.btn_note_color, self.color_hex)

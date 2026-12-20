@@ -5657,6 +5657,33 @@ def test_tab_context_menu_close_others_right_and_copy_path(qtbot, tmp_path, monk
     assert win.current_tab() is t1
 
 
+def test_dialog_color_pickers_fall_back_to_black_on_invalid_hex(qtbot, monkeypatch):
+    from PySide6.QtGui import QColor
+    from PySide6.QtWidgets import QColorDialog
+    from app.ui.dialogs import BatesDialog, StampPropertiesDialog, StickyNoteDialog, WatermarkDialog
+
+    seen = []
+
+    def _capture_color(initial, *_args, **_kwargs):
+        seen.append(initial)
+        return QColor()  # simulate Cancel
+
+    monkeypatch.setattr(QColorDialog, "getColor", staticmethod(_capture_color))
+
+    for dlg, slot in (
+        (WatermarkDialog(color_hex="not-a-color"), "_pick_col"),
+        (StampPropertiesDialog(color_hex="bad"), "_pick_col"),
+        (BatesDialog(config={"color_hex": "#zzz"}), "_pick_col"),
+        (StickyNoteDialog(color_hex="invalid"), "_pick_note_color"),
+    ):
+        qtbot.addWidget(dlg)
+        getattr(dlg, slot)()
+
+    assert len(seen) == 4
+    assert all(c.isValid() and c.name() == "#000000" for c in seen)
+
+
+
 
 
 
