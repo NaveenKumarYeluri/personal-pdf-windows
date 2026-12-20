@@ -7,6 +7,8 @@ import unicodedata
 
 # Generic replacement/corrupt characters produced by broken PDF ToUnicode CMaps
 _BAD = r"[\ufffd\u0000\u001f\u007f\?]"
+# Strict variant excluding literal '?' for greedy catch-all rules so URLs/prose stay intact
+_BAD_STRICT = r"[\ufffd\u0000\u001f\u007f]"
 
 # Deterministic 1-to-2 ligature codepoints emitted by Calibri/Windows PDF CMaps
 _DIRECT_LIGATURES: tuple[tuple[str, str], ...] = (
@@ -77,8 +79,8 @@ _REPLACEMENTS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(rf"([a-zA-Z]){_BAD}{{1,2}}ng\b"), r"\1ting"),
     (re.compile(rf"([a-zA-Z]){_BAD}{{1,2}}al\b"), r"\1tial"),
     (re.compile(rf"([a-zA-Z]){_BAD}{{1,2}}ally\b"), r"\1tially"),
-    (re.compile(rf"([a-zA-Z])\s*{_BAD}{{1,2}}([aeiou])"), r"\1ti\2"),
-    (re.compile(rf"([a-zA-Z]){_BAD}([a-zA-Z])"), r"\1t\2"),
+    (re.compile(rf"([a-zA-Z])\s*{_BAD_STRICT}{{1,2}}([aeiou])"), r"\1ti\2"),
+    (re.compile(rf"([a-zA-Z]){_BAD_STRICT}([a-zA-Z])"), r"\1t\2"),
 ]
 
 _PUA_STRIP_RE = re.compile(r"[\ufffd\u0000\u001f\u007f\uE000-\uF8FF]")

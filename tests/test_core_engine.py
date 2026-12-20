@@ -1011,3 +1011,12 @@ def test_rotated_sticky_note_export_compensates_annot_offset(monkeypatch):
     assert abs(notes[0].x - 85.0) < 2.0 and abs(notes[0].y - 320.0) < 2.0
 
 
+def test_heal_pdf_text_preserves_literal_question_marks_in_urls_and_prose():
+    assert heal_pdf_text("https://example.com/search?id=5&page=2") == "https://example.com/search?id=5&page=2"
+    assert heal_pdf_text("Ready?and go! Wait?a moment.") == "Ready?and go! Wait?a moment."
+    # Known broken '?' ligature words and strict replacement chars still heal
+    assert heal_pdf_text("Implementa?on a?er o?en") == "Implementation after often"
+    assert heal_pdf_text("par\ufffdon") == "partition"
+
+
+
