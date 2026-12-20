@@ -5725,6 +5725,37 @@ def test_tab_tooltip_shows_page_count_and_unsaved_status(qtbot):
     assert win.tabs.tabToolTip(1) == "Sample_Document.pdf (2 pages)"
 
 
+def test_tab_context_menu_open_containing_folder(qtbot, tmp_path, monkeypatch):
+    import os
+    from PySide6.QtGui import QDesktopServices
+    from PySide6.QtWidgets import QMenu
+    from app.core.pdf_engine import create_blank_pdf_bytes
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+
+    p1 = tmp_path / "folder_doc.pdf"
+    p1.write_bytes(create_blank_pdf_bytes())
+    win.open_pdf_path(str(p1))
+
+    opened_urls = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", staticmethod(lambda url: (opened_urls.append(url), True)[1]))
+
+    class _FakeMenu(QMenu):
+        def exec(self, *_args, **_kwargs):
+            for act in self.actions():
+                if act.text() == "Open Containing Folder":
+                    return act
+            return None
+
+    monkeypatch.setattr("app.ui.main_window.QMenu", _FakeMenu)
+    win._on_tab_context_menu(win.tabs.tabRect(0).center())
+    assert len(opened_urls) == 1
+    assert os.path.normcase(opened_urls[0].toLocalFile()) == os.path.normcase(str(tmp_path))
+
+
+
 
 
 

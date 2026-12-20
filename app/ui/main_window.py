@@ -1460,9 +1460,12 @@ class MainWindow(QMainWindow):
         act_close_right = menu.addAction("Close Tabs to the Right")
         act_close_right.setEnabled(idx < self.tabs.count() - 1)
         act_copy_path = None
+        act_open_folder = None
         if isinstance(tab, DocumentTab) and tab.engine.file_path:
             menu.addSeparator()
             act_copy_path = menu.addAction("Copy File Path")
+            act_open_folder = menu.addAction("Open Containing Folder")
+            act_open_folder.setEnabled(os.path.isdir(os.path.dirname(os.path.abspath(tab.engine.file_path))))
         chosen = menu.exec(self.tabs.mapToGlobal(pos))
         if chosen is act_close:
             self._request_close_tab(idx)
@@ -1473,6 +1476,10 @@ class MainWindow(QMainWindow):
         elif act_copy_path is not None and chosen is act_copy_path:
             QApplication.clipboard().setText(tab.engine.file_path)
             self.status_bar.showMessage(f"Copied path: {tab.engine.file_path}")
+        elif act_open_folder is not None and chosen is act_open_folder:
+            folder = os.path.dirname(os.path.abspath(tab.engine.file_path))
+            QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
+            self.status_bar.showMessage(f"Opened folder: {folder}")
 
     def _close_tab(self, idx: int) -> None:
         if idx < 0 or idx >= self.doc_stack.count():
