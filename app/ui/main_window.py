@@ -1022,7 +1022,7 @@ class MainWindow(QMainWindow):
         self.doc_stack.addWidget(tab)
         idx = self.tabs.addTab(self._escape_mnemonic(name))
         self.tabs.setTabData(idx, tab)
-        self.tabs.setTabToolTip(idx, file_path or name)
+        self._update_tab_tooltip(tab, idx)
         self.tabs.setCurrentIndex(idx)
         self.doc_stack.setCurrentWidget(tab)
         self._rebuild_tab_pages(tab)
@@ -1121,12 +1121,27 @@ class MainWindow(QMainWindow):
         )
         self._sync_window_title(cur if has_doc else None)
 
+    def _update_tab_tooltip(self, tab: DocumentTab, idx: int | None = None) -> None:
+        if idx is None:
+            for i in range(self.tabs.count()):
+                if self.tabs.tabData(i) is tab:
+                    idx = i
+                    break
+        if idx is None or not (0 <= idx < self.tabs.count()):
+            return
+        pages = tab.engine.page_count
+        page_lbl = "page" if pages == 1 else "pages"
+        base = tab.engine.file_path or tab.engine.name
+        dirty_suffix = " • Unsaved changes" if tab.dirty else ""
+        self.tabs.setTabToolTip(idx, f"{base} ({pages} {page_lbl}{dirty_suffix})")
+
     def _set_tab_dirty(self, tab: DocumentTab, dirty: bool = True) -> None:
         tab.dirty = dirty
         title = self._escape_mnemonic(f"* {tab.engine.name}" if dirty else tab.engine.name)
         for i in range(self.tabs.count()):
             if self.tabs.tabData(i) is tab:
                 self.tabs.setTabText(i, title)
+                self._update_tab_tooltip(tab, i)
                 break
         if tab is self.current_tab():
             self._sync_doc_actions(tab)
@@ -2968,7 +2983,7 @@ class MainWindow(QMainWindow):
         tab.engine.name = os.path.basename(path)
         for i in range(self.tabs.count()):
             if self.tabs.tabData(i) is tab:
-                self.tabs.setTabToolTip(i, path)
+                self._update_tab_tooltip(tab, i)
                 break
         self._replace_tab_document(tab, out_bytes, mark_dirty=False, record_undo=False)
         self._record_recent_file(path)

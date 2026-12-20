@@ -5707,6 +5707,25 @@ def test_window_title_syncs_with_active_document_and_dirty_state(qtbot):
     assert win.windowTitle() == "Personal PDF Suite — Windows Edition"
 
 
+def test_tab_tooltip_shows_page_count_and_unsaved_status(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+
+    t0 = win.new_blank_pdf()
+    assert win.tabs.tabToolTip(0) == "Untitled.pdf (1 page)"
+
+    t1 = win.load_sample_pdf()
+    assert win.tabs.tabToolTip(1) == "Sample_Document.pdf (2 pages)"
+
+    win._set_tab_dirty(t1, True)
+    assert win.tabs.tabToolTip(1) == "Sample_Document.pdf (2 pages • Unsaved changes)"
+
+    win._set_tab_dirty(t1, False)
+    assert win.tabs.tabToolTip(1) == "Sample_Document.pdf (2 pages)"
+
+
+
 
 
 
