@@ -2876,10 +2876,6 @@ class MainWindow(QMainWindow):
 
         tab.base_modified = mark_dirty
         self._set_tab_dirty(tab, mark_dirty or bool(tab.undo_stack))
-        for i in range(self.tabs.count()):
-            if self.tabs.tabData(i) is tab:
-                self.tabs.setTabToolTip(i, old_path or old_name)
-                break
         self._rebuild_tab_pages(tab)
         if tab is self.current_tab():
             self.sidebar.set_engine(tab.engine, tab.current_page, rotation=tab.rotation)

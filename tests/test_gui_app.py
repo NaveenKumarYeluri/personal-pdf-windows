@@ -5766,6 +5766,18 @@ def test_shortcut_copy_reports_healed_character_count(qtbot, monkeypatch):
     assert win.status_bar.currentMessage() == "Copied 14 characters to clipboard"
 
 
+def test_replace_tab_document_preserves_rich_tab_tooltip(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.load_sample_pdf()
+    assert tab.engine.page_count == 2
+    win._on_sidebar_page_action("duplicate", 0)
+    assert tab.engine.page_count == 3
+    assert win.tabs.tabToolTip(0) == "Sample_Document.pdf (3 pages • Unsaved changes)"
+
+
+
 
 
 
