@@ -6044,6 +6044,23 @@ def test_rich_format_toolbar_pick_color_guards_invalid_text_color(qtbot, monkeyp
     assert seen[0].isValid() and seen[0].name() == "#000000"
 
 
+def test_search_count_label_tooltip_shows_active_query(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.load_sample_pdf()
+
+    win.run_search("Personal")
+    assert "for \"Personal\"" in win.ribbon.lbl_search_count.toolTip()
+    assert win.ribbon.lbl_search_count.toolTip().startswith("Match 1 of ")
+
+    win.run_search("xyznonexistent")
+    assert win.ribbon.lbl_search_count.toolTip() == 'No matches for "xyznonexistent"'
+
+    win._clear_search()
+    assert win.ribbon.lbl_search_count.toolTip() == ""
+
+
+
 
 
 

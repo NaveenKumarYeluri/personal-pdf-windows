@@ -3327,6 +3327,13 @@ class MainWindow(QMainWindow):
         total = len(tab.search_hits)
         cur = (tab.search_idx + 1) if total > 0 and tab.search_idx >= 0 else 0
         self.ribbon.lbl_search_count.setText(f"{cur}/{total}")
+        query = tab.search_spec[0] if tab.search_spec else ""
+        if not query:
+            self.ribbon.lbl_search_count.setToolTip("")
+        elif total == 0:
+            self.ribbon.lbl_search_count.setToolTip(f'No matches for "{query}"')
+        else:
+            self.ribbon.lbl_search_count.setToolTip(f'Match {cur} of {total} for "{query}"')
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if event.spontaneous() or self._prompt_on_close:
