@@ -5,6 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import QPoint, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QImage, QKeySequence, QPainter, QPen, QPixmap, QShortcut
 from PySide6.QtWidgets import (
+    QApplication,
     QFrame,
     QHBoxLayout,
     QInputDialog,
@@ -489,6 +490,10 @@ class SidebarPanel(QFrame):
         rect = meta.get("rect")
         menu = QMenu(self)
         act_jump = menu.addAction("Go to Item")
+        copy_text = ""
+        if kind in ("note", "textbox", "stamp"):
+            copy_text = str(getattr(payload, "text", "") or getattr(payload, "plain_text", "") or "").strip()
+        act_copy = menu.addAction("Copy Text") if copy_text else None
         act_del = menu.addAction("Delete")
         act_del.setEnabled(self._can_delete_annotation(kind, payload))
         chosen = menu.exec(self.annot_list.mapToGlobal(pos))
@@ -497,6 +502,8 @@ class SidebarPanel(QFrame):
                 self.annotationJumpRequested.emit(pno, rect)
             else:
                 self.pageSelected.emit(pno)
+        elif act_copy is not None and chosen is act_copy:
+            QApplication.clipboard().setText(copy_text)
         elif chosen is act_del:
             self.annotationDeleteRequested.emit(pno, kind, payload)
 

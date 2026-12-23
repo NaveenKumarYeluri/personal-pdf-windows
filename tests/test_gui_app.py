@@ -5797,6 +5797,36 @@ def test_open_metadata_dialog_no_false_dirty_for_none_fields(qtbot, monkeypatch)
     assert win.status_bar.currentMessage() == "No changes to document properties"
 
 
+def test_sidebar_notes_context_menu_copies_note_text(qtbot, monkeypatch):
+    from PySide6.QtWidgets import QMenu
+    from app.core.models import StickyNote
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.new_blank_pdf()
+    tab.engine.sticky_notes[0] = [StickyNote(page_idx=0, x=50.0, y=50.0, text="Important review note")]
+    win.sidebar.refresh_annotations()
+    win.sidebar.show()
+    win.sidebar.tabs.setCurrentIndex(2)
+    QApplication.processEvents()
+
+    assert win.sidebar.annot_list.count() >= 1
+    rect = win.sidebar.annot_list.visualItemRect(win.sidebar.annot_list.item(0))
+
+    class _FakeMenu(QMenu):
+        def exec(self, *_args, **_kwargs):
+            for act in self.actions():
+                if act.text() == "Copy Text":
+                    return act
+            return None
+
+    monkeypatch.setattr("app.ui.sidebar.QMenu", _FakeMenu)
+    win.sidebar._on_annot_context_menu(rect.center())
+    assert QApplication.clipboard().text() == "Important review note"
+
+
+
 
 
 
