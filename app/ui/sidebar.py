@@ -283,11 +283,13 @@ class SidebarPanel(QFrame):
             item = QListWidgetItem(f"🔖 {title} (p.{pno + 1})")
             item.setData(Qt.UserRole, pno)
             item.setData(Qt.UserRole + 1, idx)
+            item.setToolTip(f"{title} — Page {pno + 1} (Bookmark)")
             self.outline_list.addItem(item)
         for lvl, title, pno in self._engine.get_toc():
             indent = "  " * max(0, lvl - 1)
             item = QListWidgetItem(f"{indent}{title} (p.{pno + 1})")
             item.setData(Qt.UserRole, pno)
+            item.setToolTip(f"{title} — Page {pno + 1}")
             self.outline_list.addItem(item)
         count = self.outline_list.count()
         self.tabs.setTabText(1, f"Outline ({count})" if count else "Outline")

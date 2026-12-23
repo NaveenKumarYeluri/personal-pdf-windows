@@ -5993,6 +5993,18 @@ def test_sidebar_tabs_show_outline_and_notes_counts(qtbot):
     assert win.sidebar.tabs.tabText(2) == "Notes"
 
 
+def test_sidebar_outline_items_have_full_title_tooltips(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    tab = win.load_sample_pdf()
+    tab.engine.custom_bookmarks.append(("Long Custom Section Heading", 1))
+    win.sidebar.refresh_outline()
+
+    tips = [win.sidebar.outline_list.item(i).toolTip() for i in range(win.sidebar.outline_list.count())]
+    assert "Long Custom Section Heading — Page 2 (Bookmark)" in tips
+
+
+
 
 
 
