@@ -5937,6 +5937,26 @@ def test_ribbon_update_page_info_clamps_prev_next_buttons(qtbot):
     assert win.ribbon.btn_next.isEnabled()
 
 
+def test_floating_bar_pick_color_falls_back_to_black_on_invalid_hex(qtbot, monkeypatch):
+    from PySide6.QtGui import QColor
+    from PySide6.QtWidgets import QColorDialog
+    from app.ui.floating_bar import FloatingFormatBar
+
+    seen = []
+    monkeypatch.setattr(
+        QColorDialog,
+        "getColor",
+        staticmethod(lambda initial, *_args, **_kwargs: (seen.append(initial), QColor())[1]),
+    )
+    bar = FloatingFormatBar()
+    qtbot.addWidget(bar)
+    bar._current_color = "not-a-color"
+    bar._pick_color()
+    assert len(seen) == 1
+    assert seen[0].isValid() and seen[0].name() == "#000000"
+
+
+
 
 
 

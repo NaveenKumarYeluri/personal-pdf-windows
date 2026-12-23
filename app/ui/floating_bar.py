@@ -166,7 +166,10 @@ class FloatingFormatBar(QFrame):
             self.sizeChanged.emit(val)
 
     def _pick_color(self) -> None:
-        col = QColorDialog.getColor(QColor(self._current_color), self, "Select Text Color")
+        initial = QColor(self._current_color or "#000000")
+        if not initial.isValid():
+            initial = QColor("#000000")
+        col = QColorDialog.getColor(initial, self, "Select Text Color")
         if col.isValid():
             self.set_color_preview(col.name())
             self.colorChanged.emit(col.name())
