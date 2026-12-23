@@ -584,7 +584,7 @@ def test_new_blank_recent_dirty_and_shortcuts(qtbot, tmp_path, monkeypatch):
     assert out_pdf.exists()
     assert tab.dirty is False
     assert win.tabs.tabText(0) == "blank_saved.pdf"
-    assert win.tabs.tabToolTip(0) == str(out_pdf)
+    assert win.tabs.tabToolTip(0) == f"{out_pdf} (1 page)"
     recent_texts = [a.text() for a in win.ribbon.recent_menu.actions()]
     assert str(out_pdf.resolve()) in recent_texts
 
