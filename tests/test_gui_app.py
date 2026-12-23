@@ -5898,6 +5898,30 @@ def test_set_zoom_mode_clamps_label_and_ignores_invalid(qtbot):
     assert win.ribbon.btn_zoom_mode.text() == "25%"
 
 
+def test_print_dialog_preview_label_uses_clamped_page_number(qtbot, monkeypatch):
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import PdfPrintDialog
+
+    dlg = PdfPrintDialog(create_sample_pdf_bytes())
+    qtbot.addWidget(dlg)
+    try:
+        monkeypatch.setattr(dlg.preview, "pageCount", lambda: 2)
+        monkeypatch.setattr(dlg.preview, "currentPage", lambda: 0)
+        dlg._update_preview_label()
+        assert dlg.lbl_prev_page.text() == "Page 1 / 2"
+        assert not dlg.btn_prev_p.isEnabled()
+        assert dlg.btn_next_p.isEnabled()
+
+        monkeypatch.setattr(dlg.preview, "currentPage", lambda: 9)
+        dlg._update_preview_label()
+        assert dlg.lbl_prev_page.text() == "Page 2 / 2"
+        assert dlg.btn_prev_p.isEnabled()
+        assert not dlg.btn_next_p.isEnabled()
+    finally:
+        dlg.close_doc()
+
+
+
 
 
 
