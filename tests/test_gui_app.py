@@ -5777,6 +5777,27 @@ def test_replace_tab_document_preserves_rich_tab_tooltip(qtbot):
     assert win.tabs.tabToolTip(0) == "Sample_Document.pdf (3 pages • Unsaved changes)"
 
 
+def test_open_metadata_dialog_no_false_dirty_for_none_fields(qtbot, monkeypatch):
+    from app.ui.dialogs import MetadataDialog
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.new_blank_pdf()
+
+    monkeypatch.setattr(
+        "app.ui.main_window.get_metadata",
+        lambda _b: {"title": None, "author": None, "subject": None, "keywords": None, "pageCount": 1},
+    )
+    monkeypatch.setattr(MetadataDialog, "exec", lambda _self: MetadataDialog.Accepted)
+
+    win.open_metadata_dialog()
+    assert tab.dirty is False
+    assert tab.undo_stack == []
+    assert win.status_bar.currentMessage() == "No changes to document properties"
+
+
+
 
 
 

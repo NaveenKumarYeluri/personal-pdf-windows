@@ -2895,7 +2895,7 @@ class MainWindow(QMainWindow):
                 "subject": dlg.subject.text(),
                 "keywords": dlg.keywords.text(),
             }
-            if all(new_meta[k] == str(cur_meta.get(k, "")) for k in new_meta):
+            if all(new_meta[k] == str(cur_meta.get(k) or "") for k in new_meta):
                 self.status_bar.showMessage("No changes to document properties")
                 return
             before_snap = tab.engine.export_snapshot()
