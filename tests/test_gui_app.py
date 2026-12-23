@@ -5971,6 +5971,29 @@ def test_sidebar_refresh_annotations_guards_locked_document(qtbot):
     assert win.sidebar.annot_list.count() == 0
 
 
+def test_sidebar_tabs_show_outline_and_notes_counts(qtbot):
+    from app.core.models import StickyNote
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    tab = win.new_blank_pdf()
+    assert win.sidebar.tabs.tabText(1) == "Outline"
+    assert win.sidebar.tabs.tabText(2) == "Notes"
+
+    tab.engine.custom_bookmarks.append(("Intro", 0))
+    tab.engine.custom_bookmarks.append(("Appendix", 0))
+    tab.engine.sticky_notes[0] = [StickyNote(page_idx=0, x=20.0, y=20.0, text="Check this")]
+    win.sidebar.refresh_outline()
+    win.sidebar.refresh_annotations()
+    assert win.sidebar.tabs.tabText(1) == "Outline (2)"
+    assert win.sidebar.tabs.tabText(2) == "Notes (1)"
+
+    win.sidebar.set_engine(None)
+    assert win.sidebar.tabs.tabText(1) == "Outline"
+    assert win.sidebar.tabs.tabText(2) == "Notes"
+
+
+
 
 
 

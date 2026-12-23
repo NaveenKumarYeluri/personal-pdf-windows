@@ -277,6 +277,7 @@ class SidebarPanel(QFrame):
     def refresh_outline(self) -> None:
         self.outline_list.clear()
         if self._engine is None or self._engine.needs_password:
+            self.tabs.setTabText(1, "Outline")
             return
         for idx, (title, pno) in enumerate(self._engine.custom_bookmarks):
             item = QListWidgetItem(f"🔖 {title} (p.{pno + 1})")
@@ -288,7 +289,9 @@ class SidebarPanel(QFrame):
             item = QListWidgetItem(f"{indent}{title} (p.{pno + 1})")
             item.setData(Qt.UserRole, pno)
             self.outline_list.addItem(item)
-        if self.outline_list.count() == 0:
+        count = self.outline_list.count()
+        self.tabs.setTabText(1, f"Outline ({count})" if count else "Outline")
+        if count == 0:
             empty = QListWidgetItem("No bookmarks or outline")
             empty.setFlags(Qt.NoItemFlags)
             self.outline_list.addItem(empty)
@@ -321,6 +324,7 @@ class SidebarPanel(QFrame):
     def refresh_annotations(self) -> None:
         self.annot_list.clear()
         if self._engine is None or self._engine.needs_password:
+            self.tabs.setTabText(2, "Notes")
             return
         for pno, ops in sorted(self._engine.in_place_edits.items()):
             for op in ops.values():
@@ -412,7 +416,9 @@ class SidebarPanel(QFrame):
                 w_idx,
                 frect,
             )
-        if self.annot_list.count() == 0:
+        count = self.annot_list.count()
+        self.tabs.setTabText(2, f"Notes ({count})" if count else "Notes")
+        if count == 0:
             empty = QListWidgetItem("No edits or annotations yet")
             empty.setFlags(Qt.NoItemFlags)
             self.annot_list.addItem(empty)
