@@ -5956,6 +5956,22 @@ def test_floating_bar_pick_color_falls_back_to_black_on_invalid_hex(qtbot, monke
     assert seen[0].isValid() and seen[0].name() == "#000000"
 
 
+def test_sidebar_refresh_annotations_guards_locked_document(qtbot):
+    from app.core.document_ops import encrypt_pdf_aes256
+    from app.core.models import StickyNote
+    from app.core.pdf_engine import PDFDocumentEngine, create_blank_pdf_bytes
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    enc = encrypt_pdf_aes256(create_blank_pdf_bytes(), "secret")
+    eng = PDFDocumentEngine(enc, "locked.pdf")
+    eng.sticky_notes[0] = [StickyNote(page_idx=0, x=10.0, y=10.0, text="Hidden")]
+    win.sidebar.set_engine(eng)
+    win.sidebar.refresh_annotations()
+    assert win.sidebar.annot_list.count() == 0
+
+
+
 
 
 

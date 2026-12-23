@@ -320,7 +320,7 @@ class SidebarPanel(QFrame):
 
     def refresh_annotations(self) -> None:
         self.annot_list.clear()
-        if self._engine is None:
+        if self._engine is None or self._engine.needs_password:
             return
         for pno, ops in sorted(self._engine.in_place_edits.items()):
             for op in ops.values():
