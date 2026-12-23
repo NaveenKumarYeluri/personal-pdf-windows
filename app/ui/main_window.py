@@ -806,8 +806,9 @@ class MainWindow(QMainWindow):
             texts = [pw.get_selected_text() for pw in tab.page_widgets if pw.get_selected_text()]
             joined = "\n".join(texts).strip()
             if joined:
-                QApplication.clipboard().setText(heal_pdf_text(joined))
-                self.status_bar.showMessage(f"Copied {len(joined)} characters to clipboard")
+                healed = heal_pdf_text(joined)
+                QApplication.clipboard().setText(healed)
+                self.status_bar.showMessage(f"Copied {len(healed)} characters to clipboard")
                 return
             _pw, item, kind = self._selected_item_context(tab)
             if item is not None and kind in ("stamp", "shape", "ink", "note", "whiteout", "redact", "textbox"):

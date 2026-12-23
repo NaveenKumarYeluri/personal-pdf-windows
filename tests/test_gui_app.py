@@ -5755,6 +5755,18 @@ def test_tab_context_menu_open_containing_folder(qtbot, tmp_path, monkeypatch):
     assert os.path.normcase(opened_urls[0].toLocalFile()) == os.path.normcase(str(tmp_path))
 
 
+def test_shortcut_copy_reports_healed_character_count(qtbot, monkeypatch):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.new_blank_pdf()
+    monkeypatch.setattr(tab.page_widgets[0], "get_selected_text", lambda: "Implementa\u019fon")
+    win._shortcut_copy()
+    assert QApplication.clipboard().text() == "Implementation"
+    assert win.status_bar.currentMessage() == "Copied 14 characters to clipboard"
+
+
+
 
 
 
