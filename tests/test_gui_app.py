@@ -6073,6 +6073,25 @@ def test_sidebar_thumbnails_show_page_dimension_tooltips(qtbot):
     assert win.sidebar.thumb_list.item(1).toolTip() == "Page 2 — 595 × 842 pt"
 
 
+def test_organizer_window_title_updates_with_page_count(qtbot):
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import OrganizerDialog
+
+    dlg = OrganizerDialog(create_sample_pdf_bytes())
+    qtbot.addWidget(dlg)
+    assert dlg.windowTitle() == "Organize Pages (2 pages)"
+
+    dlg._insert_blank()
+    assert dlg.windowTitle() == "Organize Pages (3 pages)"
+
+    dlg.grid.clearSelection()
+    dlg.grid.item(0).setSelected(True)
+    dlg.grid.item(1).setSelected(True)
+    dlg._delete()
+    assert dlg.windowTitle() == "Organize Pages (1 page)"
+
+
+
 
 
 

@@ -171,6 +171,8 @@ class OrganizerDialog(QDialog):
         total = self.grid.count()
         sel = len(self.grid.selectedItems())
         self.lbl_status.setText(f"{total} page(s) • {sel} selected" if sel else f"{total} page(s)")
+        page_lbl = "page" if total == 1 else "pages"
+        self.setWindowTitle(f"Organize Pages ({total} {page_lbl})")
         self.btn_reverse.setEnabled(total >= 2)
 
     def _reverse(self) -> None:
