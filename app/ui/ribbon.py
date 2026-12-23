@@ -698,8 +698,8 @@ class RibbonHeader(QWidget):
         self._current_page_one = cur
         self.page_input.setText(str(cur) if total > 0 else "0")
         self.lbl_page_total.setText(f"/ {total}")
-        self.btn_prev.setEnabled(total > 0 and current_zero > 0)
-        self.btn_next.setEnabled(total > 0 and current_zero < total - 1)
+        self.btn_prev.setEnabled(total > 0 and cur > 1)
+        self.btn_next.setEnabled(total > 0 and cur < total)
 
     def _on_search_text_edited(self, _text: str) -> None:
         self._typing_search = True

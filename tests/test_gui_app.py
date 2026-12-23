@@ -5921,6 +5921,23 @@ def test_print_dialog_preview_label_uses_clamped_page_number(qtbot, monkeypatch)
         dlg.close_doc()
 
 
+def test_ribbon_update_page_info_clamps_prev_next_buttons(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+
+    win.ribbon.update_page_info(5, 1)
+    assert win.ribbon.page_input.text() == "1"
+    assert not win.ribbon.btn_prev.isEnabled()
+    assert not win.ribbon.btn_next.isEnabled()
+
+    win.ribbon.update_page_info(-3, 2)
+    assert win.ribbon.page_input.text() == "1"
+    assert not win.ribbon.btn_prev.isEnabled()
+    assert win.ribbon.btn_next.isEnabled()
+
+
+
 
 
 
