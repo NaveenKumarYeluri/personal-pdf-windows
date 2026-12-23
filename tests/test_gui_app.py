@@ -6025,6 +6025,26 @@ def test_tab_context_menu_copy_file_name(qtbot, monkeypatch):
     assert win.status_bar.currentMessage() == "Copied file name: Untitled.pdf"
 
 
+def test_rich_format_toolbar_pick_color_guards_invalid_text_color(qtbot, monkeypatch):
+    from PySide6.QtGui import QColor
+    from PySide6.QtWidgets import QColorDialog
+    from app.ui.dialogs import StickyNoteDialog
+
+    seen = []
+    monkeypatch.setattr(
+        QColorDialog,
+        "getColor",
+        staticmethod(lambda initial, *_args, **_kwargs: (seen.append(initial), QColor())[1]),
+    )
+    dlg = StickyNoteDialog()
+    qtbot.addWidget(dlg)
+    monkeypatch.setattr(dlg.editor, "textColor", lambda: QColor())
+    dlg.fmt_bar._pick_color()
+    assert len(seen) == 1
+    assert seen[0].isValid() and seen[0].name() == "#000000"
+
+
+
 
 
 

@@ -1529,7 +1529,10 @@ class _RichFormatToolbar(QWidget):
             self.editor.setFontPointSize(float(sz))
 
     def _pick_color(self) -> None:
-        c = QColorDialog.getColor(self.editor.textColor(), self, "Text Color")
+        initial = self.editor.textColor()
+        if not initial.isValid():
+            initial = QColor("#000000")
+        c = QColorDialog.getColor(initial, self, "Text Color")
         if c.isValid():
             self.editor.setTextColor(c)
 
