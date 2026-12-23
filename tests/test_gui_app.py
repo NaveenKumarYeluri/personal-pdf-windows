@@ -5879,6 +5879,26 @@ def test_reopen_last_closed_tab_restores_closed_pdf(qtbot, tmp_path):
     assert win.status_bar.currentMessage() == "No recently closed PDF to reopen"
 
 
+def test_set_zoom_mode_clamps_label_and_ignores_invalid(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.new_blank_pdf()
+
+    win.set_zoom_mode("1000%")
+    assert tab.zoom == 4.0
+    assert win.ribbon.btn_zoom_mode.text() == "400%"
+
+    win.set_zoom_mode("10%")
+    assert tab.zoom == 0.25
+    assert win.ribbon.btn_zoom_mode.text() == "25%"
+
+    win.set_zoom_mode("abc%")
+    assert tab.zoom == 0.25
+    assert win.ribbon.btn_zoom_mode.text() == "25%"
+
+
+
 
 
 

@@ -3233,13 +3233,21 @@ class MainWindow(QMainWindow):
         anchor = tab.capture_scroll_anchor()
         if label in ("Fit Width", "Fit Page"):
             tab.zoom_mode = label
+            display_label = label
         elif label.endswith("%"):
+            try:
+                pct = int(label[:-1].strip())
+            except ValueError:
+                return
             tab.zoom_mode = "custom"
-            tab.zoom = max(0.25, min(4.0, int(label[:-1]) / 100.0))
+            tab.zoom = max(0.25, min(4.0, pct / 100.0))
+            display_label = f"{int(round(tab.zoom * 100))}%"
+        else:
+            return
         tab.refresh_all_pages(defer_render=True)
         tab.restore_scroll_anchor(anchor)
         tab.refresh_visible_pages(buffer_px=0)
-        self.ribbon.set_zoom_label(label)
+        self.ribbon.set_zoom_label(display_label)
         self._position_floating_bar()
 
     def step_zoom(self, factor: float, anchor_pos: QPointF | None = None) -> None:
