@@ -5826,6 +5826,29 @@ def test_sidebar_notes_context_menu_copies_note_text(qtbot, monkeypatch):
     assert QApplication.clipboard().text() == "Important review note"
 
 
+def test_organizer_grid_item_tooltips_track_origin_copy_and_rotation(qtbot):
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import OrganizerDialog
+
+    dlg = OrganizerDialog(create_sample_pdf_bytes())
+    qtbot.addWidget(dlg)
+
+    assert dlg.grid.item(0).toolTip() == "Original Page 1"
+    dlg.grid.clearSelection()
+    dlg.grid.item(0).setSelected(True)
+    dlg._rotate(90)
+    assert dlg.grid.item(0).toolTip() == "Original Page 1 • Rotated 90°"
+
+    dlg._duplicate()
+    assert dlg.grid.item(1).toolTip() == "Original Page 1 • Duplicate copy • Rotated 90°"
+
+    dlg.grid.clearSelection()
+    dlg.grid.item(1).setSelected(True)
+    dlg._insert_blank()
+    assert dlg.grid.item(2).toolTip() == "Inserted Blank Page"
+
+
+
 
 
 

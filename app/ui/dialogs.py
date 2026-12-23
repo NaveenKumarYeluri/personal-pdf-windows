@@ -158,9 +158,11 @@ class OrganizerDialog(QDialog):
             samples, w, h, stride = self._engine.render_thumbnail_rgb(pno, max_width=130)
             qimg = QImage(samples, w, h, stride, QImage.Format_RGB888).copy()
             pm = QPixmap.fromImage(qimg)
+            data = {"orig_idx": pno, "rot": 0}
             item = QListWidgetItem(QIcon(pm), f"Page {pno + 1}")
-            item.setData(Qt.UserRole, {"orig_idx": pno, "rot": 0})
+            item.setData(Qt.UserRole, data)
             item.setData(Qt.UserRole + 1, pm)
+            item.setToolTip(self._format_page_tooltip(data))
             self.grid.addItem(item)
         self._engine.invalidate_cache()
         self._update_status()
@@ -217,6 +219,17 @@ class OrganizerDialog(QDialog):
         rot_suffix = f" ({data['rot']}°)" if data.get("rot") else ""
         return f"{base_lbl}{copy_suffix}{rot_suffix}"
 
+    @staticmethod
+    def _format_page_tooltip(data: dict) -> str:
+        base = f"Original Page {data['orig_idx'] + 1}" if data["orig_idx"] is not None else "Inserted Blank Page"
+        parts = [base]
+        if data.get("copy"):
+            parts.append("Duplicate copy")
+        rot = int(data.get("rot", 0))
+        if rot:
+            parts.append(f"Rotated {rot}°")
+        return " • ".join(parts)
+
     def _rotate(self, delta: int) -> None:
         for r in self._selected_rows():
             it = self.grid.item(r)
@@ -228,6 +241,7 @@ class OrganizerDialog(QDialog):
                 rot_pm = orig_pm.transformed(QTransform().rotate(data["rot"]), Qt.SmoothTransformation)
                 it.setIcon(QIcon(rot_pm.scaled(130, 170, Qt.KeepAspectRatio, Qt.SmoothTransformation)))
             it.setText(self._format_page_label(data))
+            it.setToolTip(self._format_page_tooltip(data))
 
     def _duplicate(self) -> None:
         for r in reversed(self._selected_rows()):
@@ -237,6 +251,7 @@ class OrganizerDialog(QDialog):
             clone = QListWidgetItem(src.icon(), self._format_page_label(data))
             clone.setData(Qt.UserRole, data)
             clone.setData(Qt.UserRole + 1, src.data(Qt.UserRole + 1))
+            clone.setToolTip(self._format_page_tooltip(data))
             self.grid.insertItem(r + 1, clone)
         self._update_status()
 
@@ -245,9 +260,11 @@ class OrganizerDialog(QDialog):
         insert_at = (rows[-1] + 1) if rows else self.grid.count()
         pm = QPixmap(110, 155)
         pm.fill(Qt.white)
+        data = {"orig_idx": None, "rot": 0}
         it = QListWidgetItem(QIcon(pm), "Blank Page")
-        it.setData(Qt.UserRole, {"orig_idx": None, "rot": 0})
+        it.setData(Qt.UserRole, data)
         it.setData(Qt.UserRole + 1, pm)
+        it.setToolTip(self._format_page_tooltip(data))
         self.grid.insertItem(insert_at, it)
         self._update_status()
 
