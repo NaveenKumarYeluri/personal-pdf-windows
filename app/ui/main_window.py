@@ -386,6 +386,7 @@ class MainWindow(QMainWindow):
         self._hl_width = 14.0
         self._hl_opacity = 0.35
         self._text_color = "#000000"
+        self._closed_file_paths: list[str] = []
         self.tool_state = {
             "tool": "select",
             "color": self._ink_color,
@@ -665,6 +666,7 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+Shift+S"), self, activated=self.save_as_current_pdf)
         QShortcut(QKeySequence("Ctrl+P"), self, activated=self.print_current_pdf)
         QShortcut(QKeySequence("Ctrl+W"), self, activated=lambda: self._request_close_tab(self.tabs.currentIndex()))
+        QShortcut(QKeySequence("Ctrl+Shift+T"), self, activated=self._reopen_last_closed_tab)
         QShortcut(QKeySequence("Ctrl+F"), self, activated=self._focus_search)
         QShortcut(QKeySequence("Ctrl+G"), self, activated=self._focus_go_to_page)
         QShortcut(QKeySequence("Ctrl+H"), self, activated=self.open_find_replace_dialog)
@@ -1499,6 +1501,15 @@ class MainWindow(QMainWindow):
         self.doc_stack.removeWidget(w)
         self.tabs.removeTab(idx)
         if isinstance(w, DocumentTab):
+            closed_path = w.engine.file_path
+            if closed_path and os.path.isfile(closed_path):
+                norm = os.path.normcase(os.path.abspath(closed_path))
+                self._closed_file_paths = [
+                    p for p in self._closed_file_paths if os.path.normcase(os.path.abspath(p)) != norm
+                ]
+                self._closed_file_paths.append(os.path.abspath(closed_path))
+                if len(self._closed_file_paths) > 10:
+                    self._closed_file_paths = self._closed_file_paths[-10:]
             w.undo_stack.clear()
             w.redo_stack.clear()
             w.engine.invalidate_cache()
@@ -1516,6 +1527,14 @@ class MainWindow(QMainWindow):
             self.welcome_widget.show()
         elif idx >= 0:
             self._sync_doc_actions()
+
+    def _reopen_last_closed_tab(self) -> DocumentTab | None:
+        while self._closed_file_paths:
+            path = self._closed_file_paths.pop()
+            if os.path.isfile(path):
+                return self.open_pdf_path(path)
+        self.status_bar.showMessage("No recently closed PDF to reopen")
+        return None
 
     def eventFilter(self, watched, event) -> bool:
         if watched is self.tabs and event.type() == QEvent.MouseButtonRelease:

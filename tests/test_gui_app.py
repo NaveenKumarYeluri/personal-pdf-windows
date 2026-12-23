@@ -5848,6 +5848,38 @@ def test_organizer_grid_item_tooltips_track_origin_copy_and_rotation(qtbot):
     assert dlg.grid.item(2).toolTip() == "Inserted Blank Page"
 
 
+def test_reopen_last_closed_tab_restores_closed_pdf(qtbot, tmp_path):
+    from app.core.pdf_engine import create_blank_pdf_bytes
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+
+    p1 = tmp_path / "closed_one.pdf"
+    p1.write_bytes(create_blank_pdf_bytes())
+    p2 = tmp_path / "closed_two.pdf"
+    p2.write_bytes(create_blank_pdf_bytes())
+
+    win.open_pdf_path(str(p1))
+    win.open_pdf_path(str(p2))
+    assert win.tabs.count() == 2
+
+    win._close_tab(1)
+    win._close_tab(0)
+    assert win.tabs.count() == 0
+
+    reopened = win._reopen_last_closed_tab()
+    assert reopened is not None
+    assert reopened.engine.file_path == str(p1.resolve())
+    assert win.tabs.count() == 1
+
+    # Remove p2 before reopening to verify missing files are skipped safely
+    p2.unlink()
+    assert win._reopen_last_closed_tab() is None
+    assert win.status_bar.currentMessage() == "No recently closed PDF to reopen"
+
+
+
 
 
 
