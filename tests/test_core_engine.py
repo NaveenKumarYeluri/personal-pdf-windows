@@ -1033,5 +1033,15 @@ def test_normalize_bates_config_handles_none_numeric_fields():
     }
 
 
+def test_get_toc_clamps_out_of_range_page_indices(monkeypatch):
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    eng = PDFDocumentEngine(create_sample_pdf_bytes(), "sample.pdf")
+    doc = eng._get_preview_doc()
+    monkeypatch.setattr(doc, "get_toc", lambda simple=True: [[1, "Before", 0], [1, "Past End", 99]])
+    assert eng.get_toc() == [(1, "Before", 0), (1, "Past End", 1)]
+
+
+
 
 

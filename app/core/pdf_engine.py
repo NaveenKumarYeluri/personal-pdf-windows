@@ -1095,7 +1095,8 @@ class PDFDocumentEngine:
             return []
         doc = self._get_preview_doc()
         raw_toc = doc.get_toc(simple=True) or []
-        return [(lvl, title, max(0, pno - 1)) for lvl, title, pno in raw_toc]
+        max_idx = max(0, len(doc) - 1)
+        return [(lvl, title, min(max(0, pno - 1), max_idx)) for lvl, title, pno in raw_toc]
 
     @staticmethod
     def _find_healed_line_hits(
