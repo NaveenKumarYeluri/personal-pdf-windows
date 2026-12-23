@@ -6004,6 +6004,28 @@ def test_sidebar_outline_items_have_full_title_tooltips(qtbot):
     assert "Long Custom Section Heading — Page 2 (Bookmark)" in tips
 
 
+def test_tab_context_menu_copy_file_name(qtbot, monkeypatch):
+    from PySide6.QtWidgets import QMenu
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    win.new_blank_pdf()
+
+    class _FakeMenu(QMenu):
+        def exec(self, *_args, **_kwargs):
+            for act in self.actions():
+                if act.text() == "Copy File Name":
+                    return act
+            return None
+
+    monkeypatch.setattr("app.ui.main_window.QMenu", _FakeMenu)
+    win._on_tab_context_menu(win.tabs.tabRect(0).center())
+    assert QApplication.clipboard().text() == "Untitled.pdf"
+    assert win.status_bar.currentMessage() == "Copied file name: Untitled.pdf"
+
+
+
 
 
 

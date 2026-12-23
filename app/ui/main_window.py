@@ -1462,13 +1462,16 @@ class MainWindow(QMainWindow):
         act_close_others.setEnabled(self.tabs.count() > 1)
         act_close_right = menu.addAction("Close Tabs to the Right")
         act_close_right.setEnabled(idx < self.tabs.count() - 1)
+        act_copy_name = None
         act_copy_path = None
         act_open_folder = None
-        if isinstance(tab, DocumentTab) and tab.engine.file_path:
+        if isinstance(tab, DocumentTab):
             menu.addSeparator()
-            act_copy_path = menu.addAction("Copy File Path")
-            act_open_folder = menu.addAction("Open Containing Folder")
-            act_open_folder.setEnabled(os.path.isdir(os.path.dirname(os.path.abspath(tab.engine.file_path))))
+            act_copy_name = menu.addAction("Copy File Name")
+            if tab.engine.file_path:
+                act_copy_path = menu.addAction("Copy File Path")
+                act_open_folder = menu.addAction("Open Containing Folder")
+                act_open_folder.setEnabled(os.path.isdir(os.path.dirname(os.path.abspath(tab.engine.file_path))))
         chosen = menu.exec(self.tabs.mapToGlobal(pos))
         if chosen is act_close:
             self._request_close_tab(idx)
@@ -1476,6 +1479,9 @@ class MainWindow(QMainWindow):
             self._close_other_tabs(idx)
         elif chosen is act_close_right:
             self._close_tabs_to_right(idx)
+        elif act_copy_name is not None and chosen is act_copy_name:
+            QApplication.clipboard().setText(tab.engine.name)
+            self.status_bar.showMessage(f"Copied file name: {tab.engine.name}")
         elif act_copy_path is not None and chosen is act_copy_path:
             QApplication.clipboard().setText(tab.engine.file_path)
             self.status_bar.showMessage(f"Copied path: {tab.engine.file_path}")
