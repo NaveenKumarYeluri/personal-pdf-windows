@@ -1745,6 +1745,8 @@ class PDFDocumentEngine:
         if not page_map or block_id not in page_map:
             return None
         removed = page_map.pop(block_id)
+        if not page_map:
+            self.in_place_edits.pop(page_idx, None)
         self.invalidate_cache()
         return removed
 

@@ -1042,6 +1042,31 @@ def test_get_toc_clamps_out_of_range_page_indices(monkeypatch):
     assert eng.get_toc() == [(1, "Before", 0), (1, "Past End", 1)]
 
 
+def test_remove_in_place_edit_prunes_empty_page_dict():
+    from app.core.models import TextEditOp
+    from app.core.pdf_engine import create_blank_pdf_bytes
+
+    eng = PDFDocumentEngine(create_blank_pdf_bytes(), "blank.pdf")
+    op = TextEditOp(
+        edit_id="e1",
+        page_idx=0,
+        orig_rect=(10, 10, 100, 30),
+        target_rect=(10, 10, 100, 30),
+        original_text="a",
+        original_html="<p>a</p>",
+        new_text="b",
+        new_html="<p>b</p>",
+        font_family="Calibri",
+        font_size=12.0,
+        color_hex="#000000",
+        block_id="blk1",
+    )
+    eng.in_place_edits[0] = {"blk1": op}
+    assert eng.remove_in_place_edit(0, "blk1") is op
+    assert 0 not in eng.in_place_edits
+
+
+
 
 
 
