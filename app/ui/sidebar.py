@@ -224,6 +224,8 @@ class SidebarPanel(QFrame):
             item = QListWidgetItem(self._placeholder_icon, f"Page {pno + 1}")
             item.setData(Qt.UserRole, pno)
             item.setTextAlignment(Qt.AlignHCenter)
+            pw, ph = self._engine.get_page_size(pno)
+            item.setToolTip(f"Page {pno + 1} — {int(round(pw))} × {int(round(ph))} pt")
             self.thumb_list.addItem(item)
         self.set_current_page(self._current_page)
         self._render_visible_thumbnails()

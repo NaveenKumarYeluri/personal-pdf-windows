@@ -6060,6 +6060,20 @@ def test_search_count_label_tooltip_shows_active_query(qtbot):
     assert win.ribbon.lbl_search_count.toolTip() == ""
 
 
+def test_sidebar_thumbnails_show_page_dimension_tooltips(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.load_sample_pdf()
+    win.sidebar.show()
+    win.sidebar.tabs.setCurrentIndex(0)
+    win.sidebar.refresh_thumbnails(force=True)
+
+    assert win.sidebar.thumb_list.count() == 2
+    assert win.sidebar.thumb_list.item(0).toolTip() == "Page 1 — 595 × 842 pt"
+    assert win.sidebar.thumb_list.item(1).toolTip() == "Page 2 — 595 × 842 pt"
+
+
+
 
 
 
