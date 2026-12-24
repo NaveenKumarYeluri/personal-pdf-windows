@@ -6121,6 +6121,27 @@ def test_signature_dialog_skips_corrupted_saved_entry(monkeypatch):
         SignatureDialog._SAVED_SIGNATURES[:] = orig_saved
 
 
+def test_load_recent_files_deduplicates_case_insensitive_paths(qtbot, tmp_path, monkeypatch):
+    from app.core.pdf_engine import create_blank_pdf_bytes
+
+    pdf_path = tmp_path / "Sample.pdf"
+    pdf_path.write_bytes(create_blank_pdf_bytes())
+    dup_paths = [str(pdf_path), str(pdf_path).upper(), str(pdf_path).lower()]
+
+    class _FakeSettings:
+        def __init__(self, *_a, **_kw):
+            pass
+
+        def value(self, _k, default=None):
+            return dup_paths
+
+    monkeypatch.setattr("app.ui.main_window.QSettings", _FakeSettings)
+    win = MainWindow()
+    qtbot.addWidget(win)
+    assert win._load_recent_files() == [str(pdf_path)]
+
+
+
 
 
 

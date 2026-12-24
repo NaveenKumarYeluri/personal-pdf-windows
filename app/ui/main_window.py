@@ -1050,7 +1050,19 @@ class MainWindow(QMainWindow):
         raw = QSettings("Personal", "Personal PDF Suite").value("recentFiles", [])
         if isinstance(raw, str):
             raw = [raw] if raw else []
-        return [p for p in (raw or []) if isinstance(p, str) and os.path.isfile(p)][:8]
+        seen: set[str] = set()
+        result: list[str] = []
+        for p in raw or []:
+            if not isinstance(p, str) or not os.path.isfile(p):
+                continue
+            key = os.path.normcase(os.path.abspath(p))
+            if key in seen:
+                continue
+            seen.add(key)
+            result.append(p)
+            if len(result) >= 8:
+                break
+        return result
 
     def _sync_recent_ui(self, paths: list[str]) -> None:
         self.ribbon.update_recent_files(paths)
