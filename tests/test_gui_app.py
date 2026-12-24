@@ -6227,6 +6227,44 @@ def test_signature_dialog_logs_persist_errors(monkeypatch, caplog):
     assert any("Failed to persist saved signatures" in rec.message for rec in caplog.records)
 
 
+def test_tab_context_menu_reload_from_disk(qtbot, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QMenu, QMessageBox
+    from app.core.pdf_engine import create_blank_pdf_bytes, create_sample_pdf_bytes
+
+    pdf_path = tmp_path / "reload_me.pdf"
+    pdf_path.write_bytes(create_blank_pdf_bytes())
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.open_pdf_path(str(pdf_path))
+    assert tab.engine.page_count == 1
+
+    # Update file on disk to 2-page sample PDF and reload via context menu
+    pdf_path.write_bytes(create_sample_pdf_bytes())
+
+    class _FakeMenu(QMenu):
+        def exec(self, *_args, **_kwargs):
+            for act in self.actions():
+                if act.text() == "Reload from Disk":
+                    return act
+            return None
+
+    monkeypatch.setattr("app.ui.main_window.QMenu", _FakeMenu)
+    win._on_tab_context_menu(win.tabs.tabRect(0).center())
+    assert tab.engine.page_count == 2
+    assert tab.dirty is False
+    assert win.status_bar.currentMessage() == "Reloaded reload_me.pdf from disk"
+
+    # When dirty, Cancel aborts reload
+    win._set_tab_dirty(tab, True)
+    pdf_path.write_bytes(create_blank_pdf_bytes())
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *_a, **_kw: QMessageBox.Cancel))
+    assert win._reload_tab_from_disk(tab) is False
+    assert tab.engine.page_count == 2
+
+
+
 
 
 

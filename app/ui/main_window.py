@@ -1482,6 +1482,31 @@ class MainWindow(QMainWindow):
             lbl = "tab" if closed == 1 else "tabs"
             self.status_bar.showMessage(f"Closed {closed} {lbl} to the right")
 
+    def _reload_tab_from_disk(self, tab: DocumentTab) -> bool:
+        path = tab.engine.file_path
+        if not path or not os.path.isfile(path):
+            self.status_bar.showMessage("File is no longer available on disk")
+            return False
+        if tab.dirty:
+            res = QMessageBox.question(
+                self,
+                "Reload from Disk",
+                f'Discard unsaved changes and reload "{tab.engine.name}" from disk?',
+                QMessageBox.Yes | QMessageBox.Cancel,
+                QMessageBox.Cancel,
+            )
+            if res != QMessageBox.Yes:
+                return False
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+        except OSError as err:
+            QMessageBox.critical(self, "Reload from Disk", f"Could not read file:\n{err}")
+            return False
+        self._replace_tab_document(tab, data, mark_dirty=False, record_undo=False)
+        self.status_bar.showMessage(f"Reloaded {tab.engine.name} from disk")
+        return True
+
     def _on_tab_context_menu(self, pos: QPoint) -> None:
         idx = self.tabs.tabAt(pos)
         if idx < 0:
@@ -1496,6 +1521,7 @@ class MainWindow(QMainWindow):
         act_copy_name = None
         act_copy_path = None
         act_open_folder = None
+        act_reload = None
         if isinstance(tab, DocumentTab):
             menu.addSeparator()
             act_copy_name = menu.addAction("Copy File Name")
@@ -1503,6 +1529,8 @@ class MainWindow(QMainWindow):
                 act_copy_path = menu.addAction("Copy File Path")
                 act_open_folder = menu.addAction("Open Containing Folder")
                 act_open_folder.setEnabled(os.path.isdir(os.path.dirname(os.path.abspath(tab.engine.file_path))))
+                act_reload = menu.addAction("Reload from Disk")
+                act_reload.setEnabled(os.path.isfile(tab.engine.file_path))
         chosen = menu.exec(self.tabs.mapToGlobal(pos))
         if chosen is act_close:
             self._request_close_tab(idx)
@@ -1520,6 +1548,8 @@ class MainWindow(QMainWindow):
             folder = os.path.dirname(os.path.abspath(tab.engine.file_path))
             QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
             self.status_bar.showMessage(f"Opened folder: {folder}")
+        elif act_reload is not None and chosen is act_reload:
+            self._reload_tab_from_disk(tab)
 
     def _close_tab(self, idx: int) -> None:
         if idx < 0 or idx >= self.doc_stack.count():
