@@ -6153,6 +6153,19 @@ def test_open_pdf_bytes_falls_back_for_blank_name(qtbot):
     assert win.windowTitle() == "document.pdf — Personal PDF Suite"
 
 
+def test_sidebar_pages_tab_shows_page_count_badge(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    assert win.sidebar.tabs.tabText(0) == "Pages"
+
+    win.load_sample_pdf()
+    assert win.sidebar.tabs.tabText(0) == "Pages (2)"
+
+    win.sidebar.set_engine(None)
+    assert win.sidebar.tabs.tabText(0) == "Pages"
+
+
+
 
 
 

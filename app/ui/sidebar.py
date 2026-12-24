@@ -213,7 +213,10 @@ class SidebarPanel(QFrame):
             self.thumb_list.clear()
             self._rendered_thumbs.clear()
             self._thumbs_dirty = False
+            self.tabs.setTabText(0, "Pages")
             return
+        total_pages = self._engine.page_count
+        self.tabs.setTabText(0, f"Pages ({total_pages})" if total_pages else "Pages")
         if not force and (not self.isVisible() or self.tabs.currentIndex() != 0):
             self._thumbs_dirty = True
             return
