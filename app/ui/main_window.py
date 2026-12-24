@@ -3328,7 +3328,7 @@ class MainWindow(QMainWindow):
 
     def step_zoom(self, factor: float, anchor_pos: QPointF | None = None) -> None:
         tab = self.current_tab()
-        if not tab:
+        if not tab or not math.isfinite(factor) or factor <= 0:
             return
         anchor = tab.capture_scroll_anchor(anchor_pos)
         tab.zoom_mode = "custom"

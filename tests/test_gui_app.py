@@ -6320,6 +6320,18 @@ def test_print_dialog_deduplicates_custom_page_ranges(qtbot):
         dlg.close_doc()
 
 
+def test_step_zoom_ignores_invalid_factor(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    tab = win.new_blank_pdf()
+    win.set_zoom_mode("100%")
+    for bad in (0.0, -1.5, float("nan"), float("inf")):
+        win.step_zoom(bad)
+        assert tab.zoom == 1.0
+        assert win.ribbon.btn_zoom_mode.text() == "100%"
+
+
+
 
 
 
