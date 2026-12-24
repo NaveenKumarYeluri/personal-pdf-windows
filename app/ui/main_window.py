@@ -1518,6 +1518,8 @@ class MainWindow(QMainWindow):
         act_close_others.setEnabled(self.tabs.count() > 1)
         act_close_right = menu.addAction("Close Tabs to the Right")
         act_close_right.setEnabled(idx < self.tabs.count() - 1)
+        act_reopen = menu.addAction("Reopen Closed Tab (Ctrl+Shift+T)")
+        act_reopen.setEnabled(bool(self._closed_file_paths))
         act_copy_name = None
         act_copy_path = None
         act_open_folder = None
@@ -1538,6 +1540,8 @@ class MainWindow(QMainWindow):
             self._close_other_tabs(idx)
         elif chosen is act_close_right:
             self._close_tabs_to_right(idx)
+        elif chosen is act_reopen:
+            self._reopen_last_closed_tab()
         elif act_copy_name is not None and chosen is act_copy_name:
             QApplication.clipboard().setText(tab.engine.name)
             self.status_bar.showMessage(f"Copied file name: {tab.engine.name}")

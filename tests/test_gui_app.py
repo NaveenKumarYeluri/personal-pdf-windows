@@ -6278,6 +6278,35 @@ def test_find_replace_dialog_clear_button_resets_inputs(qtbot):
     assert dlg.lbl_status.text() == ""
 
 
+def test_tab_context_menu_reopen_closed_tab(qtbot, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QMenu
+    from app.core.pdf_engine import create_blank_pdf_bytes
+
+    p1 = tmp_path / "closed_ctx.pdf"
+    p1.write_bytes(create_blank_pdf_bytes())
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    win.new_blank_pdf()
+    win.open_pdf_path(str(p1))
+    win._close_tab(1)
+    assert win.tabs.count() == 1
+
+    class _FakeMenu(QMenu):
+        def exec(self, *_args, **_kwargs):
+            for act in self.actions():
+                if act.text().startswith("Reopen Closed Tab"):
+                    return act
+            return None
+
+    monkeypatch.setattr("app.ui.main_window.QMenu", _FakeMenu)
+    win._on_tab_context_menu(win.tabs.tabRect(0).center())
+    assert win.tabs.count() == 2
+    assert win.current_tab().engine.name == "closed_ctx.pdf"
+
+
+
 
 
 
