@@ -4,18 +4,12 @@ Living tracker of fixed/open bugs and added/planned features so future sessions 
 
 ## Open Bugs
 
-- [ ] **BUG-001** `app/ui/dialogs.py` (`SignatureDialog._load_saved_signatures`): One corrupted base64 entry in `QSettings` causes the outer `try/except` to abort and skip all remaining valid saved signatures.
-- [ ] **BUG-002** `app/ui/main_window.py` (`MainWindow._load_recent_files`): Paths differing only in case on Windows are not deduplicated when loaded from `QSettings`.
-- [ ] **BUG-003** `app/ui/main_window.py` (`MainWindow.open_pdf_bytes`): Blank or whitespace-only `name` creates an unlabeled tab and `" — Personal PDF Suite"` window title.
 - [ ] **BUG-004** `app/core/document_ops.py` (`export_page_image`): Unrecognized `fmt` values are passed straight to PyMuPDF without validating against supported formats (`png`, `jpg`, `jpeg`).
 - [ ] **BUG-005** `app/ui/main_window.py` (`MainWindow._on_link_clicked`): Internal jump links with non-finite `to` coordinates (`NaN`/`inf`) are not guarded before calling `scroll_to_rect`.
 - [ ] **BUG-006** `app/ui/dialogs.py` (`SignatureDialog._persist_saved_signatures`): Swallows `QSettings` errors silently with no debug logging or fallback notification.
 
 ## Planned Features
 
-- [ ] **FEAT-001** `app/ui/sidebar.py` (`SidebarPanel.refresh_thumbnails`): Show live page count badge on the `Pages` tab (`Pages (N)`), matching `Outline (N)` and `Notes (N)`.
-- [ ] **FEAT-002** `app/ui/main_window.py` (`MainWindow._close_other_tabs`, `_close_tabs_to_right`): Show status bar feedback reporting how many tabs were closed.
-- [ ] **FEAT-003** `app/ui/main_window.py` (`MainWindow._sync_recent_ui`): Display the count on the welcome screen `Recent Files (N)` heading.
 - [ ] **FEAT-004** `app/ui/main_window.py` (`MainWindow._on_tab_context_menu`): Add a `Reload from Disk` action for saved tabs whose backing file exists on disk.
 - [ ] **FEAT-005** `app/ui/dialogs.py` (`FindReplaceDialog`): Add a `Clear` button or inline clear action to quickly reset Find & Replace inputs.
 - [ ] **FEAT-006** `app/ui/sidebar.py` (`SidebarPanel`): Add a live filter box for searching items in the `Outline` and `Notes` tabs on long documents.
@@ -23,6 +17,9 @@ Living tracker of fixed/open bugs and added/planned features so future sessions 
 
 ## Fixed Bugs (Recent Commits)
 
+- `2745046` — `fix(ui): fall back to 'document.pdf' for blank name in open_pdf_bytes` (**BUG-003**)
+- `2045bf8` — `fix(recent): deduplicate case-insensitive paths in _load_recent_files` (**BUG-002**)
+- `046bd7b` — `fix(signature): skip corrupted saved signatures without dropping valid ones` (**BUG-001**)
 - `a82994d` — `fix(dialogs): guard invalid textColor in _RichFormatToolbar._pick_color`
 - `b11cc4b` — `fix(engine): prune empty page dicts in remove_in_place_edit`
 - `80f19f2` — `fix(engine): clamp TOC page indices to document bounds in get_toc`
@@ -48,6 +45,9 @@ Living tracker of fixed/open bugs and added/planned features so future sessions 
 
 ## Added Features (Recent Commits)
 
+- `f5f2517` — `feat(welcome): show count on Recent Files header` (**FEAT-003**)
+- `e222fb8` — `feat(tabs): report closed tab count in status bar on batch close` (**FEAT-002**)
+- `7bebb6f` — `feat(sidebar): show live page count badge on Pages tab` (**FEAT-001**)
 - `3e65be7` — `feat(organizer): show total page count in Organize Pages window title`
 - `ce76846` — `feat(sidebar): show page dimensions tooltip on Pages thumbnails`
 - `1a18808` — `feat(search): show active query tooltip on search match counter`
