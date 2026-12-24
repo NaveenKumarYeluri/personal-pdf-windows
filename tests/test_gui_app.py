@@ -6165,6 +6165,25 @@ def test_sidebar_pages_tab_shows_page_count_badge(qtbot):
     assert win.sidebar.tabs.tabText(0) == "Pages"
 
 
+def test_tab_batch_close_reports_closed_count_in_status_bar(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.new_blank_pdf()
+    win.load_sample_pdf()
+    win.new_blank_pdf()
+    assert win.tabs.count() == 3
+
+    win._close_tabs_to_right(0)
+    assert win.tabs.count() == 1
+    assert win.status_bar.currentMessage() == "Closed 2 tabs to the right"
+
+    win.load_sample_pdf()
+    win._close_other_tabs(1)
+    assert win.tabs.count() == 1
+    assert win.status_bar.currentMessage() == "Closed 1 other tab"
+
+
+
 
 
 

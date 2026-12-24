@@ -1454,15 +1454,25 @@ class MainWindow(QMainWindow):
         keep_tab = self.tabs.tabData(keep_idx)
         if keep_tab is None:
             return
+        closed = 0
         for i in range(self.tabs.count() - 1, -1, -1):
             if self.tabs.tabData(i) is not keep_tab:
                 if not self._request_close_tab(i):
-                    return
+                    break
+                closed += 1
+        if closed:
+            lbl = "tab" if closed == 1 else "tabs"
+            self.status_bar.showMessage(f"Closed {closed} other {lbl}")
 
     def _close_tabs_to_right(self, idx: int) -> None:
+        closed = 0
         for i in range(self.tabs.count() - 1, idx, -1):
             if not self._request_close_tab(i):
-                return
+                break
+            closed += 1
+        if closed:
+            lbl = "tab" if closed == 1 else "tabs"
+            self.status_bar.showMessage(f"Closed {closed} {lbl} to the right")
 
     def _on_tab_context_menu(self, pos: QPoint) -> None:
         idx = self.tabs.tabAt(pos)
