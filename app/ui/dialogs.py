@@ -410,8 +410,11 @@ class SignatureDialog(QDialog):
             if isinstance(items, list):
                 for entry in items[: cls._MAX_SAVED]:
                     if isinstance(entry, (list, tuple)) and len(entry) == 2:
-                        lbl, b64 = str(entry[0]), str(entry[1])
-                        png_bytes = base64.b64decode(b64.encode("ascii"), validate=True)
+                        try:
+                            lbl, b64 = str(entry[0]), str(entry[1])
+                            png_bytes = base64.b64decode(b64.encode("ascii"), validate=True)
+                        except (ValueError, UnicodeEncodeError):
+                            continue
                         if png_bytes:
                             loaded.append((lbl, png_bytes))
             if loaded:

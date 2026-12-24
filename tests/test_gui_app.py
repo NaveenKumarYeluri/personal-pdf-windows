@@ -6091,6 +6091,37 @@ def test_organizer_window_title_updates_with_page_count(qtbot):
     assert dlg.windowTitle() == "Organize Pages (1 page)"
 
 
+def test_signature_dialog_skips_corrupted_saved_entry(monkeypatch):
+    import base64
+    import json
+    from app.ui.dialogs import SignatureDialog
+
+    good_png = b"\x89PNG\r\n\x1a\nvalid"
+    payload = json.dumps(
+        [
+            ["Bad", "!!!not-base64!!!"],
+            ["Good", base64.b64encode(good_png).decode("ascii")],
+        ]
+    )
+
+    class _FakeSettings:
+        def __init__(self, *_a, **_kw):
+            pass
+
+        def value(self, _k, default=None):
+            return payload
+
+    orig_saved = list(SignatureDialog._SAVED_SIGNATURES)
+    try:
+        SignatureDialog._SAVED_SIGNATURES.clear()
+        monkeypatch.setattr("app.ui.dialogs.QSettings", _FakeSettings)
+        SignatureDialog._load_saved_signatures()
+        assert SignatureDialog._SAVED_SIGNATURES == [("Good", good_png)]
+    finally:
+        SignatureDialog._SAVED_SIGNATURES[:] = orig_saved
+
+
+
 
 
 
