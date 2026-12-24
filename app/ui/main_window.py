@@ -1004,6 +1004,7 @@ class MainWindow(QMainWindow):
         return self.open_pdf_bytes(data, os.path.basename(path), file_path=path)
 
     def open_pdf_bytes(self, data: bytes, name: str, file_path: str | None = None) -> DocumentTab | None:
+        name = (name or "").strip() or "document.pdf"
         try:
             engine = PDFDocumentEngine(data, name=name, file_path=file_path)
         except Exception as err:

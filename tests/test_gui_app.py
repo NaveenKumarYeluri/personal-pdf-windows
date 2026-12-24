@@ -6141,6 +6141,19 @@ def test_load_recent_files_deduplicates_case_insensitive_paths(qtbot, tmp_path, 
     assert win._load_recent_files() == [str(pdf_path)]
 
 
+def test_open_pdf_bytes_falls_back_for_blank_name(qtbot):
+    from app.core.pdf_engine import create_blank_pdf_bytes
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    tab = win.open_pdf_bytes(create_blank_pdf_bytes(), "   ")
+    assert tab is not None
+    assert tab.engine.name == "document.pdf"
+    assert win.tabs.tabText(0) == "document.pdf"
+    assert win.windowTitle() == "document.pdf — Personal PDF Suite"
+
+
+
 
 
 
