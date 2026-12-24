@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import math
 import os
 import uuid
 import weakref
@@ -1882,8 +1883,13 @@ class MainWindow(QMainWindow):
             if to_pt is not None:
                 try:
                     tx, ty = float(to_pt[0]), float(to_pt[1])
-                except Exception:
-                    tx, ty = float(getattr(to_pt, "x", 0.0)), float(getattr(to_pt, "y", 0.0))
+                except (TypeError, ValueError, IndexError):
+                    try:
+                        tx, ty = float(getattr(to_pt, "x", 0.0)), float(getattr(to_pt, "y", 0.0))
+                    except (TypeError, ValueError):
+                        tx = ty = 0.0
+            if not (math.isfinite(tx) and math.isfinite(ty)):
+                tx = ty = 0.0
             if tx > 1.0 or ty > 1.0:
                 tab.scroll_to_rect(page, (tx, ty, tx + 40.0, ty + 24.0))
                 self.ribbon.update_page_info(page, tab.engine.page_count)

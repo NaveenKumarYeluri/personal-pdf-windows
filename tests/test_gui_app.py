@@ -6195,6 +6195,22 @@ def test_welcome_recent_files_header_shows_count(qtbot, tmp_path):
     assert win._welcome_recent_label.text() == "Recent Files"
 
 
+def test_on_link_clicked_guards_non_finite_coordinates(qtbot, monkeypatch):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    tab = win.load_sample_pdf()
+    jumped = []
+    monkeypatch.setattr(win, "go_to_page", lambda p: jumped.append(p))
+    monkeypatch.setattr(tab, "scroll_to_rect", lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("should not scroll")))
+
+    win._on_link_clicked(tab, {"page": 1, "to": (float("nan"), float("inf"))})
+    assert jumped == [1]
+
+    win._on_link_clicked(tab, {"page": 0, "to": ("bad", "coord")})
+    assert jumped == [1, 0]
+
+
+
 
 
 
