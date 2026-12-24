@@ -6331,6 +6331,35 @@ def test_step_zoom_ignores_invalid_factor(qtbot):
         assert win.ribbon.btn_zoom_mode.text() == "100%"
 
 
+def test_signature_dialog_force_reload_refreshes_from_qsettings(monkeypatch):
+    import base64
+    import json
+    from app.ui.dialogs import SignatureDialog
+
+    png1 = b"\x89PNG\r\n\x1a\none"
+    png2 = b"\x89PNG\r\n\x1a\ntwo"
+    store = {"val": json.dumps([["Two", base64.b64encode(png2).decode("ascii")]])}
+
+    class _FakeSettings:
+        def __init__(self, *_a, **_kw):
+            pass
+
+        def value(self, _k, default=None):
+            return store["val"]
+
+    orig_saved = list(SignatureDialog._SAVED_SIGNATURES)
+    try:
+        SignatureDialog._SAVED_SIGNATURES[:] = [("One", png1)]
+        monkeypatch.setattr("app.ui.dialogs.QSettings", _FakeSettings)
+        SignatureDialog._load_saved_signatures(force=False)
+        assert SignatureDialog._SAVED_SIGNATURES == [("One", png1)]
+        SignatureDialog._load_saved_signatures(force=True)
+        assert SignatureDialog._SAVED_SIGNATURES == [("Two", png2)]
+    finally:
+        SignatureDialog._SAVED_SIGNATURES[:] = orig_saved
+
+
+
 
 
 

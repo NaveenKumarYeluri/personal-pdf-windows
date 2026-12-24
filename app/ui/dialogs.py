@@ -401,8 +401,8 @@ class SignatureDialog(QDialog):
     _MAX_SAVED = 8
 
     @classmethod
-    def _load_saved_signatures(cls) -> None:
-        if cls._SAVED_SIGNATURES:
+    def _load_saved_signatures(cls, force: bool = False) -> None:
+        if not force and cls._SAVED_SIGNATURES:
             return
         try:
             raw = QSettings("Personal", "Personal PDF Suite").value(cls._SETTINGS_KEY, "[]")
