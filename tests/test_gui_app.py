@@ -6359,6 +6359,24 @@ def test_signature_dialog_force_reload_refreshes_from_qsettings(monkeypatch):
         SignatureDialog._SAVED_SIGNATURES[:] = orig_saved
 
 
+def test_print_dialog_shows_duplicate_page_notice(qtbot):
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import PdfPrintDialog
+
+    dlg = PdfPrintDialog(create_sample_pdf_bytes())
+    qtbot.addWidget(dlg)
+    try:
+        dlg.rb_custom.setChecked(True)
+        dlg.range_input.setText("1-2, 1, 2")
+        assert dlg.lbl_range_status.text() == "Selected 2 page(s) (2 duplicate(s) ignored)."
+
+        dlg.range_input.setText("1-2")
+        assert dlg.lbl_range_status.text() == "Selected 2 page(s)."
+    finally:
+        dlg.close_doc()
+
+
+
 
 
 

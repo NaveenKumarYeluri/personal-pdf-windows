@@ -1943,13 +1943,19 @@ class PdfPrintDialog(QDialog):
                 self.lbl_range_status.setText(f"Enter page numbers/ranges (1-{self._total_pages}).")
                 return
             try:
+                raw_ranges = parse_page_ranges(txt, self._total_pages)
+                raw_count = sum(e - s + 1 for s, e in raw_ranges)
                 indices = self._resolve_custom_indices()
             except ValueError as err:
                 self.lbl_range_status.setStyleSheet("font-size: 11px; color: #dc2626;")
                 self.lbl_range_status.setText(str(err))
                 return
+            dups = raw_count - len(indices)
             self.lbl_range_status.setStyleSheet("font-size: 11px; color: #16a34a;")
-            self.lbl_range_status.setText(f"Selected {len(indices)} page(s).")
+            if dups > 0:
+                self.lbl_range_status.setText(f"Selected {len(indices)} page(s) ({dups} duplicate(s) ignored).")
+            else:
+                self.lbl_range_status.setText(f"Selected {len(indices)} page(s).")
             return
         self.lbl_range_status.setStyleSheet("font-size: 11px;")
         self.lbl_range_status.setText(f"All {self._total_pages} page(s) selected.")
