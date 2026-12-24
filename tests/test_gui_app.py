@@ -6401,6 +6401,29 @@ def test_tab_context_menu_close_tabs_to_left(qtbot, monkeypatch):
     assert win.status_bar.currentMessage() == "Closed 2 tabs to the left"
 
 
+def test_reload_tab_from_disk_restores_clamped_page(qtbot, tmp_path):
+    from app.core.pdf_engine import create_blank_pdf_bytes, create_sample_pdf_bytes
+
+    pdf_path = tmp_path / "reload_page.pdf"
+    pdf_path.write_bytes(create_sample_pdf_bytes())
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.open_pdf_path(str(pdf_path))
+    tab.current_page = 1
+
+    # Reload same 2-page PDF: stays on page index 1
+    assert win._reload_tab_from_disk(tab) is True
+    assert tab.current_page == 1
+
+    # Shrink to 1-page PDF on disk: clamps to page index 0
+    pdf_path.write_bytes(create_blank_pdf_bytes())
+    assert win._reload_tab_from_disk(tab) is True
+    assert tab.current_page == 0
+
+
+
 
 
 

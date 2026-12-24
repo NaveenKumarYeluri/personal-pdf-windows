@@ -1513,7 +1513,13 @@ class MainWindow(QMainWindow):
         except OSError as err:
             QMessageBox.critical(self, "Reload from Disk", f"Could not read file:\n{err}")
             return False
+        prev_page = tab.current_page
         self._replace_tab_document(tab, data, mark_dirty=False, record_undo=False)
+        target_page = max(0, min(prev_page, max(0, tab.engine.page_count - 1)))
+        if tab is self.current_tab():
+            self.go_to_page(target_page)
+        else:
+            tab.current_page = target_page
         self.status_bar.showMessage(f"Reloaded {tab.engine.name} from disk")
         return True
 
