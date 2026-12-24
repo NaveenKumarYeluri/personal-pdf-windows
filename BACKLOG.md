@@ -4,19 +4,21 @@ Living tracker of fixed/open bugs and added/planned features so future sessions 
 
 ## Open Bugs
 
-- [ ] **BUG-007** `app/ui/dialogs.py` (`PdfPrintDialog._resolve_custom_indices`): Repeated custom page ranges (e.g. `"1-2, 1-2"`) are emitted with duplicate page indices without warning or deduplication.
-- [ ] **BUG-008** `app/ui/main_window.py` (`MainWindow.step_zoom`): Does not guard non-positive or non-finite `factor` values (`<= 0`, `NaN`, `inf`).
-- [ ] **BUG-009** `app/ui/dialogs.py` (`SignatureDialog._load_saved_signatures`): Skips reloading from `QSettings` whenever `_SAVED_SIGNATURES` is already populated, even if another window modified it.
+- [ ] **BUG-010** `app/ui/main_window.py` (`MainWindow._close_tabs_to_left`, `_close_tabs_to_right`): Guard negative or out-of-range `idx` before iterating tab indices.
+- [ ] **BUG-011** `app/ui/main_window.py` (`MainWindow._on_tab_context_menu`): Check the boolean return value of `QDesktopServices.openUrl` for `Open Containing Folder` and report a status bar warning on failure.
+- [ ] **BUG-012** `app/core/document_ops.py` (`split_pdf_every_n`): Validate `every_n` strictly against `bool` / non-integer values and `<= 0`.
 
 ## Planned Features
 
 - [ ] **FEAT-006** `app/ui/sidebar.py` (`SidebarPanel`): Add a live filter box for searching items in the `Outline` and `Notes` tabs on long documents.
-- [ ] **FEAT-008** `app/ui/dialogs.py` (`PdfPrintDialog`): Show a duplicate-page notice in `_update_range_status` when custom print ranges repeat pages.
-- [ ] **FEAT-009** `app/ui/main_window.py` (`MainWindow._on_tab_context_menu`): Add `Close Tabs to the Left` alongside `Close Tabs to the Right`.
-- [ ] **FEAT-010** `app/ui/main_window.py` (`MainWindow._reload_tab_from_disk`): Restore the user's current page index (clamped to new page count) after reloading from disk.
+- [ ] **FEAT-011** `app/ui/main_window.py` (`MainWindow._on_tab_context_menu`): Add `Save` / `Save As...` actions directly in the tab context menu.
+- [ ] **FEAT-012** `app/ui/dialogs.py` (`OrganizerDialog`): Add a `Reset Rotations` action to clear pending rotation deltas on selected pages.
 
 ## Fixed Bugs (Recent Commits)
 
+- `1acb517` — `fix(signature): support force reload of saved signatures from QSettings` (**BUG-009**)
+- `d45e20d` — `fix(zoom): ignore non-positive or non-finite factor in step_zoom` (**BUG-008**)
+- `f9886f1` — `fix(print): deduplicate repeated pages in custom print ranges` (**BUG-007**)
 - `2548a59` — `fix(signature): log QSettings errors when loading/persisting signatures` (**BUG-006**)
 - `e53a378` — `fix(links): guard non-finite target coordinates in _on_link_clicked` (**BUG-005**)
 - `fc5370d` — `fix(export): validate image format in export_page_image` (**BUG-004**)
@@ -48,6 +50,9 @@ Living tracker of fixed/open bugs and added/planned features so future sessions 
 
 ## Added Features (Recent Commits)
 
+- `6a1641d` — `feat(tabs): restore clamped page after Reload from Disk` (**FEAT-010**)
+- `5c5648e` — `feat(tabs): add Close Tabs to the Left to tab context menu` (**FEAT-009**)
+- `392122a` — `feat(print): show duplicate-page notice in custom print range status` (**FEAT-008**)
 - `61dd9ba` — `feat(tabs): add Reopen Closed Tab to tab context menu` (**FEAT-007**)
 - `b95aec2` — `feat(find-replace): add Clear button to FindReplaceDialog` (**FEAT-005**)
 - `5bf0872` — `feat(tabs): add Reload from Disk action to tab context menu` (**FEAT-004**)
