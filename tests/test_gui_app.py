@@ -6183,6 +6183,19 @@ def test_tab_batch_close_reports_closed_count_in_status_bar(qtbot):
     assert win.status_bar.currentMessage() == "Closed 1 other tab"
 
 
+def test_welcome_recent_files_header_shows_count(qtbot, tmp_path):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    p1 = tmp_path / "a.pdf"
+    p2 = tmp_path / "b.pdf"
+    win._sync_recent_ui([str(p1), str(p2)])
+    assert win._welcome_recent_label.text() == "Recent Files (2)"
+
+    win._sync_recent_ui([])
+    assert win._welcome_recent_label.text() == "Recent Files"
+
+
+
 
 
 

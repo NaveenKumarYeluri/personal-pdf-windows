@@ -641,6 +641,7 @@ class MainWindow(QMainWindow):
         rec_lbl = QLabel("Recent Files")
         rec_lbl.setAlignment(Qt.AlignCenter)
         rec_lbl.setStyleSheet("font-size: 12px; font-weight: 600; color: #64748b;")
+        self._welcome_recent_label = rec_lbl
         self._welcome_recent_layout.addWidget(rec_lbl)
         self._welcome_recent_buttons_box = QVBoxLayout()
         self._welcome_recent_buttons_box.setSpacing(4)
@@ -1077,8 +1078,14 @@ class MainWindow(QMainWindow):
             if w is not None:
                 w.deleteLater()
         if not paths:
+            lbl = getattr(self, "_welcome_recent_label", None)
+            if lbl is not None:
+                lbl.setText("Recent Files")
             grp.hide()
             return
+        lbl = getattr(self, "_welcome_recent_label", None)
+        if lbl is not None:
+            lbl.setText(f"Recent Files ({len(paths)})")
         for fp in paths[:5]:
             btn = QPushButton(self._escape_mnemonic(os.path.basename(fp) or fp))
             btn.setObjectName("PillBtn")
