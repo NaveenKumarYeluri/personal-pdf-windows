@@ -6264,6 +6264,21 @@ def test_tab_context_menu_reload_from_disk(qtbot, tmp_path, monkeypatch):
     assert tab.engine.page_count == 2
 
 
+def test_find_replace_dialog_clear_button_resets_inputs(qtbot):
+    from app.ui.dialogs import FindReplaceDialog
+
+    dlg = FindReplaceDialog("hello")
+    qtbot.addWidget(dlg)
+    dlg.replace_input.setText("world")
+    dlg.lbl_status.setText("Match 1 of 2")
+
+    dlg.btn_clear.click()
+    assert dlg.find_input.text() == ""
+    assert dlg.replace_input.text() == ""
+    assert dlg.lbl_status.text() == ""
+
+
+
 
 
 
