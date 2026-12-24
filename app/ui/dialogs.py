@@ -1977,8 +1977,12 @@ class PdfPrintDialog(QDialog):
     def _resolve_custom_indices(self) -> list[int]:
         ranges = parse_page_ranges(self.range_input.text(), self._total_pages)
         out: list[int] = []
+        seen: set[int] = set()
         for s, e in ranges:
-            out.extend(range(s - 1, e))
+            for idx in range(s - 1, e):
+                if idx not in seen:
+                    seen.add(idx)
+                    out.append(idx)
         return out
 
     def selected_page_indices(self) -> list[int]:

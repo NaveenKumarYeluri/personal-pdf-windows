@@ -6306,6 +6306,21 @@ def test_tab_context_menu_reopen_closed_tab(qtbot, tmp_path, monkeypatch):
     assert win.current_tab().engine.name == "closed_ctx.pdf"
 
 
+def test_print_dialog_deduplicates_custom_page_ranges(qtbot):
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import PdfPrintDialog
+
+    dlg = PdfPrintDialog(create_sample_pdf_bytes())
+    qtbot.addWidget(dlg)
+    try:
+        dlg.rb_custom.setChecked(True)
+        dlg.range_input.setText("1-2, 1, 2")
+        assert dlg._resolve_custom_indices() == [0, 1]
+    finally:
+        dlg.close_doc()
+
+
+
 
 
 
