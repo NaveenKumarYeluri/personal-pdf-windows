@@ -569,6 +569,9 @@ def export_page_image(
     dpi_val = int(dpi)
     if dpi_val < 1:
         raise ValueError("Export DPI must be 1 or greater.")
+    fmt_val = (fmt or "").strip().lower()
+    if fmt_val not in ("png", "jpg", "jpeg"):
+        raise ValueError(f"Unsupported export image format: {fmt!r}. Use 'png', 'jpg', or 'jpeg'.")
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     try:
         if len(doc) == 0:
@@ -576,7 +579,7 @@ def export_page_image(
         page = doc[max(0, min(page_idx, len(doc) - 1))]
         zoom = dpi_val / 72.0
         pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
-        return pix.tobytes(output=fmt.lower())
+        return pix.tobytes(output=fmt_val)
     finally:
         doc.close()
 

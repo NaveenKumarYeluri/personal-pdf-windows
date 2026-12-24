@@ -1066,6 +1066,18 @@ def test_remove_in_place_edit_prunes_empty_page_dict():
     assert 0 not in eng.in_place_edits
 
 
+def test_export_page_image_validates_format():
+    from app.core.document_ops import export_page_image
+    from app.core.pdf_engine import create_blank_pdf_bytes
+
+    raw = create_blank_pdf_bytes()
+    with pytest.raises(ValueError, match="Unsupported export image format"):
+        export_page_image(raw, 0, fmt="webp")
+    png_bytes = export_page_image(raw, 0, dpi=72, fmt=" PNG ")
+    assert png_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+
+
+
 
 
 
