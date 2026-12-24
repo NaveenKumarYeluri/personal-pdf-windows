@@ -4,19 +4,22 @@ Living tracker of fixed/open bugs and added/planned features so future sessions 
 
 ## Open Bugs
 
-- [ ] **BUG-004** `app/core/document_ops.py` (`export_page_image`): Unrecognized `fmt` values are passed straight to PyMuPDF without validating against supported formats (`png`, `jpg`, `jpeg`).
-- [ ] **BUG-005** `app/ui/main_window.py` (`MainWindow._on_link_clicked`): Internal jump links with non-finite `to` coordinates (`NaN`/`inf`) are not guarded before calling `scroll_to_rect`.
-- [ ] **BUG-006** `app/ui/dialogs.py` (`SignatureDialog._persist_saved_signatures`): Swallows `QSettings` errors silently with no debug logging or fallback notification.
+- [ ] **BUG-007** `app/ui/dialogs.py` (`PdfPrintDialog._resolve_custom_indices`): Repeated custom page ranges (e.g. `"1-2, 1-2"`) are emitted with duplicate page indices without warning or deduplication.
+- [ ] **BUG-008** `app/ui/main_window.py` (`MainWindow.step_zoom`): Does not guard non-positive or non-finite `factor` values (`<= 0`, `NaN`, `inf`).
+- [ ] **BUG-009** `app/ui/dialogs.py` (`SignatureDialog._load_saved_signatures`): Skips reloading from `QSettings` whenever `_SAVED_SIGNATURES` is already populated, even if another window modified it.
 
 ## Planned Features
 
-- [ ] **FEAT-004** `app/ui/main_window.py` (`MainWindow._on_tab_context_menu`): Add a `Reload from Disk` action for saved tabs whose backing file exists on disk.
-- [ ] **FEAT-005** `app/ui/dialogs.py` (`FindReplaceDialog`): Add a `Clear` button or inline clear action to quickly reset Find & Replace inputs.
 - [ ] **FEAT-006** `app/ui/sidebar.py` (`SidebarPanel`): Add a live filter box for searching items in the `Outline` and `Notes` tabs on long documents.
-- [ ] **FEAT-007** `app/ui/main_window.py` (`MainWindow._on_tab_context_menu`): Add `Reopen Closed Tab (Ctrl+Shift+T)` directly inside the tab context menu when `_closed_file_paths` is non-empty.
+- [ ] **FEAT-008** `app/ui/dialogs.py` (`PdfPrintDialog`): Show a duplicate-page notice in `_update_range_status` when custom print ranges repeat pages.
+- [ ] **FEAT-009** `app/ui/main_window.py` (`MainWindow._on_tab_context_menu`): Add `Close Tabs to the Left` alongside `Close Tabs to the Right`.
+- [ ] **FEAT-010** `app/ui/main_window.py` (`MainWindow._reload_tab_from_disk`): Restore the user's current page index (clamped to new page count) after reloading from disk.
 
 ## Fixed Bugs (Recent Commits)
 
+- `2548a59` — `fix(signature): log QSettings errors when loading/persisting signatures` (**BUG-006**)
+- `e53a378` — `fix(links): guard non-finite target coordinates in _on_link_clicked` (**BUG-005**)
+- `fc5370d` — `fix(export): validate image format in export_page_image` (**BUG-004**)
 - `2745046` — `fix(ui): fall back to 'document.pdf' for blank name in open_pdf_bytes` (**BUG-003**)
 - `2045bf8` — `fix(recent): deduplicate case-insensitive paths in _load_recent_files` (**BUG-002**)
 - `046bd7b` — `fix(signature): skip corrupted saved signatures without dropping valid ones` (**BUG-001**)
@@ -45,6 +48,9 @@ Living tracker of fixed/open bugs and added/planned features so future sessions 
 
 ## Added Features (Recent Commits)
 
+- `61dd9ba` — `feat(tabs): add Reopen Closed Tab to tab context menu` (**FEAT-007**)
+- `b95aec2` — `feat(find-replace): add Clear button to FindReplaceDialog` (**FEAT-005**)
+- `5bf0872` — `feat(tabs): add Reload from Disk action to tab context menu` (**FEAT-004**)
 - `f5f2517` — `feat(welcome): show count on Recent Files header` (**FEAT-003**)
 - `e222fb8` — `feat(tabs): report closed tab count in status bar on batch close` (**FEAT-002**)
 - `7bebb6f` — `feat(sidebar): show live page count badge on Pages tab` (**FEAT-001**)
