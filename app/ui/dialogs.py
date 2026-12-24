@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import math
 import os
 import sys
@@ -419,8 +420,8 @@ class SignatureDialog(QDialog):
                             loaded.append((lbl, png_bytes))
             if loaded:
                 cls._SAVED_SIGNATURES[:] = loaded
-        except Exception:
-            pass
+        except Exception as err:
+            logging.getLogger(__name__).warning("Failed to load saved signatures: %s", err)
 
     @classmethod
     def _persist_saved_signatures(cls) -> None:
@@ -432,8 +433,8 @@ class SignatureDialog(QDialog):
             settings = QSettings("Personal", "Personal PDF Suite")
             settings.setValue(cls._SETTINGS_KEY, payload)
             settings.sync()
-        except Exception:
-            pass
+        except Exception as err:
+            logging.getLogger(__name__).warning("Failed to persist saved signatures: %s", err)
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)

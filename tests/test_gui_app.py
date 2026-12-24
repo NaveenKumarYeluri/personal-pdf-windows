@@ -6210,6 +6210,24 @@ def test_on_link_clicked_guards_non_finite_coordinates(qtbot, monkeypatch):
     assert jumped == [1, 0]
 
 
+def test_signature_dialog_logs_persist_errors(monkeypatch, caplog):
+    import logging
+    from app.ui.dialogs import SignatureDialog
+
+    class _BrokenSettings:
+        def __init__(self, *_a, **_kw):
+            pass
+
+        def setValue(self, _k, _v):
+            raise OSError("disk full")
+
+    monkeypatch.setattr("app.ui.dialogs.QSettings", _BrokenSettings)
+    with caplog.at_level(logging.WARNING, logger="app.ui.dialogs"):
+        SignatureDialog._persist_saved_signatures()
+    assert any("Failed to persist saved signatures" in rec.message for rec in caplog.records)
+
+
+
 
 
 
