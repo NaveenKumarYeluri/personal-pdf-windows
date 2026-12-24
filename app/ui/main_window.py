@@ -1472,6 +1472,16 @@ class MainWindow(QMainWindow):
             lbl = "tab" if closed == 1 else "tabs"
             self.status_bar.showMessage(f"Closed {closed} other {lbl}")
 
+    def _close_tabs_to_left(self, idx: int) -> None:
+        closed = 0
+        for i in range(idx - 1, -1, -1):
+            if not self._request_close_tab(i):
+                break
+            closed += 1
+        if closed:
+            lbl = "tab" if closed == 1 else "tabs"
+            self.status_bar.showMessage(f"Closed {closed} {lbl} to the left")
+
     def _close_tabs_to_right(self, idx: int) -> None:
         closed = 0
         for i in range(self.tabs.count() - 1, idx, -1):
@@ -1516,6 +1526,8 @@ class MainWindow(QMainWindow):
         act_close = menu.addAction("Close Tab")
         act_close_others = menu.addAction("Close Other Tabs")
         act_close_others.setEnabled(self.tabs.count() > 1)
+        act_close_left = menu.addAction("Close Tabs to the Left")
+        act_close_left.setEnabled(idx > 0)
         act_close_right = menu.addAction("Close Tabs to the Right")
         act_close_right.setEnabled(idx < self.tabs.count() - 1)
         act_reopen = menu.addAction("Reopen Closed Tab (Ctrl+Shift+T)")
@@ -1538,6 +1550,8 @@ class MainWindow(QMainWindow):
             self._request_close_tab(idx)
         elif chosen is act_close_others:
             self._close_other_tabs(idx)
+        elif chosen is act_close_left:
+            self._close_tabs_to_left(idx)
         elif chosen is act_close_right:
             self._close_tabs_to_right(idx)
         elif chosen is act_reopen:

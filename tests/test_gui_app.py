@@ -6376,6 +6376,32 @@ def test_print_dialog_shows_duplicate_page_notice(qtbot):
         dlg.close_doc()
 
 
+def test_tab_context_menu_close_tabs_to_left(qtbot, monkeypatch):
+    from PySide6.QtWidgets import QMenu
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    win.new_blank_pdf()
+    win.new_blank_pdf()
+    t_keep = win.load_sample_pdf()
+    assert win.tabs.count() == 3
+
+    class _FakeMenu(QMenu):
+        def exec(self, *_args, **_kwargs):
+            for act in self.actions():
+                if act.text() == "Close Tabs to the Left":
+                    return act
+            return None
+
+    monkeypatch.setattr("app.ui.main_window.QMenu", _FakeMenu)
+    win._on_tab_context_menu(win.tabs.tabRect(2).center())
+    assert win.tabs.count() == 1
+    assert win.current_tab() is t_keep
+    assert win.status_bar.currentMessage() == "Closed 2 tabs to the left"
+
+
+
 
 
 
