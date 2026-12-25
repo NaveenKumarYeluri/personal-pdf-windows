@@ -1966,8 +1966,10 @@ class MainWindow(QMainWindow):
                 uri = f"https://{uri}"
             url = QUrl(uri)
             if url.isValid() and url.scheme().lower() in ("http", "https", "mailto"):
-                QDesktopServices.openUrl(url)
-                self.status_bar.showMessage(f"Opened link: {uri}")
+                if QDesktopServices.openUrl(url):
+                    self.status_bar.showMessage(f"Opened link: {uri}")
+                else:
+                    self.status_bar.showMessage(f"Could not open link: {uri}")
 
     def undo(self) -> None:
         tab = self.current_tab()

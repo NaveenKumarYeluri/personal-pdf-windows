@@ -6467,6 +6467,19 @@ def test_tab_context_menu_open_folder_reports_failure(qtbot, tmp_path, monkeypat
     assert win.status_bar.currentMessage() == f"Could not open folder: {tmp_path}"
 
 
+def test_on_link_clicked_reports_external_open_failure(qtbot, monkeypatch):
+    from PySide6.QtGui import QDesktopServices
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    tab = win.new_blank_pdf()
+    monkeypatch.setattr(QDesktopServices, "openUrl", staticmethod(lambda _url: False))
+
+    win._on_link_clicked(tab, {"uri": "https://example.com/docs"})
+    assert win.status_bar.currentMessage() == "Could not open link: https://example.com/docs"
+
+
+
 
 
 
