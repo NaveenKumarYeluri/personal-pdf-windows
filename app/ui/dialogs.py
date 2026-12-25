@@ -1236,6 +1236,14 @@ class MergeDialog(QDialog):
         finally:
             doc.close()
 
+    @staticmethod
+    def _format_file_size(size_bytes: int) -> str:
+        if size_bytes >= 1024 * 1024:
+            return f"{size_bytes / (1024 * 1024):.1f} MB"
+        if size_bytes >= 1024:
+            return f"{size_bytes / 1024:.1f} KB"
+        return f"{size_bytes} B"
+
     def add_file_paths(self, paths: list[str], show_warnings: bool = True) -> list[tuple[str, str]]:
         """Validate and append PDF files to the merge list, returning any (path, reason) skipped."""
         skipped: list[tuple[str, str]] = []
@@ -1248,8 +1256,15 @@ class MergeDialog(QDialog):
             self.file_paths.append(p)
             if sync_counts:
                 self._page_counts.append(n_pages)
-            lbl = f"{os.path.basename(p)} ({n_pages} page{'s' if n_pages != 1 else ''}) — {p}"
-            self.list_widget.addItem(lbl)
+            page_lbl = f"{n_pages} page{'s' if n_pages != 1 else ''}"
+            lbl = f"{os.path.basename(p)} ({page_lbl}) — {p}"
+            item = QListWidgetItem(lbl)
+            try:
+                size_str = self._format_file_size(os.path.getsize(p))
+                item.setToolTip(f"{p} ({page_lbl} • {size_str})")
+            except OSError:
+                item.setToolTip(f"{p} ({page_lbl})")
+            self.list_widget.addItem(item)
         self._update_summary()
         self._sync_action_buttons()
         if skipped and show_warnings:

@@ -6605,6 +6605,27 @@ def test_organizer_invert_selection_flips_selected_pages(qtbot):
     assert dlg._selected_rows() == [0]
 
 
+def test_merge_dialog_entries_show_file_size_tooltips(qtbot, tmp_path):
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import MergeDialog
+
+    p1 = tmp_path / "merge_info.pdf"
+    data = create_sample_pdf_bytes()
+    p1.write_bytes(data)
+
+    dlg = MergeDialog()
+    qtbot.addWidget(dlg)
+    dlg.add_file_paths([str(p1)], show_warnings=False)
+    tip = dlg.list_widget.item(0).toolTip()
+    assert str(p1) in tip
+    assert "2 pages" in tip
+    assert ("KB" in tip or " B)" in tip or "MB" in tip)
+    assert MergeDialog._format_file_size(512) == "512 B"
+    assert MergeDialog._format_file_size(2048) == "2.0 KB"
+    assert MergeDialog._format_file_size(2 * 1024 * 1024) == "2.0 MB"
+
+
+
 
 
 
