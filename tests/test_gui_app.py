@@ -6964,6 +6964,30 @@ def test_dialogs_guard_untyped_numeric_inputs(qtbot):
     assert ov.box_h.value() == 80
 
 
+def test_pdf_print_dialog_guards_non_string_doc_name(qtbot, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import PdfPrintDialog
+
+    seen_suggested: list[str] = []
+
+    def _capture_save(_parent, _title, suggested, _filt):
+        seen_suggested.append(suggested)
+        return ("", "")
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", _capture_save)
+    for bad_name in (None, 123, "   "):
+        dlg = PdfPrintDialog(create_sample_pdf_bytes(), doc_name=bad_name)  # type: ignore[arg-type]
+        qtbot.addWidget(dlg)
+        try:
+            idx = dlg.printer_combo.findText(dlg.PDF_FILE_OPTION)
+            dlg.printer_combo.setCurrentIndex(idx)
+            dlg._on_print_clicked()
+        finally:
+            dlg.close_doc()
+    assert seen_suggested == ["document_printed.pdf"] * 3
+
+
 
 
 

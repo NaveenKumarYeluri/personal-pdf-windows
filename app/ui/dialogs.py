@@ -53,7 +53,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.core.document_ops import PageOp, format_bates_label, normalize_bates_config, parse_page_ranges
+from app.core.document_ops import PageOp, _clean_pdf_stem, format_bates_label, normalize_bates_config, parse_page_ranges
 from app.core.fonts import available_ui_fonts
 from app.core.pdf_engine import PDFDocumentEngine
 from app.core.signature import extract_signature_ink_bytes, render_typed_signature_png
@@ -2349,8 +2349,7 @@ class PdfPrintDialog(QDialog):
             return
         dest = self.printer_combo.currentText()
         if dest == self.PDF_FILE_OPTION:
-            raw_base = self._doc_name[:-4] if self._doc_name.lower().endswith(".pdf") else self._doc_name
-            base = raw_base.strip() or "document"
+            base = _clean_pdf_stem(self._doc_name)
             out_path, _ = QFileDialog.getSaveFileName(
                 self, "Save Print Output as PDF", f"{base}_printed.pdf", "PDF Files (*.pdf)"
             )
