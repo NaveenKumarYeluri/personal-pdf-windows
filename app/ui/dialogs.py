@@ -1378,11 +1378,11 @@ class MergeDialog(QDialog):
                 self.lbl_summary.setText("Add one or more PDF files to combine.")
             elif inc_cur and self._current_page_count is None:
                 self.lbl_summary.setText(
-                    f"Ready to merge current document + {len(self.file_paths)} file(s) ({extra_pages} added page(s){size_suffix})."
+                    f"Ready to merge current document + {len(self.file_paths)} file(s) ({extra_pages} added page(s)){size_suffix}."
                 )
             else:
                 self.lbl_summary.setText(
-                    f"Ready to merge {docs} document(s) ({total_pages} total page(s){size_suffix})."
+                    f"Ready to merge {docs} document(s) ({total_pages} total page(s)){size_suffix}."
                 )
         else:
             self.lbl_summary.setText(f"Ready to merge {docs} document(s){size_suffix}.")
