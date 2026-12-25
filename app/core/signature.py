@@ -104,7 +104,9 @@ def render_typed_signature_png(
     font_style: str = "script",
 ) -> bytes:
     """Render a cursive/italic typed signature onto a transparent PNG."""
-    text = (name or "Signature").strip() or "Signature"
+    text = name.strip() if isinstance(name, str) else ""
+    if not text:
+        text = "Signature"
 
     style_map = {
         "script": (
@@ -137,7 +139,7 @@ def render_typed_signature_png(
     if font is None:
         font = ImageFont.load_default()
 
-    hex_clean = (color_hex or "").strip().lstrip("#")
+    hex_clean = color_hex.strip().lstrip("#") if isinstance(color_hex, str) else ""
     if len(hex_clean) == 3:
         hex_clean = "".join(ch * 2 for ch in hex_clean)
     try:

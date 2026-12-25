@@ -1250,6 +1250,14 @@ def test_hex_to_rgb01_guards_non_string_inputs():
     assert _hex_to_rgb01("#ff0000") == (1.0, 0.0, 0.0)
 
 
+def test_render_typed_signature_guards_non_string_args():
+    from app.core.signature import render_typed_signature_png
+
+    png = render_typed_signature_png(12345, color_hex=["bad"])  # type: ignore[arg-type]
+    assert png.startswith(b"\x89PNG\r\n\x1a\n")
+
+
+
 
 
 
