@@ -192,11 +192,11 @@ class OrganizerDialog(QDialog):
         self.setWindowTitle(f"Organize Pages ({total} {page_lbl})")
         self.btn_reverse.setEnabled(total >= 2)
         target_rows = self._selected_rows() or list(range(total))
-        has_rot = any(
-            int((self.grid.item(r).data(Qt.UserRole) or {}).get("rot", 0)) != 0
-            for r in target_rows
+        rot_count = sum(
+            1 for r in target_rows if int((self.grid.item(r).data(Qt.UserRole) or {}).get("rot", 0)) != 0
         )
-        self.btn_reset_rot.setEnabled(has_rot)
+        self.btn_reset_rot.setEnabled(rot_count > 0)
+        self.btn_reset_rot.setText(f"⟲ Reset Rot. ({rot_count})" if rot_count > 0 else "⟲ Reset Rot.")
 
     def _reverse(self) -> None:
         count = self.grid.count()

@@ -7210,6 +7210,25 @@ def test_split_dialog_reset_button_restores_defaults(qtbot):
     assert dlg.lbl_output_preview.text() == ""
 
 
+def test_organizer_reset_rot_button_shows_pending_count(qtbot):
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import OrganizerDialog
+
+    dlg = OrganizerDialog(create_sample_pdf_bytes())
+    qtbot.addWidget(dlg)
+    assert dlg.btn_reset_rot.text() == "⟲ Reset Rot."
+    assert not dlg.btn_reset_rot.isEnabled()
+
+    dlg.grid.item(0).setSelected(True)
+    dlg._rotate(90)
+    assert dlg.btn_reset_rot.isEnabled()
+    assert dlg.btn_reset_rot.text() == "⟲ Reset Rot. (1)"
+
+    dlg.btn_reset_rot.click()
+    assert dlg.btn_reset_rot.text() == "⟲ Reset Rot."
+    assert not dlg.btn_reset_rot.isEnabled()
+
+
 
 
 
