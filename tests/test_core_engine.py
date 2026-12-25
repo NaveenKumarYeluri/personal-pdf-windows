@@ -1117,6 +1117,18 @@ def test_apply_watermark_guards_non_finite_and_bool_params():
         doc.close()
 
 
+def test_update_metadata_normalizes_none_to_empty_string():
+    from app.core.document_ops import get_metadata, update_metadata
+    from app.core.pdf_engine import create_blank_pdf_bytes
+
+    raw = update_metadata(create_blank_pdf_bytes(), {"title": "Orig", "author": "Alice"})
+    cleared = update_metadata(raw, {"title": None, "author": None})  # type: ignore[dict-item]
+    meta = get_metadata(cleared)
+    assert meta["title"] == ""
+    assert meta["author"] == ""
+
+
+
 
 
 

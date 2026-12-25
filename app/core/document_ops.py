@@ -530,7 +530,8 @@ def update_metadata(pdf_bytes: bytes, meta: dict[str, str]) -> bytes:
         current = dict(doc.metadata or {})
         for key in ("title", "author", "subject", "keywords", "creator"):
             if key in meta:
-                current[key] = meta[key]
+                val = meta[key]
+                current[key] = "" if val is None else str(val)
         doc.set_metadata(current)
         return doc.tobytes(deflate=True, garbage=3)
     finally:
