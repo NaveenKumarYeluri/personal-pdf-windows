@@ -1638,25 +1638,26 @@ class ProtectDialog(QDialog):
 
 
 class MetadataDialog(QDialog):
-    def __init__(self, meta: dict, parent: QWidget | None = None):
+    def __init__(self, meta: dict | None, parent: QWidget | None = None):
         super().__init__(parent)
         self.setWindowTitle("Document Properties")
         self.resize(420, 310)
+        safe_meta = meta if isinstance(meta, dict) else {}
         form = QFormLayout(self)
 
-        self.title = QLineEdit(str(meta.get("title") or ""))
-        self.author = QLineEdit(str(meta.get("author") or ""))
-        self.subject = QLineEdit(str(meta.get("subject") or ""))
-        self.keywords = QLineEdit(str(meta.get("keywords") or ""))
+        self.title = QLineEdit(str(safe_meta.get("title") or ""))
+        self.author = QLineEdit(str(safe_meta.get("author") or ""))
+        self.subject = QLineEdit(str(safe_meta.get("subject") or ""))
+        self.keywords = QLineEdit(str(safe_meta.get("keywords") or ""))
         self._orig_values = (
             self.title.text(),
             self.author.text(),
             self.subject.text(),
             self.keywords.text(),
         )
-        pages = QLabel(str(meta.get("pageCount") or 0))
-        self.lbl_creator = QLabel(str(meta.get("creator") or "").strip() or "—")
-        self.lbl_producer = QLabel(str(meta.get("producer") or "").strip() or "—")
+        pages = QLabel(str(safe_meta.get("pageCount") or 0))
+        self.lbl_creator = QLabel(str(safe_meta.get("creator") or "").strip() or "—")
+        self.lbl_producer = QLabel(str(safe_meta.get("producer") or "").strip() or "—")
         for lbl in (self.lbl_creator, self.lbl_producer):
             lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
             lbl.setWordWrap(True)

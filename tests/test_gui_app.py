@@ -7091,6 +7091,20 @@ def test_find_replace_dialog_swap_button_swaps_inputs(qtbot):
     assert dlg.lbl_status.text() == ""
 
 
+def test_metadata_dialog_guards_non_dict_meta(qtbot):
+    from app.ui.dialogs import MetadataDialog
+
+    for bad in (None, "invalid", 123, ["a"]):
+        dlg = MetadataDialog(bad)  # type: ignore[arg-type]
+        qtbot.addWidget(dlg)
+        assert dlg.title.text() == ""
+        assert dlg.author.text() == ""
+        assert dlg.subject.text() == ""
+        assert dlg.keywords.text() == ""
+        assert dlg.lbl_creator.text() == "—"
+        assert dlg.lbl_producer.text() == "—"
+
+
 
 
 
