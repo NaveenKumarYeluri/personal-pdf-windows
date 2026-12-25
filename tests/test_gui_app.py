@@ -7193,6 +7193,23 @@ def test_sidebar_filter_updates_match_count_tooltip(qtbot):
     assert edit.toolTip() == ""
 
 
+def test_split_dialog_reset_button_restores_defaults(qtbot):
+    from app.ui.dialogs import SplitDialog
+
+    dlg = SplitDialog(6, doc_name="report.pdf")
+    qtbot.addWidget(dlg)
+    assert dlg.ranges_input.isClearButtonEnabled()
+    dlg.ranges_input.setText("1-2, 5")
+    dlg.rb_every_n.setChecked(True)
+    dlg.every_n_spin.setValue(3)
+
+    dlg.btn_reset.click()
+    assert dlg.rb_ranges.isChecked()
+    assert dlg.ranges_input.text() == ""
+    assert dlg.every_n_spin.value() == 1
+    assert dlg.lbl_output_preview.text() == ""
+
+
 
 
 

@@ -1255,6 +1255,7 @@ class SplitDialog(QDialog):
         self.rb_ranges.setChecked(True)
         self.ranges_input = QLineEdit()
         self.ranges_input.setPlaceholderText("e.g. 1-3, 5, 7-10")
+        self.ranges_input.setClearButtonEnabled(True)
 
         self.rb_every_n = QRadioButton("Split every N pages:")
         self.every_n_spin = QSpinBox()
@@ -1283,7 +1284,19 @@ class SplitDialog(QDialog):
         self.lbl_output_preview.setStyleSheet("font-size: 11px; color: #64748b;")
         form.addRow(self.lbl_output_preview)
 
-        form.addRow(_make_ok_cancel_buttons(self._validate_and_accept, self.reject, "Split & Save"))
+        btns = _make_ok_cancel_buttons(self._validate_and_accept, self.reject, "Split & Save")
+        self.btn_reset = QPushButton("Reset")
+        self.btn_reset.setToolTip("Reset to custom page ranges mode and clear inputs")
+        self.btn_reset.clicked.connect(self._reset_inputs)
+        btns.addButton(self.btn_reset, QDialogButtonBox.ResetRole)
+        form.addRow(btns)
+        self._update_range_feedback()
+
+    def _reset_inputs(self) -> None:
+        self.rb_ranges.setChecked(True)
+        self.ranges_input.clear()
+        self.every_n_spin.setValue(1)
+        self.ranges_input.setFocus()
         self._update_range_feedback()
 
     def _update_range_feedback(self) -> None:
