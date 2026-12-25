@@ -6,15 +6,21 @@ Living tracker of fixed/open bugs and added/planned features so future sessions 
 
 ## Open Bugs
 
-- [ ] **BUG-033** `app/ui/dialogs.py` (`WatermarkDialog`, `StampPropertiesDialog`, `OverlayTransformDialog`): Guard `font_size`, `opacity_pct`, `pos_x`, `pos_y`, `width_pt`, and `height_pt` against `bool`, `None`, and non-finite floats if constructed with untyped values.
+- [ ] **BUG-038** `app/core/ligatures.py` (`heal_pdf_text`): Guard non-string truthy inputs (e.g. `123`) so `_TRIGGER_RE.search(text)` does not raise `TypeError`.
+- [ ] **BUG-039** `app/ui/dialogs.py` (`MetadataDialog.__init__`): Guard `meta=None` / non-dict values before calling `meta.get(...)`.
 
 ## Planned Features
 
-- [ ] **FEAT-030** `app/ui/dialogs.py` (`StampPropertiesDialog`): Add a `Reset Defaults` button matching `WatermarkDialog`.
-- [ ] **FEAT-031** `app/ui/dialogs.py` (`BatesDialog`): Add a `Reset Defaults` button restoring default format, position, size, and color.
+- [ ] **FEAT-035** `app/ui/dialogs.py` (`SplitDialog.__init__`): Remove redundant local `_clean_pdf_stem` import now that it is imported at module top level.
+- [ ] **FEAT-036** `app/ui/dialogs.py` (`FindReplaceDialog`): Sync `btn_swap` / `btn_clear` enabled states with whether `find_input` or `replace_input` contains text (keeping `btn_find` enabled for empty-query feedback).
 
 ## Fixed Bugs (Recent Commits)
 
+- `389aa2c` — `fix(print): reuse _clean_pdf_stem in PdfPrintDialog._on_print_clicked` (**BUG-037**)
+- `b5d9934` — `fix(export): validate page_idx and non-string fmt in export_page_image` (**BUG-036**)
+- `0820553` — `fix(security): guard non-string password in encrypt_pdf_aes256` (**BUG-035**)
+- `bd7fa83` — `fix(bates): guard non-string fmt_str and prefix in format_bates_label` (**BUG-034**)
+- `88e945a` — `fix(dialogs): guard untyped numeric values in Watermark/Stamp/Overlay dialogs` (**BUG-033**)
 - `5ab98dd` — `fix(split): guard non-string range_str in parse_page_ranges` (**BUG-032**)
 - `13dbae4` — `fix(split): guard non-string base_name in _clean_pdf_stem` (**BUG-031**)
 - `6969511` — `fix(signature): guard non-string name and color_hex in render_typed_signature_png` (**BUG-030**)
@@ -72,6 +78,11 @@ Living tracker of fixed/open bugs and added/planned features so future sessions 
 
 ## Added Features (Recent Commits)
 
+- `1d73622` — `feat(find-replace): add Swap button to FindReplaceDialog` (**FEAT-034**)
+- `9e4214f` — `feat(overlay): add Reset Defaults button in OverlayTransformDialog` (**FEAT-033**)
+- `561776b` — `feat(metadata): add Reset Changes button in MetadataDialog` (**FEAT-032**)
+- `a301f26` — `feat(bates): add Reset Defaults button in BatesDialog` (**FEAT-031**)
+- `6f109df` — `feat(stamp): add Reset Defaults button in StampPropertiesDialog` (**FEAT-030**)
 - `8c36baa` — `feat(bates): show first and last page range preview in BatesDialog` (**FEAT-029**)
 - `b980056` — `feat(watermark): add Reset Defaults button in WatermarkDialog` (**FEAT-028**)
 - `691899f` — `feat(merge): add Reverse Order button to MergeDialog` (**FEAT-027**)
