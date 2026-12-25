@@ -1292,6 +1292,19 @@ def test_encrypt_pdf_aes256_guards_non_string_password():
             encrypt_pdf_aes256(sample, bad)  # type: ignore[arg-type]
 
 
+def test_export_page_image_validates_page_idx_and_non_string_fmt():
+    from app.core.document_ops import export_page_image
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    sample = create_sample_pdf_bytes()
+    for bad_idx in (True, False, 0.5, "0", None):
+        with pytest.raises(ValueError, match="Page index must be an integer"):
+            export_page_image(sample, bad_idx, dpi=72, fmt="png")  # type: ignore[arg-type]
+    for bad_fmt in (None, 123, ["png"]):
+        with pytest.raises(ValueError, match="Unsupported export image format"):
+            export_page_image(sample, 0, dpi=72, fmt=bad_fmt)  # type: ignore[arg-type]
+
+
 
 
 

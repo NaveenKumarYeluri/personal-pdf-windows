@@ -619,10 +619,12 @@ def export_page_image(
     pdf_bytes: bytes, page_idx: int, dpi: int = 200, fmt: str = "png"
 ) -> bytes:
     """Render a single PDF page to PNG or JPEG bytes."""
+    if isinstance(page_idx, bool) or not isinstance(page_idx, int):
+        raise ValueError("Page index must be an integer.")
     if isinstance(dpi, bool) or not isinstance(dpi, int) or dpi < 1:
         raise ValueError("Export DPI must be an integer of 1 or greater.")
     dpi_val = dpi
-    fmt_val = (fmt or "").strip().lower()
+    fmt_val = fmt.strip().lower() if isinstance(fmt, str) else ""
     if fmt_val not in ("png", "jpg", "jpeg"):
         raise ValueError(f"Unsupported export image format: {fmt!r}. Use 'png', 'jpg', or 'jpeg'.")
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
