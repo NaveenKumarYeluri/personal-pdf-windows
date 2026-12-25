@@ -7135,6 +7135,20 @@ def test_selection_bar_pick_color_guards_invalid_hex(qtbot, monkeypatch):
     assert len(seen) == 1 and seen[0].isValid() and seen[0].name() == "#000000"
 
 
+def test_sidebar_filter_list_widget_guards_non_string_query(qtbot):
+    from PySide6.QtWidgets import QListWidget
+    from app.ui.sidebar import SidebarPanel
+
+    lw = QListWidget()
+    qtbot.addWidget(lw)
+    lw.addItems(["Alpha", "Beta"])
+    for bad in (None, 123, ["a"]):
+        SidebarPanel._filter_list_widget(lw, bad)  # type: ignore[arg-type]
+        assert not lw.item(0).isHidden() and not lw.item(1).isHidden()
+    SidebarPanel._filter_list_widget(lw, "alp")
+    assert not lw.item(0).isHidden() and lw.item(1).isHidden()
+
+
 
 
 

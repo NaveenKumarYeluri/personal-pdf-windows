@@ -169,7 +169,7 @@ class SidebarPanel(QFrame):
 
     @staticmethod
     def _filter_list_widget(lw: QListWidget, query: str) -> None:
-        needle = (query or "").strip().lower()
+        needle = query.strip().lower() if isinstance(query, str) else ""
         for i in range(lw.count()):
             item = lw.item(i)
             if item.flags() == Qt.NoItemFlags:
