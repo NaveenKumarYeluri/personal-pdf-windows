@@ -1257,6 +1257,15 @@ def test_render_typed_signature_guards_non_string_args():
     assert png.startswith(b"\x89PNG\r\n\x1a\n")
 
 
+def test_clean_pdf_stem_guards_non_string():
+    from app.core.document_ops import _clean_pdf_stem
+
+    for bad in (None, 42, ["a.pdf"], {"name": "a"}):
+        assert _clean_pdf_stem(bad) == "document"  # type: ignore[arg-type]
+    assert _clean_pdf_stem("report.PDF") == "report"
+
+
+
 
 
 
