@@ -1077,6 +1077,18 @@ def test_export_page_image_validates_format():
     assert png_bytes.startswith(b"\x89PNG\r\n\x1a\n")
 
 
+def test_split_pdf_every_n_validates_integer_argument():
+    from app.core.document_ops import split_pdf_every_n
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    for bad in (0, -2, True, False, 1.5, "2"):
+        with pytest.raises(ValueError, match="integer of 1 or greater"):
+            split_pdf_every_n(raw, pages_per_file=bad)  # type: ignore[arg-type]
+    assert len(split_pdf_every_n(raw, pages_per_file=1)) == 2
+
+
+
 
 
 

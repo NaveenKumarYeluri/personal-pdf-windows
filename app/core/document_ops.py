@@ -127,9 +127,9 @@ def split_pdf_every_n(
     pdf_bytes: bytes, pages_per_file: int = 1, base_name: str = "document"
 ) -> list[tuple[str, bytes]]:
     """Split PDF into consecutive chunks of at most pages_per_file pages each."""
-    n = int(pages_per_file)
-    if n < 1:
-        raise ValueError("Pages per split file must be 1 or greater.")
+    if isinstance(pages_per_file, bool) or not isinstance(pages_per_file, int) or pages_per_file < 1:
+        raise ValueError("Pages per split file must be an integer of 1 or greater.")
+    n = pages_per_file
     src = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     try:
         total_pages = len(src)
