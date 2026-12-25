@@ -6423,6 +6423,24 @@ def test_reload_tab_from_disk_restores_clamped_page(qtbot, tmp_path):
     assert tab.current_page == 0
 
 
+def test_close_tabs_left_and_right_guard_invalid_indices(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.new_blank_pdf()
+    win.load_sample_pdf()
+    assert win.tabs.count() == 2
+
+    win._close_tabs_to_right(-1)
+    assert win.tabs.count() == 2
+    win._close_tabs_to_right(99)
+    assert win.tabs.count() == 2
+    win._close_tabs_to_left(-1)
+    assert win.tabs.count() == 2
+    win._close_tabs_to_left(99)
+    assert win.tabs.count() == 2
+
+
+
 
 
 

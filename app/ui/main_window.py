@@ -1473,6 +1473,9 @@ class MainWindow(QMainWindow):
             self.status_bar.showMessage(f"Closed {closed} other {lbl}")
 
     def _close_tabs_to_left(self, idx: int) -> None:
+        count = self.tabs.count()
+        if not (0 < idx < count):
+            return
         closed = 0
         for i in range(idx - 1, -1, -1):
             if not self._request_close_tab(i):
@@ -1483,8 +1486,11 @@ class MainWindow(QMainWindow):
             self.status_bar.showMessage(f"Closed {closed} {lbl} to the left")
 
     def _close_tabs_to_right(self, idx: int) -> None:
+        count = self.tabs.count()
+        if not (0 <= idx < count - 1):
+            return
         closed = 0
-        for i in range(self.tabs.count() - 1, idx, -1):
+        for i in range(count - 1, idx, -1):
             if not self._request_close_tab(i):
                 break
             closed += 1
