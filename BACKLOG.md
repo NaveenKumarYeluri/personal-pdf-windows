@@ -6,14 +6,21 @@ Living tracker of fixed/open bugs and added/planned features so future sessions 
 
 ## Open Bugs
 
-- [ ] **BUG-023** `app/ui/main_window.py` (`open_split`): Pass `doc_name=tab.engine.name` to `SplitDialog(...)` so the output filename preview matches the open document instead of defaulting to `"document"`.
+- [ ] **BUG-028** `app/ui/dialogs.py` (`BatesDialog.__init__`): Guard `start_number` and `font_size` against `bool`, `None`, and non-numeric values by reusing `normalize_bates_config`.
+- [ ] **BUG-029** `app/core/document_ops.py` (`_hex_to_rgb01`): Guard non-string inputs cleanly so callers passing non-strings fall back to `(0.0, 0.0, 0.0)` instead of raising `AttributeError`.
 
 ## Planned Features
 
-- [ ] **FEAT-020** `app/ui/dialogs.py` (`StampPropertiesDialog`): Add a live spec summary label (font, size, angle, opacity) matching `WatermarkDialog`.
+- [ ] **FEAT-025** `app/ui/dialogs.py` (`BatesDialog`): Add a compact spec summary (`position • font_size pt • color`) alongside the Bates label preview.
+- [ ] **FEAT-026** `app/ui/dialogs.py` (`MetadataDialog`): Add a live status line showing whether any metadata field has unsaved edits relative to the opened values.
 
 ## Fixed Bugs (Recent Commits)
 
+- `8bbcf5c` — `fix(icons): guard invalid size and color strings in make_icon` (**BUG-027**)
+- `c875536` — `fix(signature): guard invalid threshold values in extract_signature_ink_bytes` (**BUG-026**)
+- `8ec69b4` — `fix(dialogs): guard non-finite and invalid values in _norm_dialog_angle` (**BUG-025**)
+- `c69f24f` — `fix(bates): guard bool and invalid numeric fields in normalize_bates_config` (**BUG-024**)
+- `6de7353` — `fix(split): pass open document name to SplitDialog for filename preview` (**BUG-023**)
 - `aeeb497` — `fix(organize): skip malformed TOC entries in organize_pages` (**BUG-022**)
 - `8ddfe47` — `fix(split): skip malformed TOC entries in _remap_toc_for_page_range` (**BUG-021**)
 - `b02fb4e` — `fix(merge): clamp outline page numbers to each source PDF bounds` (**BUG-020**)
@@ -61,6 +68,11 @@ Living tracker of fixed/open bugs and added/planned features so future sessions 
 
 ## Added Features (Recent Commits)
 
+- `719b60a` — `feat(protect): add live password strength indicator in ProtectDialog` (**FEAT-024**)
+- `97e4053` — `feat(pages): navigate to newly inserted blank page with status message` (**FEAT-023**)
+- `c872d77` — `feat(metadata): add Clear All Fields button in MetadataDialog` (**FEAT-022**)
+- `9a73606` — `feat(overlay): add live transform summary in OverlayTransformDialog` (**FEAT-021**)
+- `6b2507b` — `feat(stamp): add live spec summary label in StampPropertiesDialog` (**FEAT-020**)
 - `0345ab6` — `feat(watermark): add live spec summary label in WatermarkDialog` (**FEAT-019**)
 - `1ce989d` — `feat(split): show sample first output filename preview in SplitDialog` (**FEAT-018**)
 - `df8e2a9` — `feat(merge): add Clear All button to MergeDialog` (**FEAT-017**)
