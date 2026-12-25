@@ -1305,6 +1305,15 @@ def test_export_page_image_validates_page_idx_and_non_string_fmt():
             export_page_image(sample, 0, dpi=72, fmt=bad_fmt)  # type: ignore[arg-type]
 
 
+def test_heal_pdf_text_guards_non_string_inputs():
+    from app.core.ligatures import heal_pdf_text
+
+    assert heal_pdf_text(None) is None  # type: ignore[arg-type]
+    assert heal_pdf_text(123) == 123  # type: ignore[arg-type]
+    assert heal_pdf_text("") == ""
+    assert heal_pdf_text("\ufb01le") == "file"
+
+
 
 
 

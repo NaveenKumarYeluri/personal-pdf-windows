@@ -89,7 +89,7 @@ _TRIGGER_RE = re.compile(r"[\ufffd\x00\x1f\x7f\?\xa0\u014c\u014d\u019f\u01ab\uFB
 
 def heal_pdf_text(text: str) -> str:
     """Repair PDF ligatures and broken CMap replacement characters in extracted text."""
-    if not text:
+    if not isinstance(text, str) or not text:
         return text
 
     if not _TRIGGER_RE.search(text):
