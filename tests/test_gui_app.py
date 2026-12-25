@@ -6720,6 +6720,17 @@ def test_open_split_passes_active_doc_name_to_split_dialog(qtbot, monkeypatch):
     assert seen["preview"] == "First output: Sample_Document_page_1.pdf"
 
 
+def test_norm_dialog_angle_guards_invalid_values():
+    from app.ui.dialogs import _norm_dialog_angle
+
+    for bad in (float("nan"), float("inf"), float("-inf"), True, False, "bad"):
+        assert _norm_dialog_angle(bad) == 0
+    assert _norm_dialog_angle(180) == 180
+    assert _norm_dialog_angle(-180) == -180
+    assert _norm_dialog_angle(270) == -90
+
+
+
 
 
 

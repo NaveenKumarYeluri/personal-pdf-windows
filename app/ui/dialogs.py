@@ -759,9 +759,17 @@ def _style_color_swatch_btn(btn: QPushButton, color_hex: str) -> None:
 
 
 def _norm_dialog_angle(angle: float) -> int:
-    norm = ((float(angle) + 180.0) % 360.0) - 180.0
+    if isinstance(angle, bool):
+        return 0
+    try:
+        num = float(angle)
+    except (TypeError, ValueError):
+        return 0
+    if not math.isfinite(num):
+        return 0
+    norm = ((num + 180.0) % 360.0) - 180.0
     val = int(round(norm))
-    return 180 if val == -180 and float(angle) > 0 else val
+    return 180 if val == -180 and num > 0 else val
 
 
 class WatermarkDialog(QDialog):
