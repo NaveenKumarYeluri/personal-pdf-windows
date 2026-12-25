@@ -960,7 +960,22 @@ class StampPropertiesDialog(QDialog):
         form.addRow("Center Position:", pos_row)
         form.addRow("Box Size:", dim_row)
 
+        self.lbl_summary = QLabel()
+        self.lbl_summary.setStyleSheet("font-size: 11px; color: #64748b;")
+        form.addRow("Summary:", self.lbl_summary)
+        self.font_combo.currentTextChanged.connect(self._update_summary)
+        self.size.valueChanged.connect(self._update_summary)
+        self.angle.valueChanged.connect(self._update_summary)
+        self.opacity.valueChanged.connect(self._update_summary)
+        self._update_summary()
+
         form.addRow(_make_ok_cancel_buttons(self.accept, self.reject))
+
+    def _update_summary(self, *_args) -> None:
+        self.lbl_summary.setText(
+            f"{self.font_combo.currentText()} • {self.size.value()} pt • "
+            f"{self.angle.value()}° • {self.opacity.value()}% opacity"
+        )
 
     def _pick_col(self) -> None:
         c = QColorDialog.getColor(_safe_qcolor(self.color_hex), self, "Stamp Color")

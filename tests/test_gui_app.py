@@ -6740,6 +6740,20 @@ def test_make_icon_guards_invalid_size_and_color(qtbot):
     assert not icon_bool.isNull()
 
 
+def test_stamp_properties_dialog_live_summary_updates(qtbot):
+    from app.ui.dialogs import StampPropertiesDialog
+
+    dlg = StampPropertiesDialog(font_family="Arial", font_size=18, angle=-8, opacity_pct=85)
+    qtbot.addWidget(dlg)
+    assert dlg.lbl_summary.text() == "Arial • 18 pt • -8° • 85% opacity"
+
+    dlg.size.setValue(24)
+    dlg.angle.setValue(15)
+    dlg.opacity.setValue(60)
+    assert dlg.lbl_summary.text() == "Arial • 24 pt • 15° • 60% opacity"
+
+
+
 
 
 
