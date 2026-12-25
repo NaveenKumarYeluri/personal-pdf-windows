@@ -1196,6 +1196,26 @@ def test_remap_toc_skips_malformed_entries():
     assert _remap_toc_for_page_range(raw, 0, 2) == [[1, "Good", 2]]
 
 
+def test_organize_pages_skips_malformed_toc_entries(monkeypatch):
+    from app.core.document_ops import PageOp, organize_pages
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    monkeypatch.setattr(
+        pymupdf.Document,
+        "get_toc",
+        lambda self, simple=True: [[1], [1, "Bad", "nope"], [1, "Valid", 2]],
+    )
+    out = organize_pages(raw, [PageOp(1), PageOp(0)])
+    monkeypatch.undo()
+    doc = pymupdf.open(stream=out, filetype="pdf")
+    try:
+        assert doc.get_toc(simple=True) == [[1, "Valid", 1]]
+    finally:
+        doc.close()
+
+
+
 
 
 

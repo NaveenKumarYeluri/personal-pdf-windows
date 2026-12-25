@@ -232,11 +232,16 @@ def organize_pages(pdf_bytes: bytes, operations: list[PageOp]) -> bytes:
             remapped_toc: list[list] = []
             prev_lvl = 0
             for item in old_toc:
-                lvl, title, p1 = int(item[0]), item[1], int(item[2])
+                if not isinstance(item, (list, tuple)) or len(item) < 3:
+                    continue
+                try:
+                    lvl, p1 = int(item[0]), int(item[2])
+                except (TypeError, ValueError):
+                    continue
                 if p1 not in old_to_new:
                     continue
                 safe_lvl = 1 if prev_lvl == 0 else max(1, min(lvl, prev_lvl + 1))
-                remapped_toc.append([safe_lvl, title, old_to_new[p1]])
+                remapped_toc.append([safe_lvl, str(item[1]), old_to_new[p1]])
                 prev_lvl = safe_lvl
             if remapped_toc:
                 out_doc.set_toc(remapped_toc)
