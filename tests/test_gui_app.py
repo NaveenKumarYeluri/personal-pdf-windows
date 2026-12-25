@@ -6730,6 +6730,17 @@ def test_norm_dialog_angle_guards_invalid_values():
     assert _norm_dialog_angle(270) == -90
 
 
+def test_make_icon_guards_invalid_size_and_color(qtbot):
+    from app.ui.icons import make_icon
+
+    icon = make_icon("pages", color='"><script>', size=0)
+    assert not icon.isNull()
+    assert not icon.pixmap(18, 18).isNull()
+    icon_bool = make_icon("save", color="not-a-color", size=False)  # type: ignore[arg-type]
+    assert not icon_bool.isNull()
+
+
+
 
 
 

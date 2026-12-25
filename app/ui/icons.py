@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 
 from PySide6.QtCore import QByteArray, QRectF, QSize, Qt
-from PySide6.QtGui import QCursor, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QColor, QCursor, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
 _SVGS: dict[str, str] = {
@@ -48,16 +48,19 @@ _SVGS: dict[str, str] = {
 @lru_cache(maxsize=256)
 def make_icon(name: str, color: str = "#334155", size: int = 18) -> QIcon:
     """Render a crisp HiDPI SVG icon in the requested stroke color."""
+    safe_size = 18 if isinstance(size, bool) or not isinstance(size, int) or size < 1 else size
+    qcol = QColor(color or "#334155")
+    safe_color = qcol.name() if qcol.isValid() else "#334155"
     body = _SVGS.get(name, _SVGS["pages"])
     svg_xml = (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
-        f'width="{size}" height="{size}" fill="none" stroke="{color}" '
+        f'width="{safe_size}" height="{safe_size}" fill="none" stroke="{safe_color}" '
         f'stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">{body}</svg>'
     )
     renderer = QSvgRenderer(QByteArray(svg_xml.encode("utf-8")))
     icon = QIcon()
     for scale in (1, 2):
-        px = size * scale
+        px = safe_size * scale
         pm = QPixmap(QSize(px, px))
         pm.fill(Qt.transparent)
         p = QPainter(pm)
