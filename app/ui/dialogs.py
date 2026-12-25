@@ -2543,9 +2543,11 @@ class FindReplaceDialog(QDialog):
         self.btn_swap.clicked.connect(self._swap_inputs)
         self.btn_clear.clicked.connect(self._clear_inputs)
         self.btn_close.clicked.connect(self.close)
-        self.find_input.textChanged.connect(lambda _t: self.lbl_status.setText(""))
+        self.find_input.textChanged.connect(self._on_inputs_changed)
+        self.replace_input.textChanged.connect(self._sync_action_buttons)
         self.chk_case.toggled.connect(lambda _chk: self.lbl_status.setText(""))
         self.chk_word.toggled.connect(lambda _chk: self.lbl_status.setText(""))
+        self._sync_action_buttons()
         self.find_input.returnPressed.connect(self.btn_find.click)
         self.replace_input.returnPressed.connect(self.btn_replace.click)
         QShortcut(QKeySequence("F3"), self, activated=self.btn_find.click)
@@ -2566,6 +2568,15 @@ class FindReplaceDialog(QDialog):
             self,
             activated=lambda: (self.replace_input.setFocus(), self.replace_input.selectAll()),
         )
+
+    def _on_inputs_changed(self, _text: str = "") -> None:
+        self.lbl_status.setText("")
+        self._sync_action_buttons()
+
+    def _sync_action_buttons(self, _text: str = "") -> None:
+        has_any = bool(self.find_input.text() or self.replace_input.text())
+        self.btn_swap.setEnabled(has_any)
+        self.btn_clear.setEnabled(has_any)
 
     def _swap_inputs(self) -> None:
         find_txt = self.find_input.text()

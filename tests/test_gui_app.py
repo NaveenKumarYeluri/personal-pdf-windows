@@ -7158,6 +7158,25 @@ def test_split_dialog_guards_non_string_doc_name(qtbot):
     assert dlg.lbl_output_preview.text() == "First output: document_pages_1-2.pdf"
 
 
+def test_find_replace_dialog_syncs_swap_and_clear_buttons(qtbot):
+    from app.ui.dialogs import FindReplaceDialog
+
+    dlg = FindReplaceDialog()
+    qtbot.addWidget(dlg)
+    assert dlg.btn_find.isEnabled()
+    assert not dlg.btn_swap.isEnabled()
+    assert not dlg.btn_clear.isEnabled()
+
+    dlg.replace_input.setText("new")
+    assert dlg.btn_swap.isEnabled()
+    assert dlg.btn_clear.isEnabled()
+
+    dlg.btn_clear.click()
+    assert not dlg.btn_swap.isEnabled()
+    assert not dlg.btn_clear.isEnabled()
+    assert dlg.btn_find.isEnabled()
+
+
 
 
 
