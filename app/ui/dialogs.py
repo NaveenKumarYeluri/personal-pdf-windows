@@ -1168,6 +1168,10 @@ class BatesDialog(QDialog):
         self._update_summary()
 
         btns = _make_ok_cancel_buttons(self.accept, self.reject, ok_text="Update Bates" if config else None)
+        self.btn_reset = QPushButton("Reset Defaults")
+        self.btn_reset.setToolTip("Restore default prefix, start number, format, position, font size, and color")
+        self.btn_reset.clicked.connect(self._reset_defaults)
+        btns.addButton(self.btn_reset, QDialogButtonBox.ResetRole)
         if config is not None:
             self.btn_remove = QPushButton("Remove Bates")
             self.btn_remove.clicked.connect(self._on_remove_clicked)
@@ -1175,6 +1179,17 @@ class BatesDialog(QDialog):
         else:
             self.btn_remove = None
         form.addRow(btns)
+
+    def _reset_defaults(self) -> None:
+        self.prefix.clear()
+        self.start.setValue(1)
+        self.fmt.setCurrentText("Page {page} of {total}")
+        self.pos.setCurrentText("bottom-center")
+        self.font_size.setValue(10)
+        self.color_hex = "#333333"
+        _style_color_swatch_btn(self.btn_col, self.color_hex)
+        self._update_preview()
+        self._update_summary()
 
     def _update_preview(self) -> None:
         start_num = self.start.value()

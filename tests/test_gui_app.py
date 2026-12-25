@@ -7013,6 +7013,35 @@ def test_stamp_properties_dialog_reset_defaults_restores_values(qtbot):
     assert dlg.lbl_summary.text() == "Arial • 18 pt • -8° • 85% opacity"
 
 
+def test_bates_dialog_reset_defaults_restores_values(qtbot):
+    from app.ui.dialogs import BatesDialog
+
+    dlg = BatesDialog(
+        total_pages=5,
+        config={
+            "prefix": "EX-",
+            "start_number": 12,
+            "fmt": "{page}",
+            "position": "top-right",
+            "font_size": 16,
+            "color_hex": "#ff0000",
+        },
+    )
+    qtbot.addWidget(dlg)
+    dlg.btn_reset.click()
+    assert dlg.get_config() == {
+        "prefix": "",
+        "start_number": 1,
+        "fmt": "Page {page} of {total}",
+        "position": "bottom-center",
+        "font_size": 10,
+        "color_hex": "#333333",
+    }
+    assert dlg.lbl_preview.text() == "Page 1 of 5"
+    assert dlg.lbl_range_preview.text() == "Page 1 of 5  …  Page 5 of 5"
+    assert dlg.lbl_summary.text() == "bottom-center • 10 pt • #333333"
+
+
 
 
 
