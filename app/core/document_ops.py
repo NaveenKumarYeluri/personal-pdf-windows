@@ -256,7 +256,9 @@ def organize_pages(pdf_bytes: bytes, operations: list[PageOp]) -> bytes:
 
 
 def _hex_to_rgb01(hex_color: str) -> tuple[float, float, float]:
-    clean = (hex_color or "").strip().lstrip("#")
+    if not isinstance(hex_color, str):
+        return (0.0, 0.0, 0.0)
+    clean = hex_color.strip().lstrip("#")
     if len(clean) == 3:
         clean = "".join(ch * 2 for ch in clean)
     if len(clean) != 6:

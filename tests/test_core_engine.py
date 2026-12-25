@@ -1242,6 +1242,15 @@ def test_extract_signature_ink_bytes_guards_invalid_threshold():
         assert out.startswith(b"\x89PNG\r\n\x1a\n")
 
 
+def test_hex_to_rgb01_guards_non_string_inputs():
+    from app.core.document_ops import _hex_to_rgb01
+
+    for bad in (None, 123, ["ff0000"], {"color": "#fff"}):
+        assert _hex_to_rgb01(bad) == (0.0, 0.0, 0.0)  # type: ignore[arg-type]
+    assert _hex_to_rgb01("#ff0000") == (1.0, 0.0, 0.0)
+
+
+
 
 
 
