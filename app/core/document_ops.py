@@ -345,6 +345,17 @@ BATES_OCG_NAME = "PersonalPDF_Bates"
 _BATES_CATALOG_KEY = "PersonalPDFBates"
 
 
+def _safe_bates_int(value: object, default: int) -> int:
+    if value is None or isinstance(value, bool):
+        return default
+    if isinstance(value, float) and not math.isfinite(value):
+        return default
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
 def normalize_bates_config(cfg: dict | None) -> dict | None:
     """Return canonical Bates numbering configuration dict, or None."""
     if not cfg:
@@ -352,9 +363,9 @@ def normalize_bates_config(cfg: dict | None) -> dict | None:
     return {
         "fmt": str(cfg.get("fmt") or "Page {page} of {total}"),
         "position": str(cfg.get("position") or "bottom-center"),
-        "start_number": max(1, int(cfg.get("start_number") if cfg.get("start_number") is not None else 1)),
+        "start_number": max(1, _safe_bates_int(cfg.get("start_number"), 1)),
         "prefix": str(cfg.get("prefix") or "").strip(),
-        "font_size": max(7, min(36, int(cfg.get("font_size") if cfg.get("font_size") is not None else 10))),
+        "font_size": max(7, min(36, _safe_bates_int(cfg.get("font_size"), 10))),
         "color_hex": str(cfg.get("color_hex") or "#333333"),
     }
 

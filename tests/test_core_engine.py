@@ -1215,6 +1215,18 @@ def test_organize_pages_skips_malformed_toc_entries(monkeypatch):
         doc.close()
 
 
+def test_normalize_bates_config_guards_bool_and_invalid_values():
+    from app.core.document_ops import normalize_bates_config
+
+    for bad_start, bad_size in ((True, False), ("abc", float("nan")), (float("inf"), "x")):
+        cfg = normalize_bates_config({"start_number": bad_start, "font_size": bad_size})
+        assert cfg["start_number"] == 1
+        assert cfg["font_size"] == 10
+    valid = normalize_bates_config({"start_number": 5, "font_size": 14})
+    assert valid["start_number"] == 5 and valid["font_size"] == 14
+
+
+
 
 
 
