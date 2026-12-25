@@ -6,16 +6,20 @@ Living tracker of fixed/open bugs and added/planned features so future sessions 
 
 ## Open Bugs
 
-- [ ] **BUG-028** `app/ui/dialogs.py` (`BatesDialog.__init__`): Guard `start_number` and `font_size` against `bool`, `None`, and non-numeric values by reusing `normalize_bates_config`.
-- [ ] **BUG-029** `app/core/document_ops.py` (`_hex_to_rgb01`): Guard non-string inputs cleanly so callers passing non-strings fall back to `(0.0, 0.0, 0.0)` instead of raising `AttributeError`.
+- [ ] **BUG-033** `app/ui/dialogs.py` (`WatermarkDialog`, `StampPropertiesDialog`, `OverlayTransformDialog`): Guard `font_size`, `opacity_pct`, `pos_x`, `pos_y`, `width_pt`, and `height_pt` against `bool`, `None`, and non-finite floats if constructed with untyped values.
 
 ## Planned Features
 
-- [ ] **FEAT-025** `app/ui/dialogs.py` (`BatesDialog`): Add a compact spec summary (`position • font_size pt • color`) alongside the Bates label preview.
-- [ ] **FEAT-026** `app/ui/dialogs.py` (`MetadataDialog`): Add a live status line showing whether any metadata field has unsaved edits relative to the opened values.
+- [ ] **FEAT-030** `app/ui/dialogs.py` (`StampPropertiesDialog`): Add a `Reset Defaults` button matching `WatermarkDialog`.
+- [ ] **FEAT-031** `app/ui/dialogs.py` (`BatesDialog`): Add a `Reset Defaults` button restoring default format, position, size, and color.
 
 ## Fixed Bugs (Recent Commits)
 
+- `5ab98dd` — `fix(split): guard non-string range_str in parse_page_ranges` (**BUG-032**)
+- `13dbae4` — `fix(split): guard non-string base_name in _clean_pdf_stem` (**BUG-031**)
+- `6969511` — `fix(signature): guard non-string name and color_hex in render_typed_signature_png` (**BUG-030**)
+- `a7349be` — `fix(color): guard non-string inputs in _hex_to_rgb01` (**BUG-029**)
+- `421f956` — `fix(bates): reuse normalize_bates_config in BatesDialog.__init__` (**BUG-028**)
 - `8bbcf5c` — `fix(icons): guard invalid size and color strings in make_icon` (**BUG-027**)
 - `c875536` — `fix(signature): guard invalid threshold values in extract_signature_ink_bytes` (**BUG-026**)
 - `8ec69b4` — `fix(dialogs): guard non-finite and invalid values in _norm_dialog_angle` (**BUG-025**)
@@ -68,6 +72,11 @@ Living tracker of fixed/open bugs and added/planned features so future sessions 
 
 ## Added Features (Recent Commits)
 
+- `8c36baa` — `feat(bates): show first and last page range preview in BatesDialog` (**FEAT-029**)
+- `b980056` — `feat(watermark): add Reset Defaults button in WatermarkDialog` (**FEAT-028**)
+- `691899f` — `feat(merge): add Reverse Order button to MergeDialog` (**FEAT-027**)
+- `1475300` — `feat(metadata): show live modified-field count in MetadataDialog` (**FEAT-026**)
+- `0271e4d` — `feat(bates): add compact spec summary label in BatesDialog` (**FEAT-025**)
 - `719b60a` — `feat(protect): add live password strength indicator in ProtectDialog` (**FEAT-024**)
 - `97e4053` — `feat(pages): navigate to newly inserted blank page with status message` (**FEAT-023**)
 - `c872d77` — `feat(metadata): add Clear All Fields button in MetadataDialog` (**FEAT-022**)
