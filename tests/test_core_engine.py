@@ -1156,6 +1156,15 @@ def test_parse_page_ranges_rejects_non_ascii_digits():
     assert parse_page_ranges("1-2, 5", 5) == [(1, 2), (5, 5)]
 
 
+def test_parse_page_ranges_rejects_bool_and_non_integer_total_pages():
+    from app.core.document_ops import parse_page_ranges
+
+    for bad in (0, -1, True, False, 2.5, "3"):
+        with pytest.raises(ValueError, match="contains no pages"):
+            parse_page_ranges("1", bad)  # type: ignore[arg-type]
+
+
+
 
 
 
