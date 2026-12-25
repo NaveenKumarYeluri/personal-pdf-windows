@@ -6,16 +6,20 @@ Living tracker of fixed/open bugs and added/planned features so future sessions 
 
 ## Open Bugs
 
-- [ ] **BUG-038** `app/core/ligatures.py` (`heal_pdf_text`): Guard non-string truthy inputs (e.g. `123`) so `_TRIGGER_RE.search(text)` does not raise `TypeError`.
-- [ ] **BUG-039** `app/ui/dialogs.py` (`MetadataDialog.__init__`): Guard `meta=None` / non-dict values before calling `meta.get(...)`.
+- [ ] **BUG-043** `app/ui/dialogs.py` (`SplitDialog.__init__`): Guard `total_pages` against `bool`, negative, and non-integer values before configuring `every_n_spin` and range validation.
 
 ## Planned Features
 
-- [ ] **FEAT-035** `app/ui/dialogs.py` (`SplitDialog.__init__`): Remove redundant local `_clean_pdf_stem` import now that it is imported at module top level.
-- [ ] **FEAT-036** `app/ui/dialogs.py` (`FindReplaceDialog`): Sync `btn_swap` / `btn_clear` enabled states with whether `find_input` or `replace_input` contains text (keeping `btn_find` enabled for empty-query feedback).
+- [ ] **FEAT-040** `app/ui/ribbon.py` (`_make_swatch_icon`, `SelectionPropertiesBar._pick_color`): Extract a tiny shared color fallback helper instead of repeating `QColor(...).isValid()` checks.
+- [ ] **FEAT-041** `app/ui/dialogs.py` (`OrganizerDialog`): Show selected-page count on the `Extract Selected` button label or tooltip when pages are selected.
 
 ## Fixed Bugs (Recent Commits)
 
+- `7ed29e4` — `fix(sidebar): guard non-string query in SidebarPanel._filter_list_widget` (**BUG-042**)
+- `73be7d4` — `fix(ribbon): fall back to black on invalid color in SelectionPropertiesBar._pick_color` (**BUG-041**)
+- `c32ee93` — `fix(ribbon): guard invalid values in _normalize_angle_deg` (**BUG-040**)
+- `e3f6b82` — `fix(metadata): guard non-dict meta in MetadataDialog.__init__` (**BUG-039**)
+- `ed85022` — `fix(ligatures): guard non-string inputs in heal_pdf_text` (**BUG-038**)
 - `389aa2c` — `fix(print): reuse _clean_pdf_stem in PdfPrintDialog._on_print_clicked` (**BUG-037**)
 - `b5d9934` — `fix(export): validate page_idx and non-string fmt in export_page_image` (**BUG-036**)
 - `0820553` — `fix(security): guard non-string password in encrypt_pdf_aes256` (**BUG-035**)
@@ -78,6 +82,11 @@ Living tracker of fixed/open bugs and added/planned features so future sessions 
 
 ## Added Features (Recent Commits)
 
+- `9edac49` — `feat(organizer): show pending rotated count on Reset Rot. button` (**FEAT-039**)
+- `bf81c50` — `feat(split): add Reset button and clear button in SplitDialog` (**FEAT-038**)
+- `f5bf94a` — `feat(sidebar): show live match count tooltip on filter boxes` (**FEAT-037**)
+- `af507db` — `feat(find-replace): sync Swap and Clear enabled states with inputs` (**FEAT-036**)
+- `eafa6a4` — `feat(split): drop redundant local import and verify non-string doc_name` (**FEAT-035**)
 - `1d73622` — `feat(find-replace): add Swap button to FindReplaceDialog` (**FEAT-034**)
 - `9e4214f` — `feat(overlay): add Reset Defaults button in OverlayTransformDialog` (**FEAT-033**)
 - `561776b` — `feat(metadata): add Reset Changes button in MetadataDialog` (**FEAT-032**)
