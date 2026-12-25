@@ -31,7 +31,7 @@ def parse_page_ranges(range_str: str, total_pages: int) -> list[tuple[int, int]]
     Validate and parse comma-separated 1-based page ranges like '1-3, 5, 7-10'.
     Raises ValueError on malformed or out-of-bounds input.
     """
-    if not range_str or not range_str.strip():
+    if not isinstance(range_str, str) or not range_str.strip():
         raise ValueError("Please enter page ranges (e.g. 1-2, 3-5).")
     if isinstance(total_pages, bool) or not isinstance(total_pages, int) or total_pages <= 0:
         raise ValueError("The PDF document contains no pages.")

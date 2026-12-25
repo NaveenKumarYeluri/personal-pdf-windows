@@ -1265,6 +1265,15 @@ def test_clean_pdf_stem_guards_non_string():
     assert _clean_pdf_stem("report.PDF") == "report"
 
 
+def test_parse_page_ranges_guards_non_string():
+    from app.core.document_ops import parse_page_ranges
+
+    for bad in (None, 123, ["1-2"]):
+        with pytest.raises(ValueError, match="Please enter page ranges"):
+            parse_page_ranges(bad, 5)  # type: ignore[arg-type]
+
+
+
 
 
 
