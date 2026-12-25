@@ -1552,12 +1552,23 @@ class MetadataDialog(QDialog):
         self.author = QLineEdit(str(meta.get("author") or ""))
         self.subject = QLineEdit(str(meta.get("subject") or ""))
         self.keywords = QLineEdit(str(meta.get("keywords") or ""))
+        self._orig_values = (
+            self.title.text(),
+            self.author.text(),
+            self.subject.text(),
+            self.keywords.text(),
+        )
         pages = QLabel(str(meta.get("pageCount") or 0))
         self.lbl_creator = QLabel(str(meta.get("creator") or "").strip() or "—")
         self.lbl_producer = QLabel(str(meta.get("producer") or "").strip() or "—")
         for lbl in (self.lbl_creator, self.lbl_producer):
             lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
             lbl.setWordWrap(True)
+
+        self.lbl_changes = QLabel()
+        self.lbl_changes.setStyleSheet("font-size: 11px; color: #64748b;")
+        for edit in (self.title, self.author, self.subject, self.keywords):
+            edit.textChanged.connect(self._update_changes_status)
 
         form.addRow("Title:", self.title)
         form.addRow("Author:", self.author)
@@ -1566,6 +1577,8 @@ class MetadataDialog(QDialog):
         form.addRow("Page Count:", pages)
         form.addRow("Creator:", self.lbl_creator)
         form.addRow("Producer:", self.lbl_producer)
+        form.addRow(self.lbl_changes)
+        self._update_changes_status()
 
         btns = _make_ok_cancel_buttons(self.accept, self.reject)
         self.btn_clear = QPushButton("Clear All Fields")
@@ -1573,6 +1586,22 @@ class MetadataDialog(QDialog):
         self.btn_clear.clicked.connect(self._clear_fields)
         btns.addButton(self.btn_clear, QDialogButtonBox.ResetRole)
         form.addRow(btns)
+
+    def _update_changes_status(self) -> None:
+        cur = (
+            self.title.text(),
+            self.author.text(),
+            self.subject.text(),
+            self.keywords.text(),
+        )
+        changed = sum(1 for a, b in zip(self._orig_values, cur) if a != b)
+        if changed == 0:
+            self.lbl_changes.setStyleSheet("font-size: 11px; color: #64748b;")
+            self.lbl_changes.setText("No changes")
+        else:
+            fld = "field" if changed == 1 else "fields"
+            self.lbl_changes.setStyleSheet("font-size: 11px; color: #d97706;")
+            self.lbl_changes.setText(f"{changed} {fld} modified")
 
     def _clear_fields(self) -> None:
         self.title.clear()

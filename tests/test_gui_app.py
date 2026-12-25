@@ -6849,6 +6849,25 @@ def test_bates_dialog_live_spec_summary_updates(qtbot):
     assert dlg.lbl_summary.text() == "bottom-left • 16 pt • #2563EB"
 
 
+def test_metadata_dialog_live_changes_status(qtbot):
+    from app.ui.dialogs import MetadataDialog
+
+    dlg = MetadataDialog({"title": "Doc", "author": "Bob", "subject": "", "keywords": "", "pageCount": 1})
+    qtbot.addWidget(dlg)
+    assert dlg.lbl_changes.text() == "No changes"
+
+    dlg.title.setText("Updated Doc")
+    assert dlg.lbl_changes.text() == "1 field modified"
+
+    dlg.author.setText("Carol")
+    assert dlg.lbl_changes.text() == "2 fields modified"
+
+    dlg.title.setText("Doc")
+    dlg.author.setText("Bob")
+    assert dlg.lbl_changes.text() == "No changes"
+
+
+
 
 
 
