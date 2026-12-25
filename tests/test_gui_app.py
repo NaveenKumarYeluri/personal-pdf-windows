@@ -6767,6 +6767,31 @@ def test_overlay_transform_dialog_live_summary_updates(qtbot):
     assert dlg.lbl_summary.text() == "45° • 75% opacity • 200×100 pt"
 
 
+def test_metadata_dialog_clear_all_fields_button(qtbot):
+    from app.ui.dialogs import MetadataDialog
+
+    dlg = MetadataDialog(
+        {
+            "title": "Report",
+            "author": "Alice",
+            "subject": "Q4",
+            "keywords": "finance",
+            "pageCount": 3,
+            "creator": "Word",
+            "producer": "PyMuPDF",
+        }
+    )
+    qtbot.addWidget(dlg)
+    dlg.btn_clear.click()
+    assert dlg.title.text() == ""
+    assert dlg.author.text() == ""
+    assert dlg.subject.text() == ""
+    assert dlg.keywords.text() == ""
+    assert dlg.lbl_creator.text() == "Word"
+    assert dlg.lbl_producer.text() == "PyMuPDF"
+
+
+
 
 
 
