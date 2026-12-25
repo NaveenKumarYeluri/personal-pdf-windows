@@ -7149,6 +7149,15 @@ def test_sidebar_filter_list_widget_guards_non_string_query(qtbot):
     assert not lw.item(0).isHidden() and lw.item(1).isHidden()
 
 
+def test_split_dialog_guards_non_string_doc_name(qtbot):
+    from app.ui.dialogs import SplitDialog
+
+    dlg = SplitDialog(5, doc_name=None)  # type: ignore[arg-type]
+    qtbot.addWidget(dlg)
+    dlg.ranges_input.setText("1-2, 4")
+    assert dlg.lbl_output_preview.text() == "First output: document_pages_1-2.pdf"
+
+
 
 
 

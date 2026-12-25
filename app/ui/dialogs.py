@@ -1248,8 +1248,6 @@ class SplitDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Split PDF Document")
         self.total_pages = total_pages
-        from app.core.document_ops import _clean_pdf_stem
-
         self._doc_stem = _clean_pdf_stem(doc_name)
         form = QFormLayout(self)
 
