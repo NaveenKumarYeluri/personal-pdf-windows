@@ -1101,10 +1101,13 @@ class BatesDialog(QDialog):
 
 
 class SplitDialog(QDialog):
-    def __init__(self, total_pages: int, parent: QWidget | None = None):
+    def __init__(self, total_pages: int, parent: QWidget | None = None, doc_name: str = "document"):
         super().__init__(parent)
         self.setWindowTitle("Split PDF Document")
         self.total_pages = total_pages
+        from app.core.document_ops import _clean_pdf_stem
+
+        self._doc_stem = _clean_pdf_stem(doc_name)
         form = QFormLayout(self)
 
         self.rb_ranges = QRadioButton("Split by custom page ranges:")
@@ -1135,6 +1138,9 @@ class SplitDialog(QDialog):
         form.addRow(self.rb_every_n, self.every_n_spin)
         form.addRow(hint)
         form.addRow(self.lbl_range_status)
+        self.lbl_output_preview = QLabel()
+        self.lbl_output_preview.setStyleSheet("font-size: 11px; color: #64748b;")
+        form.addRow(self.lbl_output_preview)
 
         form.addRow(_make_ok_cancel_buttons(self._validate_and_accept, self.reject, "Split & Save"))
         self._update_range_feedback()
@@ -1145,20 +1151,31 @@ class SplitDialog(QDialog):
             files = math.ceil(self.total_pages / max(1, n)) if self.total_pages > 0 else 0
             self.lbl_range_status.setStyleSheet("font-size: 11px; color: #16a34a;")
             self.lbl_range_status.setText(f"Will create {files} PDF file(s) ({n} page(s) per part).")
+            if self.total_pages > 0:
+                end1 = min(self.total_pages, n)
+                part_lbl = "page_1" if end1 == 1 else f"pages_1-{end1}"
+                self.lbl_output_preview.setText(f"First output: {self._doc_stem}_{part_lbl}.pdf")
+            else:
+                self.lbl_output_preview.setText("")
             return
         txt = self.ranges_input.text().strip()
         if not txt:
             self.lbl_range_status.setStyleSheet("font-size: 11px;")
             self.lbl_range_status.setText(f"Enter comma-separated ranges (1-{max(1, self.total_pages)}).")
+            self.lbl_output_preview.setText("")
             return
         try:
             parts = parse_page_ranges(txt, self.total_pages)
         except ValueError as err:
             self.lbl_range_status.setStyleSheet("font-size: 11px; color: #dc2626;")
             self.lbl_range_status.setText(str(err))
+            self.lbl_output_preview.setText("")
             return
         self.lbl_range_status.setStyleSheet("font-size: 11px; color: #16a34a;")
         self.lbl_range_status.setText(f"Valid: will create {len(parts)} PDF file(s).")
+        s0, e0 = parts[0]
+        part_lbl = f"page_{s0}" if s0 == e0 else f"pages_{s0}-{e0}"
+        self.lbl_output_preview.setText(f"First output: {self._doc_stem}_{part_lbl}.pdf")
 
     def is_every_n_mode(self) -> bool:
         return self.rb_every_n.isChecked()

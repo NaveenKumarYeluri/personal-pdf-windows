@@ -6672,6 +6672,22 @@ def test_merge_dialog_clear_all_button_empties_list(qtbot, tmp_path):
     assert dlg.lbl_summary.text() == "Add one or more PDF files to combine."
 
 
+def test_split_dialog_shows_first_output_filename_preview(qtbot):
+    from app.ui.dialogs import SplitDialog
+
+    dlg = SplitDialog(5, doc_name="Report.pdf")
+    qtbot.addWidget(dlg)
+    assert dlg.lbl_output_preview.text() == ""
+
+    dlg.ranges_input.setText("2-4, 5")
+    assert dlg.lbl_output_preview.text() == "First output: Report_pages_2-4.pdf"
+
+    dlg.rb_every_n.setChecked(True)
+    dlg.every_n_spin.setValue(2)
+    assert dlg.lbl_output_preview.text() == "First output: Report_pages_1-2.pdf"
+
+
+
 
 
 
