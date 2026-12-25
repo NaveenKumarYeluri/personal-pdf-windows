@@ -580,9 +580,9 @@ def encrypt_pdf_aes256(
     allow_copy: bool = True,
 ) -> bytes:
     """Password-protect a PDF using AES-256 encryption."""
-    pw = password or ""
-    if not pw.strip():
+    if not isinstance(password, str) or not password.strip():
         raise ValueError("A non-empty password is required to encrypt the PDF.")
+    pw = password
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     try:
         perms = pymupdf.PDF_PERM_ACCESSIBILITY

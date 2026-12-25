@@ -1282,6 +1282,16 @@ def test_format_bates_label_guards_non_string_args():
     assert format_bates_label("{page}/{total}", 3, 10, "REF") == "REF 3/10"
 
 
+def test_encrypt_pdf_aes256_guards_non_string_password():
+    from app.core.document_ops import encrypt_pdf_aes256
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    sample = create_sample_pdf_bytes()
+    for bad in (None, 12345, "   ", ["pw"]):
+        with pytest.raises(ValueError, match="non-empty password"):
+            encrypt_pdf_aes256(sample, bad)  # type: ignore[arg-type]
+
+
 
 
 
