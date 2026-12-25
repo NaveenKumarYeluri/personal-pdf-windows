@@ -169,17 +169,26 @@ def merge_pdfs(pdf_bytes_list: list[bytes]) -> bytes:
                 if part.needs_pass:
                     raise ValueError("Password-protected PDFs must be unlocked before combining.")
                 page_offset = len(merged)
+                part_len = len(part)
                 part_toc = part.get_toc(simple=True) or []
                 merged.insert_pdf(part)
             finally:
                 part.close()
+            if part_len <= 0:
+                continue
             prev_lvl = 0
             for item in part_toc:
                 if not isinstance(item, (list, tuple)) or len(item) < 3:
                     continue
-                lvl = max(1, int(item[0]))
+                try:
+                    raw_lvl = int(item[0])
+                    raw_p1 = int(item[2])
+                except (TypeError, ValueError):
+                    continue
+                lvl = max(1, raw_lvl)
                 lvl = 1 if prev_lvl == 0 else min(lvl, prev_lvl + 1)
-                combined_toc.append([lvl, str(item[1]), page_offset + max(1, int(item[2]))])
+                safe_p1 = min(max(1, raw_p1), part_len)
+                combined_toc.append([lvl, str(item[1]), page_offset + safe_p1])
                 prev_lvl = lvl
         if combined_toc:
             merged.set_toc(combined_toc)

@@ -1164,6 +1164,32 @@ def test_parse_page_ranges_rejects_bool_and_non_integer_total_pages():
             parse_page_ranges("1", bad)  # type: ignore[arg-type]
 
 
+def test_merge_pdfs_clamps_out_of_range_toc_entries(monkeypatch):
+    from app.core.document_ops import merge_pdfs
+    from app.core.pdf_engine import create_blank_pdf_bytes
+
+    p1 = create_blank_pdf_bytes()
+    p2 = create_blank_pdf_bytes()
+    orig_get_toc = pymupdf.Document.get_toc
+
+    calls = {"n": 0}
+
+    def _fake_get_toc(self, simple=True):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return [[1, "Past End", 99], [1, "Bad", "oops"]]
+        return orig_get_toc(self, simple=simple)
+
+    monkeypatch.setattr(pymupdf.Document, "get_toc", _fake_get_toc)
+    merged = merge_pdfs([p1, p2])
+    doc = pymupdf.open(stream=merged, filetype="pdf")
+    try:
+        assert doc.get_toc(simple=True) == [[1, "Past End", 1]]
+    finally:
+        doc.close()
+
+
+
 
 
 
