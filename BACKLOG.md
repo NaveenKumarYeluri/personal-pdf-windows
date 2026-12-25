@@ -6,16 +6,21 @@ Living tracker of fixed/open bugs and added/planned features so future sessions 
 
 ## Open Bugs
 
-- [ ] **BUG-013** `app/ui/main_window.py` (`MainWindow._on_link_clicked`): Check the boolean return value of `QDesktopServices.openUrl(url)` for external PDF links and show a status bar warning on failure.
+- [ ] **BUG-018** `app/core/document_ops.py` (`parse_page_ranges`): Use `re.ASCII` on digit regexes so non-ASCII Unicode digits are rejected cleanly.
+- [ ] **BUG-019** `app/core/document_ops.py` (`parse_page_ranges`): Reject `bool` / non-integer `total_pages`.
 
 ## Planned Features
 
-- [ ] **FEAT-006** `app/ui/sidebar.py` (`SidebarPanel`): Add a live filter box for searching items in the `Outline` and `Notes` tabs on long documents.
-- [ ] **FEAT-011** `app/ui/main_window.py` (`MainWindow._on_tab_context_menu`): Add `Save` / `Save As...` actions directly in the tab context menu.
-- [ ] **FEAT-012** `app/ui/dialogs.py` (`OrganizerDialog`): Add a `Reset Rotations` action to clear pending rotation deltas on selected pages.
+- [ ] **FEAT-015** `app/ui/dialogs.py` (`MergeDialog`): Display total combined file size in `_update_summary()` alongside document and page count.
+- [ ] **FEAT-016** `app/ui/dialogs.py` (`OrganizerDialog`): Show a concise keyboard shortcut hint (`Ctrl+I` invert, `Ctrl+D` duplicate, `Del` delete) in status tooltip/label.
 
 ## Fixed Bugs (Recent Commits)
 
+- `bd76f6b` — `fix(io): use unique temp file in write_bytes_atomic and guard cleanup` (**BUG-017**)
+- `ee7e32b` — `fix(metadata): normalize None values to empty strings in update_metadata` (**BUG-016**)
+- `05730aa` — `fix(watermark): guard non-finite opacity/angle and invalid font_size` (**BUG-015**)
+- `863fff9` — `fix(export): validate dpi strictly in export_page_image` (**BUG-014**)
+- `6d3a17d` — `fix(links): report status warning when opening external link fails` (**BUG-013**)
 - `39c6e21` — `fix(split): validate pages_per_file strictly in split_pdf_every_n` (**BUG-012**)
 - `d8cd99e` — `fix(tabs): report status warning when Open Containing Folder fails` (**BUG-011**)
 - `2070639` — `fix(tabs): guard invalid index in _close_tabs_to_left and _close_tabs_to_right` (**BUG-010**)
@@ -53,6 +58,11 @@ Living tracker of fixed/open bugs and added/planned features so future sessions 
 
 ## Added Features (Recent Commits)
 
+- `4452115` — `feat(merge): show file size and path tooltips on MergeDialog entries` (**FEAT-014**)
+- `b1d8dc9` — `feat(organizer): add Invert Selection shortcut (Ctrl+I)` (**FEAT-013**)
+- `769bc15` — `feat(sidebar): add live filter boxes to Outline and Notes tabs` (**FEAT-006**)
+- `1072a3d` — `feat(organizer): add Reset Rotations action for pending rotations` (**FEAT-012**)
+- `59c29ab` — `feat(tabs): add Save and Save As actions to tab context menu` (**FEAT-011**)
 - `6a1641d` — `feat(tabs): restore clamped page after Reload from Disk` (**FEAT-010**)
 - `5c5648e` — `feat(tabs): add Close Tabs to the Left to tab context menu` (**FEAT-009**)
 - `392122a` — `feat(print): show duplicate-page notice in custom print range status` (**FEAT-008**)
