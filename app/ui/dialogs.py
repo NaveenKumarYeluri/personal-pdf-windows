@@ -772,6 +772,18 @@ def _norm_dialog_angle(angle: float) -> int:
     return 180 if val == -180 and num > 0 else val
 
 
+def _safe_dialog_int(value: object, default: int) -> int:
+    if value is None or isinstance(value, bool):
+        return default
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return default
+    if not math.isfinite(num):
+        return default
+    return int(round(num))
+
+
 class WatermarkDialog(QDialog):
     def __init__(
         self,
@@ -804,7 +816,7 @@ class WatermarkDialog(QDialog):
 
         self.size = QSpinBox()
         self.size.setRange(10, 160)
-        self.size.setValue(int(round(font_size)))
+        self.size.setValue(_safe_dialog_int(font_size, 48))
         self.size.setSuffix(" pt")
 
         self.angle = QSpinBox()
@@ -814,7 +826,7 @@ class WatermarkDialog(QDialog):
 
         self.opacity = QSpinBox()
         self.opacity.setRange(5, 100)
-        self.opacity.setValue(int(round(opacity_pct)))
+        self.opacity.setValue(_safe_dialog_int(opacity_pct, 25))
         self.opacity.setSuffix("%")
 
         self.btn_col = QPushButton()
@@ -831,11 +843,11 @@ class WatermarkDialog(QDialog):
         if editing:
             self.pos_x = QSpinBox()
             self.pos_x.setRange(0, 5000)
-            self.pos_x.setValue(int(round(pos_x)))
+            self.pos_x.setValue(_safe_dialog_int(pos_x, 0))
             self.pos_x.setSuffix(" pt")
             self.pos_y = QSpinBox()
             self.pos_y.setRange(0, 5000)
-            self.pos_y.setValue(int(round(pos_y)))
+            self.pos_y.setValue(_safe_dialog_int(pos_y, 0))
             self.pos_y.setSuffix(" pt")
             pos_row = QHBoxLayout()
             pos_row.addWidget(QLabel("X:"))
@@ -906,7 +918,7 @@ class StampPropertiesDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Stamp Properties")
         self.color_hex = color_hex
-        self._orig_size = (int(round(width_pt)), int(round(height_pt)))
+        self._orig_size = (_safe_dialog_int(width_pt, 180), _safe_dialog_int(height_pt, 52))
         form = QFormLayout(self)
 
         self.txt = QLineEdit(text)
@@ -919,7 +931,7 @@ class StampPropertiesDialog(QDialog):
 
         self.size = QSpinBox()
         self.size.setRange(8, 140)
-        self.size.setValue(int(round(font_size)))
+        self.size.setValue(_safe_dialog_int(font_size, 18))
         self.size.setSuffix(" pt")
 
         self.angle = QSpinBox()
@@ -929,7 +941,7 @@ class StampPropertiesDialog(QDialog):
 
         self.opacity = QSpinBox()
         self.opacity.setRange(5, 100)
-        self.opacity.setValue(int(round(opacity_pct)))
+        self.opacity.setValue(_safe_dialog_int(opacity_pct, 85))
         self.opacity.setSuffix("%")
 
         self.btn_col = QPushButton()
@@ -938,11 +950,11 @@ class StampPropertiesDialog(QDialog):
 
         self.pos_x = QSpinBox()
         self.pos_x.setRange(0, 5000)
-        self.pos_x.setValue(int(round(pos_x)))
+        self.pos_x.setValue(_safe_dialog_int(pos_x, 0))
         self.pos_x.setSuffix(" pt")
         self.pos_y = QSpinBox()
         self.pos_y.setRange(0, 5000)
-        self.pos_y.setValue(int(round(pos_y)))
+        self.pos_y.setValue(_safe_dialog_int(pos_y, 0))
         self.pos_y.setSuffix(" pt")
         pos_row = QHBoxLayout()
         pos_row.addWidget(QLabel("X:"))
@@ -1022,16 +1034,16 @@ class OverlayTransformDialog(QDialog):
 
         self.opacity = QSpinBox()
         self.opacity.setRange(5, 100)
-        self.opacity.setValue(int(round(opacity_pct)))
+        self.opacity.setValue(_safe_dialog_int(opacity_pct, 100))
         self.opacity.setSuffix("%")
 
         self.pos_x = QSpinBox()
         self.pos_x.setRange(0, 5000)
-        self.pos_x.setValue(int(round(pos_x)))
+        self.pos_x.setValue(_safe_dialog_int(pos_x, 0))
         self.pos_x.setSuffix(" pt")
         self.pos_y = QSpinBox()
         self.pos_y.setRange(0, 5000)
-        self.pos_y.setValue(int(round(pos_y)))
+        self.pos_y.setValue(_safe_dialog_int(pos_y, 0))
         self.pos_y.setSuffix(" pt")
         pos_row = QHBoxLayout()
         pos_row.addWidget(QLabel("X:"))
@@ -1041,11 +1053,11 @@ class OverlayTransformDialog(QDialog):
 
         self.box_w = QSpinBox()
         self.box_w.setRange(20, 3000)
-        self.box_w.setValue(max(20, int(round(width_pt))))
+        self.box_w.setValue(max(20, _safe_dialog_int(width_pt, 120)))
         self.box_w.setSuffix(" pt")
         self.box_h = QSpinBox()
         self.box_h.setRange(16, 3000)
-        self.box_h.setValue(max(16, int(round(height_pt))))
+        self.box_h.setValue(max(16, _safe_dialog_int(height_pt, 80)))
         self.box_h.setSuffix(" pt")
         dim_row = QHBoxLayout()
         dim_row.addWidget(QLabel("W:"))

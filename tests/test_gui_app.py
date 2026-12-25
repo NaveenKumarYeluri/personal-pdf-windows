@@ -6917,6 +6917,53 @@ def test_bates_dialog_shows_first_and_last_range_preview(qtbot):
     assert dlg5.lbl_range_preview.text() == "DOC- Page 10 of 14  …  DOC- Page 14 of 14"
 
 
+def test_dialogs_guard_untyped_numeric_inputs(qtbot):
+    from app.ui.dialogs import OverlayTransformDialog, StampPropertiesDialog, WatermarkDialog
+
+    wm = WatermarkDialog(
+        editing=True,
+        font_size=float("nan"),  # type: ignore[arg-type]
+        opacity_pct=True,  # type: ignore[arg-type]
+        pos_x=None,  # type: ignore[arg-type]
+        pos_y=float("inf"),  # type: ignore[arg-type]
+    )
+    qtbot.addWidget(wm)
+    assert wm.size.value() == 48
+    assert wm.opacity.value() == 25
+    assert wm.pos_x.value() == 0
+    assert wm.pos_y.value() == 0
+
+    sp = StampPropertiesDialog(
+        font_size=False,  # type: ignore[arg-type]
+        opacity_pct=float("nan"),  # type: ignore[arg-type]
+        pos_x="bad",  # type: ignore[arg-type]
+        pos_y=None,  # type: ignore[arg-type]
+        width_pt=float("inf"),  # type: ignore[arg-type]
+        height_pt=True,  # type: ignore[arg-type]
+    )
+    qtbot.addWidget(sp)
+    assert sp.size.value() == 18
+    assert sp.opacity.value() == 85
+    assert sp.pos_x.value() == 0
+    assert sp.pos_y.value() == 0
+    assert sp.box_w.value() == 180
+    assert sp.box_h.value() == 52
+
+    ov = OverlayTransformDialog(
+        opacity_pct=None,  # type: ignore[arg-type]
+        pos_x=True,  # type: ignore[arg-type]
+        pos_y=float("nan"),  # type: ignore[arg-type]
+        width_pt="bad",  # type: ignore[arg-type]
+        height_pt=float("-inf"),  # type: ignore[arg-type]
+    )
+    qtbot.addWidget(ov)
+    assert ov.opacity.value() == 100
+    assert ov.pos_x.value() == 0
+    assert ov.pos_y.value() == 0
+    assert ov.box_w.value() == 120
+    assert ov.box_h.value() == 80
+
+
 
 
 
