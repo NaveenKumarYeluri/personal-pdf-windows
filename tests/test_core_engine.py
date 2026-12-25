@@ -1189,6 +1189,14 @@ def test_merge_pdfs_clamps_out_of_range_toc_entries(monkeypatch):
         doc.close()
 
 
+def test_remap_toc_skips_malformed_entries():
+    from app.core.document_ops import _remap_toc_for_page_range
+
+    raw = [[1, "BadPage", "x"], ["y", "BadLvl", 1], [1, "Good", 2], [2]]
+    assert _remap_toc_for_page_range(raw, 0, 2) == [[1, "Good", 2]]
+
+
+
 
 
 

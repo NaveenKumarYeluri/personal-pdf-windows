@@ -76,10 +76,14 @@ def _remap_toc_for_page_range(src_toc: list, start0: int, end0: int) -> list[lis
     for item in src_toc or []:
         if not isinstance(item, (list, tuple)) or len(item) < 3:
             continue
-        p1 = int(item[2])
+        try:
+            raw_lvl = int(item[0])
+            p1 = int(item[2])
+        except (TypeError, ValueError):
+            continue
         if not (start0 + 1 <= p1 <= end0 + 1):
             continue
-        lvl = max(1, int(item[0]))
+        lvl = max(1, raw_lvl)
         safe_lvl = 1 if prev_lvl == 0 else max(1, min(lvl, prev_lvl + 1))
         sub_toc.append([safe_lvl, str(item[1]), p1 - start0])
         prev_lvl = safe_lvl
