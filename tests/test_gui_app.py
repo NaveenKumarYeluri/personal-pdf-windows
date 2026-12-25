@@ -6753,6 +6753,21 @@ def test_stamp_properties_dialog_live_summary_updates(qtbot):
     assert dlg.lbl_summary.text() == "Arial • 24 pt • 15° • 60% opacity"
 
 
+def test_overlay_transform_dialog_live_summary_updates(qtbot):
+    from app.ui.dialogs import OverlayTransformDialog
+
+    dlg = OverlayTransformDialog(angle=0, opacity_pct=100, width_pt=120, height_pt=80)
+    qtbot.addWidget(dlg)
+    assert dlg.lbl_summary.text() == "0° • 100% opacity • 120×80 pt"
+
+    dlg.angle.setValue(45)
+    dlg.opacity.setValue(75)
+    dlg.box_w.setValue(200)
+    dlg.box_h.setValue(100)
+    assert dlg.lbl_summary.text() == "45° • 75% opacity • 200×100 pt"
+
+
+
 
 
 
