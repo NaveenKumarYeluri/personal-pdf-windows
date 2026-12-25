@@ -6867,6 +6867,31 @@ def test_metadata_dialog_live_changes_status(qtbot):
     assert dlg.lbl_changes.text() == "No changes"
 
 
+def test_merge_dialog_reverse_order_syncs_paths_and_counts(qtbot, tmp_path):
+    from app.core.pdf_engine import create_blank_pdf_bytes, create_sample_pdf_bytes
+    from app.ui.dialogs import MergeDialog
+
+    p1 = tmp_path / "one.pdf"
+    p1.write_bytes(create_blank_pdf_bytes())
+    p2 = tmp_path / "two.pdf"
+    p2.write_bytes(create_sample_pdf_bytes())
+
+    dlg = MergeDialog()
+    qtbot.addWidget(dlg)
+    assert not dlg.btn_reverse.isEnabled()
+
+    dlg.add_file_paths([str(p1), str(p2)], show_warnings=False)
+    assert dlg.btn_reverse.isEnabled()
+    assert dlg.file_paths == [str(p1), str(p2)]
+    assert dlg._page_counts == [1, 2]
+
+    dlg.btn_reverse.click()
+    assert dlg.file_paths == [str(p2), str(p1)]
+    assert dlg._page_counts == [2, 1]
+    assert "two.pdf" in dlg.list_widget.item(0).text()
+
+
+
 
 
 

@@ -1289,11 +1289,13 @@ class MergeDialog(QDialog):
         self.btn_up.clicked.connect(lambda: self._move(-1))
         self.btn_down = QPushButton("▼ Move Down")
         self.btn_down.clicked.connect(lambda: self._move(1))
+        self.btn_reverse = QPushButton("⇅ Reverse")
+        self.btn_reverse.clicked.connect(self._reverse_items)
         self.btn_rm = QPushButton("✕ Remove")
         self.btn_rm.clicked.connect(self._remove_selected)
         self.btn_clear = QPushButton("Clear All")
         self.btn_clear.clicked.connect(self._clear_all)
-        for b in (btn_add, self.btn_up, self.btn_down, self.btn_rm, self.btn_clear):
+        for b in (btn_add, self.btn_up, self.btn_down, self.btn_reverse, self.btn_rm, self.btn_clear):
             bar.addWidget(b)
         root.addLayout(bar)
 
@@ -1396,6 +1398,22 @@ class MergeDialog(QDialog):
         self._update_summary()
         self._sync_action_buttons()
 
+    def _reverse_items(self) -> None:
+        count = self.list_widget.count()
+        if count < 2:
+            return
+        sync_counts = len(self._page_counts) == len(self.file_paths)
+        cur_row = self.list_widget.currentRow()
+        items = [self.list_widget.takeItem(0) for _ in range(count)]
+        for it in reversed(items):
+            self.list_widget.addItem(it)
+        self.file_paths.reverse()
+        if sync_counts:
+            self._page_counts.reverse()
+        if 0 <= cur_row < count:
+            self.list_widget.setCurrentRow(count - 1 - cur_row)
+        self._sync_action_buttons()
+
     def _clear_all(self) -> None:
         self.list_widget.clear()
         self.file_paths.clear()
@@ -1408,6 +1426,7 @@ class MergeDialog(QDialog):
         count = self.list_widget.count()
         self.btn_up.setEnabled(row > 0)
         self.btn_down.setEnabled(0 <= row < count - 1)
+        self.btn_reverse.setEnabled(count >= 2)
         self.btn_rm.setEnabled(0 <= row < count)
         self.btn_clear.setEnabled(count > 0)
 
