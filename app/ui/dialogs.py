@@ -154,9 +154,15 @@ class OrganizerDialog(QDialog):
         )
         root.addWidget(self.grid)
 
+        status_row = QHBoxLayout()
         self.lbl_status = QLabel()
         self.lbl_status.setStyleSheet("font-size: 11px;")
-        root.addWidget(self.lbl_status)
+        self.lbl_shortcuts = QLabel("Shortcuts: Ctrl+A All • Ctrl+I Invert • Ctrl+D Duplicate • Del Delete")
+        self.lbl_shortcuts.setStyleSheet("font-size: 11px; color: #64748b;")
+        status_row.addWidget(self.lbl_status)
+        status_row.addStretch()
+        status_row.addWidget(self.lbl_shortcuts)
+        root.addLayout(status_row)
         self.grid.itemSelectionChanged.connect(self._update_status)
 
         self._populate()

@@ -6640,6 +6640,18 @@ def test_merge_dialog_summary_includes_total_file_size(qtbot, tmp_path):
     assert ("KB" in summary or " B)" in summary or "MB" in summary)
 
 
+def test_organizer_dialog_shows_shortcut_hint_label(qtbot):
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import OrganizerDialog
+
+    dlg = OrganizerDialog(create_sample_pdf_bytes())
+    qtbot.addWidget(dlg)
+    assert dlg.lbl_status.text() == "2 page(s)"
+    hint = dlg.lbl_shortcuts.text()
+    assert "Ctrl+I" in hint and "Ctrl+D" in hint and "Del" in hint
+
+
+
 
 
 
