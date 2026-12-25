@@ -6837,6 +6837,19 @@ def test_bates_dialog_guards_invalid_config_values(qtbot):
     assert dlg._total_pages == 1
 
 
+def test_bates_dialog_live_spec_summary_updates(qtbot):
+    from app.ui.dialogs import BatesDialog
+
+    dlg = BatesDialog(config={"position": "top-right", "font_size": 12, "color_hex": "#2563eb"})
+    qtbot.addWidget(dlg)
+    assert dlg.lbl_summary.text() == "top-right • 12 pt • #2563EB"
+
+    dlg.pos.setCurrentText("bottom-left")
+    dlg.font_size.setValue(16)
+    assert dlg.lbl_summary.text() == "bottom-left • 16 pt • #2563EB"
+
+
+
 
 
 

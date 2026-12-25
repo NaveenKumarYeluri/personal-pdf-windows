@@ -1105,9 +1105,13 @@ class BatesDialog(QDialog):
 
         self.lbl_preview = QLabel()
         self.lbl_preview.setStyleSheet("font-size: 11px;")
+        self.lbl_summary = QLabel()
+        self.lbl_summary.setStyleSheet("font-size: 11px; color: #64748b;")
         self.prefix.textChanged.connect(self._update_preview)
         self.start.valueChanged.connect(self._update_preview)
         self.fmt.currentTextChanged.connect(self._update_preview)
+        self.pos.currentTextChanged.connect(self._update_summary)
+        self.font_size.valueChanged.connect(self._update_summary)
 
         form.addRow("Prefix:", self.prefix)
         form.addRow("Start Number:", self.start)
@@ -1116,7 +1120,9 @@ class BatesDialog(QDialog):
         form.addRow("Font Size:", self.font_size)
         form.addRow("Color:", self.btn_col)
         form.addRow("Preview:", self.lbl_preview)
+        form.addRow("Summary:", self.lbl_summary)
         self._update_preview()
+        self._update_summary()
 
         btns = _make_ok_cancel_buttons(self.accept, self.reject, ok_text="Update Bates" if config else None)
         if config is not None:
@@ -1133,11 +1139,17 @@ class BatesDialog(QDialog):
         fmt_val = self.fmt.currentText().strip() or "Page {page} of {total}"
         self.lbl_preview.setText(format_bates_label(fmt_val, start_num, last_num, self.prefix.text()))
 
+    def _update_summary(self, *_args) -> None:
+        self.lbl_summary.setText(
+            f"{self.pos.currentText()} • {self.font_size.value()} pt • {_safe_qcolor(self.color_hex).name().upper()}"
+        )
+
     def _pick_col(self) -> None:
         c = QColorDialog.getColor(_safe_qcolor(self.color_hex), self, "Bates Number Color")
         if c.isValid():
             self.color_hex = c.name()
             _style_color_swatch_btn(self.btn_col, self.color_hex)
+            self._update_summary()
 
     def _on_remove_clicked(self) -> None:
         self.remove_requested = True
