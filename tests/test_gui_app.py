@@ -6479,6 +6479,45 @@ def test_on_link_clicked_reports_external_open_failure(qtbot, monkeypatch):
     assert win.status_bar.currentMessage() == "Could not open link: https://example.com/docs"
 
 
+def test_tab_context_menu_save_and_save_as_target_clicked_tab(qtbot, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog, QMenu
+    from app.core.pdf_engine import create_blank_pdf_bytes
+
+    p0 = tmp_path / "tab0.pdf"
+    p0.write_bytes(create_blank_pdf_bytes())
+    out_as = tmp_path / "tab0_copy.pdf"
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    t0 = win.open_pdf_path(str(p0))
+    win.load_sample_pdf()
+    assert win.tabs.currentIndex() == 1
+    win._set_tab_dirty(t0, True)
+
+    picked = {"label": "Save"}
+
+    class _FakeMenu(QMenu):
+        def exec(self, *_args, **_kwargs):
+            for act in self.actions():
+                if act.text() == picked["label"]:
+                    return act
+            return None
+
+    monkeypatch.setattr("app.ui.main_window.QMenu", _FakeMenu)
+    win._on_tab_context_menu(win.tabs.tabRect(0).center())
+    assert win.tabs.currentIndex() == 0
+    assert t0.dirty is False
+
+    picked["label"] = "Save As..."
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_kw: (str(out_as), "PDF Files (*.pdf)"))
+    win.tabs.setCurrentIndex(1)
+    win._on_tab_context_menu(win.tabs.tabRect(0).center())
+    assert out_as.exists()
+    assert t0.engine.file_path == str(out_as)
+
+
+
 
 
 

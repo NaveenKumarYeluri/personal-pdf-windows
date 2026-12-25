@@ -1544,11 +1544,16 @@ class MainWindow(QMainWindow):
         act_close_right.setEnabled(idx < self.tabs.count() - 1)
         act_reopen = menu.addAction("Reopen Closed Tab (Ctrl+Shift+T)")
         act_reopen.setEnabled(bool(self._closed_file_paths))
+        act_save = None
+        act_save_as = None
         act_copy_name = None
         act_copy_path = None
         act_open_folder = None
         act_reload = None
         if isinstance(tab, DocumentTab):
+            menu.addSeparator()
+            act_save = menu.addAction("Save")
+            act_save_as = menu.addAction("Save As...")
             menu.addSeparator()
             act_copy_name = menu.addAction("Copy File Name")
             if tab.engine.file_path:
@@ -1568,6 +1573,12 @@ class MainWindow(QMainWindow):
             self._close_tabs_to_right(idx)
         elif chosen is act_reopen:
             self._reopen_last_closed_tab()
+        elif act_save is not None and chosen is act_save:
+            self.tabs.setCurrentIndex(idx)
+            self.save_current_pdf()
+        elif act_save_as is not None and chosen is act_save_as:
+            self.tabs.setCurrentIndex(idx)
+            self.save_as_current_pdf()
         elif act_copy_name is not None and chosen is act_copy_name:
             QApplication.clipboard().setText(tab.engine.name)
             self.status_bar.showMessage(f"Copied file name: {tab.engine.name}")
