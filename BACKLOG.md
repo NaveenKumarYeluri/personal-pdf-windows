@@ -1,12 +1,12 @@
 # Personal PDF Suite — Bug & Feature Backlog
 
+> **AI agents:** read [AGENTS.md](AGENTS.md) first for the low-token module map, commands, and invariants. Update this file on every work session.
+
 Living tracker of fixed/open bugs and added/planned features so future sessions can pick up items directly without re-auditing the entire codebase.
 
 ## Open Bugs
 
-- [ ] **BUG-010** `app/ui/main_window.py` (`MainWindow._close_tabs_to_left`, `_close_tabs_to_right`): Guard negative or out-of-range `idx` before iterating tab indices.
-- [ ] **BUG-011** `app/ui/main_window.py` (`MainWindow._on_tab_context_menu`): Check the boolean return value of `QDesktopServices.openUrl` for `Open Containing Folder` and report a status bar warning on failure.
-- [ ] **BUG-012** `app/core/document_ops.py` (`split_pdf_every_n`): Validate `every_n` strictly against `bool` / non-integer values and `<= 0`.
+- [ ] **BUG-013** `app/ui/main_window.py` (`MainWindow._on_link_clicked`): Check the boolean return value of `QDesktopServices.openUrl(url)` for external PDF links and show a status bar warning on failure.
 
 ## Planned Features
 
@@ -16,6 +16,9 @@ Living tracker of fixed/open bugs and added/planned features so future sessions 
 
 ## Fixed Bugs (Recent Commits)
 
+- `39c6e21` — `fix(split): validate pages_per_file strictly in split_pdf_every_n` (**BUG-012**)
+- `d8cd99e` — `fix(tabs): report status warning when Open Containing Folder fails` (**BUG-011**)
+- `2070639` — `fix(tabs): guard invalid index in _close_tabs_to_left and _close_tabs_to_right` (**BUG-010**)
 - `1acb517` — `fix(signature): support force reload of saved signatures from QSettings` (**BUG-009**)
 - `d45e20d` — `fix(zoom): ignore non-positive or non-finite factor in step_zoom` (**BUG-008**)
 - `f9886f1` — `fix(print): deduplicate repeated pages in custom print ranges` (**BUG-007**)
