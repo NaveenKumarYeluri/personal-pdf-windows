@@ -2603,10 +2603,13 @@ class MainWindow(QMainWindow):
                     self._replace_tab_document(tab, new_bytes)
 
         elif action == "insert_blank":
+            prev_page = tab.current_page
             cur_bytes = tab.engine.build_final_pdf_bytes()
             ops = [PageOp(original_index=i) for i in range(tab.engine.page_count)]
-            ops.insert(tab.current_page + 1, PageOp(original_index=None))
+            ops.insert(prev_page + 1, PageOp(original_index=None))
             self._replace_tab_document(tab, organize_pages(cur_bytes, ops))
+            self.go_to_page(prev_page + 1)
+            self.status_bar.showMessage(f"Inserted blank page after Page {prev_page + 1}")
 
         elif action == "rotate_cw":
             cur_page = tab.current_page

@@ -6791,6 +6791,21 @@ def test_metadata_dialog_clear_all_fields_button(qtbot):
     assert dlg.lbl_producer.text() == "PyMuPDF"
 
 
+def test_insert_blank_navigates_to_new_page_and_reports_status(qtbot):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    tab = win.new_blank_pdf()
+    assert tab.engine.page_count == 1
+    assert tab.current_page == 0
+
+    win._on_tool_action("insert_blank", {})
+    assert tab.engine.page_count == 2
+    assert tab.current_page == 1
+    assert win.status_bar.currentMessage() == "Inserted blank page after Page 1"
+
+
+
 
 
 
