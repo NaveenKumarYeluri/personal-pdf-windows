@@ -1661,14 +1661,18 @@ class MetadataDialog(QDialog):
         form.addRow("Creator:", self.lbl_creator)
         form.addRow("Producer:", self.lbl_producer)
         form.addRow(self.lbl_changes)
-        self._update_changes_status()
 
         btns = _make_ok_cancel_buttons(self.accept, self.reject)
+        self.btn_reset = QPushButton("Reset Changes")
+        self.btn_reset.setToolTip("Restore metadata fields to their originally opened values")
+        self.btn_reset.clicked.connect(self._reset_fields)
+        btns.addButton(self.btn_reset, QDialogButtonBox.ResetRole)
         self.btn_clear = QPushButton("Clear All Fields")
         self.btn_clear.setToolTip("Clear Title, Author, Subject, and Keywords")
         self.btn_clear.clicked.connect(self._clear_fields)
         btns.addButton(self.btn_clear, QDialogButtonBox.ResetRole)
         form.addRow(btns)
+        self._update_changes_status()
 
     def _update_changes_status(self) -> None:
         cur = (
@@ -1678,6 +1682,7 @@ class MetadataDialog(QDialog):
             self.keywords.text(),
         )
         changed = sum(1 for a, b in zip(self._orig_values, cur) if a != b)
+        self.btn_reset.setEnabled(changed > 0)
         if changed == 0:
             self.lbl_changes.setStyleSheet("font-size: 11px; color: #64748b;")
             self.lbl_changes.setText("No changes")
@@ -1685,6 +1690,13 @@ class MetadataDialog(QDialog):
             fld = "field" if changed == 1 else "fields"
             self.lbl_changes.setStyleSheet("font-size: 11px; color: #d97706;")
             self.lbl_changes.setText(f"{changed} {fld} modified")
+
+    def _reset_fields(self) -> None:
+        title, author, subject, keywords = self._orig_values
+        self.title.setText(title)
+        self.author.setText(author)
+        self.subject.setText(subject)
+        self.keywords.setText(keywords)
 
     def _clear_fields(self) -> None:
         self.title.clear()

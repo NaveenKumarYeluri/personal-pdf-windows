@@ -7042,6 +7042,27 @@ def test_bates_dialog_reset_defaults_restores_values(qtbot):
     assert dlg.lbl_summary.text() == "bottom-center • 10 pt • #333333"
 
 
+def test_metadata_dialog_reset_changes_restores_original_values(qtbot):
+    from app.ui.dialogs import MetadataDialog
+
+    dlg = MetadataDialog({"title": "Spec", "author": "Ada", "subject": "PDF", "keywords": "v1"})
+    qtbot.addWidget(dlg)
+    assert not dlg.btn_reset.isEnabled()
+
+    dlg.title.setText("Draft")
+    dlg.btn_clear.click()
+    assert dlg.btn_reset.isEnabled()
+    assert dlg.lbl_changes.text() == "4 fields modified"
+
+    dlg.btn_reset.click()
+    assert dlg.title.text() == "Spec"
+    assert dlg.author.text() == "Ada"
+    assert dlg.subject.text() == "PDF"
+    assert dlg.keywords.text() == "v1"
+    assert dlg.lbl_changes.text() == "No changes"
+    assert not dlg.btn_reset.isEnabled()
+
+
 
 
 
