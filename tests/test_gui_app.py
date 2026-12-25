@@ -7063,6 +7063,21 @@ def test_metadata_dialog_reset_changes_restores_original_values(qtbot):
     assert not dlg.btn_reset.isEnabled()
 
 
+def test_overlay_transform_dialog_reset_defaults_restores_values(qtbot):
+    from app.ui.dialogs import OverlayTransformDialog
+
+    dlg = OverlayTransformDialog(angle=35, opacity_pct=50, width_pt=160, height_pt=90)
+    qtbot.addWidget(dlg)
+    dlg.box_w.setValue(240)
+    dlg.box_h.setValue(130)
+    dlg.btn_reset.click()
+    assert dlg.angle.value() == 0
+    assert dlg.opacity.value() == 100
+    assert dlg.box_w.value() == 160
+    assert dlg.box_h.value() == 90
+    assert dlg.lbl_summary.text() == "0° • 100% opacity • 160×90 pt"
+
+
 
 
 

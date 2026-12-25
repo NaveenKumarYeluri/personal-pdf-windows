@@ -1068,11 +1068,12 @@ class OverlayTransformDialog(QDialog):
 
         self.box_w = QSpinBox()
         self.box_w.setRange(20, 3000)
-        self.box_w.setValue(max(20, _safe_dialog_int(width_pt, 120)))
+        self._orig_size = (max(20, _safe_dialog_int(width_pt, 120)), max(16, _safe_dialog_int(height_pt, 80)))
+        self.box_w.setValue(self._orig_size[0])
         self.box_w.setSuffix(" pt")
         self.box_h = QSpinBox()
         self.box_h.setRange(16, 3000)
-        self.box_h.setValue(max(16, _safe_dialog_int(height_pt, 80)))
+        self.box_h.setValue(self._orig_size[1])
         self.box_h.setSuffix(" pt")
         dim_row = QHBoxLayout()
         dim_row.addWidget(QLabel("W:"))
@@ -1094,7 +1095,19 @@ class OverlayTransformDialog(QDialog):
         self.box_h.valueChanged.connect(self._update_summary)
         self._update_summary()
 
-        form.addRow(_make_ok_cancel_buttons(self.accept, self.reject))
+        btns = _make_ok_cancel_buttons(self.accept, self.reject)
+        self.btn_reset = QPushButton("Reset Defaults")
+        self.btn_reset.setToolTip("Restore default angle (0°), opacity (100%), and original size")
+        self.btn_reset.clicked.connect(self._reset_defaults)
+        btns.addButton(self.btn_reset, QDialogButtonBox.ResetRole)
+        form.addRow(btns)
+
+    def _reset_defaults(self) -> None:
+        self.angle.setValue(0)
+        self.opacity.setValue(100)
+        self.box_w.setValue(self._orig_size[0])
+        self.box_h.setValue(self._orig_size[1])
+        self._update_summary()
 
     def _update_summary(self, *_args) -> None:
         self.lbl_summary.setText(
