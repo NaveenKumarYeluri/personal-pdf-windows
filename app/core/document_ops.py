@@ -6,6 +6,7 @@ import json
 import math
 import os
 import re
+import tempfile
 from dataclasses import dataclass
 
 import pymupdf
@@ -631,18 +632,21 @@ def extract_clean_text(pdf_bytes: bytes) -> str:
 
 
 def write_bytes_atomic(dest_path: str, data: bytes) -> None:
-    """Write PDF safely through a sibling temp file before replacing the destination."""
+    """Write PDF safely through a unique sibling temp file before replacing the destination."""
     parent = os.path.dirname(os.path.abspath(dest_path))
     os.makedirs(parent, exist_ok=True)
     base = os.path.basename(dest_path)
-    tmp_path = os.path.join(parent, f".{base}.{os.getpid()}.tmp")
+    fd, tmp_path = tempfile.mkstemp(prefix=f".{base}.", suffix=".tmp", dir=parent)
     try:
-        with open(tmp_path, "wb") as f:
+        with os.fdopen(fd, "wb") as f:
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp_path, dest_path)
     except Exception:
-        if os.path.exists(tmp_path):
-            os.remove(tmp_path)
+        try:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+        except OSError:
+            pass
         raise

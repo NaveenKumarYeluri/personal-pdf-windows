@@ -1128,6 +1128,27 @@ def test_update_metadata_normalizes_none_to_empty_string():
     assert meta["author"] == ""
 
 
+def test_write_bytes_atomic_preserves_original_error_if_cleanup_fails(tmp_path, monkeypatch):
+    import os
+    from app.core.document_ops import write_bytes_atomic
+
+    dest = tmp_path / "doc.pdf"
+    dest.write_bytes(b"old")
+
+    def _fail_replace(_src: str, _dst: str) -> None:
+        raise OSError("replace failed")
+
+    def _fail_remove(_path: str) -> None:
+        raise OSError("remove failed")
+
+    monkeypatch.setattr(os, "replace", _fail_replace)
+    monkeypatch.setattr(os, "remove", _fail_remove)
+    with pytest.raises(OSError, match="replace failed"):
+        write_bytes_atomic(str(dest), b"new")
+    assert dest.read_bytes() == b"old"
+
+
+
 
 
 
