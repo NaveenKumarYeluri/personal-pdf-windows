@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import math
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
@@ -58,7 +59,11 @@ def extract_signature_ink_bytes(
     lum = 0.299 * r + 0.587 * g + 0.114 * b
     min_lum = float(lum.min()) if lum.size else 0.0
 
-    sensitivity = max(0.1, min(0.95, (threshold - 130.0) / 120.0))
+    if isinstance(threshold, bool) or not isinstance(threshold, (int, float)) or not math.isfinite(threshold):
+        thresh_val = 215.0
+    else:
+        thresh_val = max(0.0, min(255.0, float(threshold)))
+    sensitivity = max(0.1, min(0.95, (thresh_val - 130.0) / 120.0))
     contrast_range = max(15.0, bg_lum - min_lum)
     cutoff = bg_lum - (contrast_range * (0.04 + (1.0 - sensitivity) * 0.42))
     color_tol = 25.0 * (sensitivity + 0.4)

@@ -1226,6 +1226,23 @@ def test_normalize_bates_config_guards_bool_and_invalid_values():
     assert valid["start_number"] == 5 and valid["font_size"] == 14
 
 
+def test_extract_signature_ink_bytes_guards_invalid_threshold():
+    import io
+    from PIL import Image, ImageDraw
+    from app.core.signature import extract_signature_ink_bytes
+
+    im = Image.new("RGB", (120, 60), (255, 255, 255))
+    ImageDraw.Draw(im).line((10, 30, 110, 30), fill=(10, 10, 10), width=4)
+    buf = io.BytesIO()
+    im.save(buf, format="PNG")
+    raw = buf.getvalue()
+
+    for bad in (float("nan"), float("inf"), True, False, "bad"):
+        out = extract_signature_ink_bytes(raw, remove_bg=True, threshold=bad)  # type: ignore[arg-type]
+        assert out.startswith(b"\x89PNG\r\n\x1a\n")
+
+
+
 
 
 
