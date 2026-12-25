@@ -566,9 +566,9 @@ def export_page_image(
     pdf_bytes: bytes, page_idx: int, dpi: int = 200, fmt: str = "png"
 ) -> bytes:
     """Render a single PDF page to PNG or JPEG bytes."""
-    dpi_val = int(dpi)
-    if dpi_val < 1:
-        raise ValueError("Export DPI must be 1 or greater.")
+    if isinstance(dpi, bool) or not isinstance(dpi, int) or dpi < 1:
+        raise ValueError("Export DPI must be an integer of 1 or greater.")
+    dpi_val = dpi
     fmt_val = (fmt or "").strip().lower()
     if fmt_val not in ("png", "jpg", "jpeg"):
         raise ValueError(f"Unsupported export image format: {fmt!r}. Use 'png', 'jpg', or 'jpeg'.")

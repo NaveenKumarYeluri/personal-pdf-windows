@@ -1088,6 +1088,17 @@ def test_split_pdf_every_n_validates_integer_argument():
     assert len(split_pdf_every_n(raw, pages_per_file=1)) == 2
 
 
+def test_export_page_image_rejects_bool_and_non_integer_dpi():
+    from app.core.document_ops import export_page_image
+    from app.core.pdf_engine import create_blank_pdf_bytes
+
+    raw = create_blank_pdf_bytes()
+    for bad in (0, -10, True, False, 72.5, "200"):
+        with pytest.raises(ValueError, match="integer of 1 or greater"):
+            export_page_image(raw, 0, dpi=bad)  # type: ignore[arg-type]
+
+
+
 
 
 
