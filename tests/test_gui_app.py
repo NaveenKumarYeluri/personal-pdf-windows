@@ -6805,6 +6805,24 @@ def test_insert_blank_navigates_to_new_page_and_reports_status(qtbot):
     assert win.status_bar.currentMessage() == "Inserted blank page after Page 1"
 
 
+def test_protect_dialog_shows_live_password_strength(qtbot):
+    from app.ui.dialogs import ProtectDialog
+
+    dlg = ProtectDialog()
+    qtbot.addWidget(dlg)
+    assert dlg.lbl_strength.text() == ""
+
+    dlg.pw1.setText("abc")
+    assert dlg.lbl_strength.text() == "Strength: Weak"
+
+    dlg.pw1.setText("Abcdef12")
+    assert dlg.lbl_strength.text() == "Strength: Fair"
+
+    dlg.pw1.setText("Abcdef12!@#9")
+    assert dlg.lbl_strength.text() == "Strength: Strong"
+
+
+
 
 
 

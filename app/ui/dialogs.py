@@ -1447,6 +1447,8 @@ class ProtectDialog(QDialog):
         self.chk_show_pw.toggled.connect(self._toggle_password_visibility)
         self.lbl_match_status = QLabel()
         self.lbl_match_status.setStyleSheet("font-size: 11px;")
+        self.lbl_strength = QLabel()
+        self.lbl_strength.setStyleSheet("font-size: 11px;")
         self.pw1.textChanged.connect(self._update_match_status)
         self.pw2.textChanged.connect(self._update_match_status)
         self.allow_print = QCheckBox("Allow high-resolution printing")
@@ -1457,6 +1459,7 @@ class ProtectDialog(QDialog):
         form.addRow("Password:", self.pw1)
         form.addRow("Confirm Password:", self.pw2)
         form.addRow(self.chk_show_pw)
+        form.addRow(self.lbl_strength)
         form.addRow(self.lbl_match_status)
         form.addRow(self.allow_print)
         form.addRow(self.allow_copy)
@@ -1469,8 +1472,36 @@ class ProtectDialog(QDialog):
         self.pw1.setEchoMode(mode)
         self.pw2.setEchoMode(mode)
 
+    @staticmethod
+    def _password_strength(pw: str) -> tuple[str, str]:
+        if not pw or not pw.strip():
+            return ("", "")
+        score = 0
+        if len(pw) >= 8:
+            score += 1
+        if len(pw) >= 12:
+            score += 1
+        if any(ch.islower() for ch in pw) and any(ch.isupper() for ch in pw):
+            score += 1
+        if any(ch.isdigit() for ch in pw):
+            score += 1
+        if any(not ch.isalnum() for ch in pw):
+            score += 1
+        if score >= 4:
+            return ("Strong", "#16a34a")
+        if score >= 2:
+            return ("Fair", "#d97706")
+        return ("Weak", "#dc2626")
+
     def _update_match_status(self) -> None:
         p1, p2 = self.pw1.text(), self.pw2.text()
+        strength_lbl, strength_col = self._password_strength(p1)
+        if strength_lbl:
+            self.lbl_strength.setStyleSheet(f"font-size: 11px; color: {strength_col};")
+            self.lbl_strength.setText(f"Strength: {strength_lbl}")
+        else:
+            self.lbl_strength.setStyleSheet("font-size: 11px;")
+            self.lbl_strength.setText("")
         if not p1:
             self.lbl_match_status.setStyleSheet("font-size: 11px;")
             self.lbl_match_status.setText("Enter a password to protect this PDF.")
