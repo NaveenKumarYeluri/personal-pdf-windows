@@ -6700,6 +6700,27 @@ def test_watermark_dialog_live_summary_updates(qtbot):
     assert dlg.lbl_summary.text() == "Arial • 60 pt • 30° • 50% opacity"
 
 
+def test_open_split_passes_active_doc_name_to_split_dialog(qtbot, monkeypatch):
+    from app.ui.dialogs import SplitDialog
+
+    seen = {}
+
+    def _fake_exec(self):
+        seen["stem"] = self._doc_stem
+        self.ranges_input.setText("1")
+        seen["preview"] = self.lbl_output_preview.text()
+        return SplitDialog.Rejected
+
+    monkeypatch.setattr(SplitDialog, "exec", _fake_exec)
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.load_sample_pdf()
+    win._on_tool_action("open_split", {})
+    assert seen["stem"] == "Sample_Document"
+    assert seen["preview"] == "First output: Sample_Document_page_1.pdf"
+
+
+
 
 
 

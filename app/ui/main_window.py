@@ -2637,7 +2637,7 @@ class MainWindow(QMainWindow):
 
         elif action == "open_split":
             cur_bytes = tab.engine.build_final_pdf_bytes()
-            dlg = SplitDialog(tab.engine.page_count, self)
+            dlg = SplitDialog(tab.engine.page_count, self, doc_name=tab.engine.name)
             if dlg.exec():
                 out_dir = QFileDialog.getExistingDirectory(self, "Select Output Folder for Split PDFs")
                 if not out_dir:
