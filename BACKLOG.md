@@ -6,16 +6,19 @@ Living tracker of fixed/open bugs and added/planned features so future sessions 
 
 ## Open Bugs
 
-- [ ] **BUG-018** `app/core/document_ops.py` (`parse_page_ranges`): Use `re.ASCII` on digit regexes so non-ASCII Unicode digits are rejected cleanly.
-- [ ] **BUG-019** `app/core/document_ops.py` (`parse_page_ranges`): Reject `bool` / non-integer `total_pages`.
+- [ ] **BUG-023** `app/ui/main_window.py` (`open_split`): Pass `doc_name=tab.engine.name` to `SplitDialog(...)` so the output filename preview matches the open document instead of defaulting to `"document"`.
 
 ## Planned Features
 
-- [ ] **FEAT-015** `app/ui/dialogs.py` (`MergeDialog`): Display total combined file size in `_update_summary()` alongside document and page count.
-- [ ] **FEAT-016** `app/ui/dialogs.py` (`OrganizerDialog`): Show a concise keyboard shortcut hint (`Ctrl+I` invert, `Ctrl+D` duplicate, `Del` delete) in status tooltip/label.
+- [ ] **FEAT-020** `app/ui/dialogs.py` (`StampPropertiesDialog`): Add a live spec summary label (font, size, angle, opacity) matching `WatermarkDialog`.
 
 ## Fixed Bugs (Recent Commits)
 
+- `aeeb497` — `fix(organize): skip malformed TOC entries in organize_pages` (**BUG-022**)
+- `8ddfe47` — `fix(split): skip malformed TOC entries in _remap_toc_for_page_range` (**BUG-021**)
+- `b02fb4e` — `fix(merge): clamp outline page numbers to each source PDF bounds` (**BUG-020**)
+- `2d73139` — `fix(split): validate total_pages is a positive integer in parse_page_ranges` (**BUG-019**)
+- `a548db8` — `fix(split): use re.ASCII for digit matching in parse_page_ranges` (**BUG-018**)
 - `bd76f6b` — `fix(io): use unique temp file in write_bytes_atomic and guard cleanup` (**BUG-017**)
 - `ee7e32b` — `fix(metadata): normalize None values to empty strings in update_metadata` (**BUG-016**)
 - `05730aa` — `fix(watermark): guard non-finite opacity/angle and invalid font_size` (**BUG-015**)
@@ -58,6 +61,11 @@ Living tracker of fixed/open bugs and added/planned features so future sessions 
 
 ## Added Features (Recent Commits)
 
+- `0345ab6` — `feat(watermark): add live spec summary label in WatermarkDialog` (**FEAT-019**)
+- `1ce989d` — `feat(split): show sample first output filename preview in SplitDialog` (**FEAT-018**)
+- `df8e2a9` — `feat(merge): add Clear All button to MergeDialog` (**FEAT-017**)
+- `bbdee49` — `feat(organizer): show keyboard shortcut hint beside status label` (**FEAT-016**)
+- `c1e2ddb` — `feat(merge): show total combined file size in MergeDialog summary` (**FEAT-015**)
 - `4452115` — `feat(merge): show file size and path tooltips on MergeDialog entries` (**FEAT-014**)
 - `b1d8dc9` — `feat(organizer): add Invert Selection shortcut (Ctrl+I)` (**FEAT-013**)
 - `769bc15` — `feat(sidebar): add live filter boxes to Outline and Notes tabs` (**FEAT-006**)
