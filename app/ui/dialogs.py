@@ -994,7 +994,22 @@ class StampPropertiesDialog(QDialog):
         self.opacity.valueChanged.connect(self._update_summary)
         self._update_summary()
 
-        form.addRow(_make_ok_cancel_buttons(self.accept, self.reject))
+        btns = _make_ok_cancel_buttons(self.accept, self.reject)
+        self.btn_reset = QPushButton("Reset Defaults")
+        self.btn_reset.setToolTip("Restore default font size, angle, opacity, color, and original box size")
+        self.btn_reset.clicked.connect(self._reset_defaults)
+        btns.addButton(self.btn_reset, QDialogButtonBox.ResetRole)
+        form.addRow(btns)
+
+    def _reset_defaults(self) -> None:
+        self.size.setValue(18)
+        self.angle.setValue(-8)
+        self.opacity.setValue(85)
+        self.color_hex = "#dc2626"
+        _style_color_swatch_btn(self.btn_col, self.color_hex)
+        self.box_w.setValue(self._orig_size[0])
+        self.box_h.setValue(self._orig_size[1])
+        self._update_summary()
 
     def _update_summary(self, *_args) -> None:
         self.lbl_summary.setText(

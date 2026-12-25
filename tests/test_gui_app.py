@@ -6988,6 +6988,31 @@ def test_pdf_print_dialog_guards_non_string_doc_name(qtbot, monkeypatch):
     assert seen_suggested == ["document_printed.pdf"] * 3
 
 
+def test_stamp_properties_dialog_reset_defaults_restores_values(qtbot):
+    from app.ui.dialogs import StampPropertiesDialog
+
+    dlg = StampPropertiesDialog(
+        font_family="Arial",
+        font_size=42,
+        angle=25,
+        opacity_pct=40,
+        color_hex="#0000ff",
+        width_pt=200,
+        height_pt=60,
+    )
+    qtbot.addWidget(dlg)
+    dlg.box_w.setValue(320)
+    dlg.box_h.setValue(110)
+    dlg.btn_reset.click()
+    assert dlg.size.value() == 18
+    assert dlg.angle.value() == -8
+    assert dlg.opacity.value() == 85
+    assert dlg.color_hex == "#dc2626"
+    assert dlg.box_w.value() == 200
+    assert dlg.box_h.value() == 60
+    assert dlg.lbl_summary.text() == "Arial • 18 pt • -8° • 85% opacity"
+
+
 
 
 
