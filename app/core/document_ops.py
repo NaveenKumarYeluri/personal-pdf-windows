@@ -43,8 +43,8 @@ def parse_page_ranges(range_str: str, total_pages: int) -> list[tuple[int, int]]
 
     parsed: list[tuple[int, int]] = []
     for seg in segments:
-        single_m = re.match(r"^(\d+)$", seg)
-        range_m = re.match(r"^(\d+)\s*-\s*(\d+)$", seg)
+        single_m = re.match(r"^(\d+)$", seg, re.ASCII)
+        range_m = re.match(r"^(\d+)\s*-\s*(\d+)$", seg, re.ASCII)
         if not single_m and not range_m:
             raise ValueError(
                 f'Invalid page range "{seg}". Use numbers and hyphens (e.g. 1-3, 5).'

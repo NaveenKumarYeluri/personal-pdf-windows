@@ -1148,6 +1148,15 @@ def test_write_bytes_atomic_preserves_original_error_if_cleanup_fails(tmp_path, 
     assert dest.read_bytes() == b"old"
 
 
+def test_parse_page_ranges_rejects_non_ascii_digits():
+    from app.core.document_ops import parse_page_ranges
+
+    with pytest.raises(ValueError, match="Invalid page range"):
+        parse_page_ranges("\u0661-\u0662", 5)
+    assert parse_page_ranges("1-2, 5", 5) == [(1, 2), (5, 5)]
+
+
+
 
 
 
