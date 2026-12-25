@@ -1208,7 +1208,9 @@ class MergeDialog(QDialog):
         self.btn_down.clicked.connect(lambda: self._move(1))
         self.btn_rm = QPushButton("✕ Remove")
         self.btn_rm.clicked.connect(self._remove_selected)
-        for b in (btn_add, self.btn_up, self.btn_down, self.btn_rm):
+        self.btn_clear = QPushButton("Clear All")
+        self.btn_clear.clicked.connect(self._clear_all)
+        for b in (btn_add, self.btn_up, self.btn_down, self.btn_rm, self.btn_clear):
             bar.addWidget(b)
         root.addLayout(bar)
 
@@ -1311,12 +1313,20 @@ class MergeDialog(QDialog):
         self._update_summary()
         self._sync_action_buttons()
 
+    def _clear_all(self) -> None:
+        self.list_widget.clear()
+        self.file_paths.clear()
+        self._page_counts.clear()
+        self._update_summary()
+        self._sync_action_buttons()
+
     def _sync_action_buttons(self) -> None:
         row = self.list_widget.currentRow()
         count = self.list_widget.count()
         self.btn_up.setEnabled(row > 0)
         self.btn_down.setEnabled(0 <= row < count - 1)
         self.btn_rm.setEnabled(0 <= row < count)
+        self.btn_clear.setEnabled(count > 0)
 
     def _update_summary(self) -> None:
         inc_cur = bool(self.chk_include_current and self.chk_include_current.isChecked())

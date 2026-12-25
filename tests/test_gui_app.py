@@ -6651,6 +6651,28 @@ def test_organizer_dialog_shows_shortcut_hint_label(qtbot):
     assert "Ctrl+I" in hint and "Ctrl+D" in hint and "Del" in hint
 
 
+def test_merge_dialog_clear_all_button_empties_list(qtbot, tmp_path):
+    from app.core.pdf_engine import create_blank_pdf_bytes
+    from app.ui.dialogs import MergeDialog
+
+    p1 = tmp_path / "c1.pdf"
+    p1.write_bytes(create_blank_pdf_bytes())
+    dlg = MergeDialog()
+    qtbot.addWidget(dlg)
+    assert not dlg.btn_clear.isEnabled()
+
+    dlg.add_file_paths([str(p1)], show_warnings=False)
+    assert dlg.btn_clear.isEnabled()
+    assert dlg.list_widget.count() == 1
+
+    dlg.btn_clear.click()
+    assert dlg.list_widget.count() == 0
+    assert dlg.file_paths == []
+    assert not dlg.btn_clear.isEnabled()
+    assert dlg.lbl_summary.text() == "Add one or more PDF files to combine."
+
+
+
 
 
 
