@@ -2498,10 +2498,20 @@ class FindReplaceDialog(QDialog):
         self.btn_replace = QPushButton("Replace")
         self.btn_replace_all = QPushButton("Replace All")
         self.btn_replace_all.setObjectName("PrimaryBtn")
+        self.btn_swap = QPushButton("Swap")
+        self.btn_swap.setToolTip("Swap Find and Replace fields")
         self.btn_clear = QPushButton("Clear")
         self.btn_clear.setToolTip("Clear Find and Replace fields")
         self.btn_close = QPushButton("Close")
-        for b in (self.btn_find_prev, self.btn_find, self.btn_replace, self.btn_replace_all, self.btn_clear, self.btn_close):
+        for b in (
+            self.btn_find_prev,
+            self.btn_find,
+            self.btn_replace,
+            self.btn_replace_all,
+            self.btn_swap,
+            self.btn_clear,
+            self.btn_close,
+        ):
             btn_row.addWidget(b)
         form.addRow(btn_row)
 
@@ -2531,6 +2541,7 @@ class FindReplaceDialog(QDialog):
                 self.chk_word.isChecked(),
             )
         )
+        self.btn_swap.clicked.connect(self._swap_inputs)
         self.btn_clear.clicked.connect(self._clear_inputs)
         self.btn_close.clicked.connect(self.close)
         self.find_input.textChanged.connect(lambda _t: self.lbl_status.setText(""))
@@ -2556,6 +2567,14 @@ class FindReplaceDialog(QDialog):
             self,
             activated=lambda: (self.replace_input.setFocus(), self.replace_input.selectAll()),
         )
+
+    def _swap_inputs(self) -> None:
+        find_txt = self.find_input.text()
+        repl_txt = self.replace_input.text()
+        self.find_input.setText(repl_txt)
+        self.replace_input.setText(find_txt)
+        self.lbl_status.setText("")
+        self.find_input.setFocus()
 
     def _clear_inputs(self) -> None:
         self.find_input.clear()

@@ -7078,6 +7078,19 @@ def test_overlay_transform_dialog_reset_defaults_restores_values(qtbot):
     assert dlg.lbl_summary.text() == "0° • 100% opacity • 160×90 pt"
 
 
+def test_find_replace_dialog_swap_button_swaps_inputs(qtbot):
+    from app.ui.dialogs import FindReplaceDialog
+
+    dlg = FindReplaceDialog(initial_query="alpha")
+    qtbot.addWidget(dlg)
+    dlg.replace_input.setText("beta")
+    dlg.lbl_status.setText("Match 1 of 2")
+    dlg.btn_swap.click()
+    assert dlg.find_input.text() == "beta"
+    assert dlg.replace_input.text() == "alpha"
+    assert dlg.lbl_status.text() == ""
+
+
 
 
 
