@@ -1576,8 +1576,10 @@ class MainWindow(QMainWindow):
             self.status_bar.showMessage(f"Copied path: {tab.engine.file_path}")
         elif act_open_folder is not None and chosen is act_open_folder:
             folder = os.path.dirname(os.path.abspath(tab.engine.file_path))
-            QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
-            self.status_bar.showMessage(f"Opened folder: {folder}")
+            if QDesktopServices.openUrl(QUrl.fromLocalFile(folder)):
+                self.status_bar.showMessage(f"Opened folder: {folder}")
+            else:
+                self.status_bar.showMessage(f"Could not open folder: {folder}")
         elif act_reload is not None and chosen is act_reload:
             self._reload_tab_from_disk(tab)
 

@@ -6440,6 +6440,34 @@ def test_close_tabs_left_and_right_guard_invalid_indices(qtbot):
     assert win.tabs.count() == 2
 
 
+def test_tab_context_menu_open_folder_reports_failure(qtbot, tmp_path, monkeypatch):
+    from PySide6.QtGui import QDesktopServices
+    from PySide6.QtWidgets import QMenu
+    from app.core.pdf_engine import create_blank_pdf_bytes
+
+    p1 = tmp_path / "fail_folder.pdf"
+    p1.write_bytes(create_blank_pdf_bytes())
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    win.open_pdf_path(str(p1))
+
+    monkeypatch.setattr(QDesktopServices, "openUrl", staticmethod(lambda _url: False))
+
+    class _FakeMenu(QMenu):
+        def exec(self, *_args, **_kwargs):
+            for act in self.actions():
+                if act.text() == "Open Containing Folder":
+                    return act
+            return None
+
+    monkeypatch.setattr("app.ui.main_window.QMenu", _FakeMenu)
+    win._on_tab_context_menu(win.tabs.tabRect(0).center())
+    assert win.status_bar.currentMessage() == f"Could not open folder: {tmp_path}"
+
+
+
 
 
 
