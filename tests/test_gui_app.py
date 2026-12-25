@@ -6625,6 +6625,22 @@ def test_merge_dialog_entries_show_file_size_tooltips(qtbot, tmp_path):
     assert MergeDialog._format_file_size(2 * 1024 * 1024) == "2.0 MB"
 
 
+def test_merge_dialog_summary_includes_total_file_size(qtbot, tmp_path):
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import MergeDialog
+
+    p1 = tmp_path / "m1.pdf"
+    p1.write_bytes(create_sample_pdf_bytes())
+    dlg = MergeDialog()
+    qtbot.addWidget(dlg)
+    dlg.add_file_paths([str(p1)], show_warnings=False)
+    summary = dlg.lbl_summary.text()
+    assert "Ready to merge 1 document(s)" in summary
+    assert "•" in summary
+    assert ("KB" in summary or " B)" in summary or "MB" in summary)
+
+
+
 
 
 

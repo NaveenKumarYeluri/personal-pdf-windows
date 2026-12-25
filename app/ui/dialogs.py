@@ -1315,6 +1315,13 @@ class MergeDialog(QDialog):
     def _update_summary(self) -> None:
         inc_cur = bool(self.chk_include_current and self.chk_include_current.isChecked())
         docs = len(self.file_paths) + (1 if inc_cur else 0)
+        total_bytes = 0
+        for p in self.file_paths:
+            try:
+                total_bytes += os.path.getsize(p)
+            except OSError:
+                pass
+        size_suffix = f" • {self._format_file_size(total_bytes)}" if total_bytes > 0 else ""
         if len(self._page_counts) == len(self.file_paths):
             extra_pages = sum(self._page_counts)
             cur_pages = (self._current_page_count or 0) if inc_cur else 0
@@ -1323,14 +1330,14 @@ class MergeDialog(QDialog):
                 self.lbl_summary.setText("Add one or more PDF files to combine.")
             elif inc_cur and self._current_page_count is None:
                 self.lbl_summary.setText(
-                    f"Ready to merge current document + {len(self.file_paths)} file(s) ({extra_pages} added page(s))."
+                    f"Ready to merge current document + {len(self.file_paths)} file(s) ({extra_pages} added page(s){size_suffix})."
                 )
             else:
                 self.lbl_summary.setText(
-                    f"Ready to merge {docs} document(s) ({total_pages} total page(s))."
+                    f"Ready to merge {docs} document(s) ({total_pages} total page(s){size_suffix})."
                 )
         else:
-            self.lbl_summary.setText(f"Ready to merge {docs} document(s).")
+            self.lbl_summary.setText(f"Ready to merge {docs} document(s){size_suffix}.")
 
     def _validate_and_accept(self) -> None:
         has_current = bool(self.chk_include_current and self.chk_include_current.isChecked())
