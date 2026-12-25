@@ -245,7 +245,10 @@ class SelectionPropertiesBar(QFrame):
         self.btn_color.setText(self._current_color.upper())
 
     def _pick_color(self) -> None:
-        col = QColorDialog.getColor(QColor(self._current_color), self, "Select Item Color")
+        initial = QColor(self._current_color or "#000000")
+        if not initial.isValid():
+            initial = QColor("#000000")
+        col = QColorDialog.getColor(initial, self, "Select Item Color")
         if col.isValid() and col.name().lower() != self._current_color.lower():
             self._set_color_btn(col.name())
             self.propertyChanged.emit("color_hex", col.name())

@@ -7116,6 +7116,25 @@ def test_ribbon_normalize_angle_deg_guards_invalid_values():
     assert _normalize_angle_deg(450) == 90
 
 
+def test_selection_bar_pick_color_guards_invalid_hex(qtbot, monkeypatch):
+    from PySide6.QtGui import QColor
+    from PySide6.QtWidgets import QColorDialog
+    from app.ui.ribbon import SelectionPropertiesBar
+
+    bar = SelectionPropertiesBar()
+    qtbot.addWidget(bar)
+    bar._current_color = "not-a-color"
+    seen: list[QColor] = []
+
+    def _fake_get_color(initial, *_args):
+        seen.append(initial)
+        return QColor()
+
+    monkeypatch.setattr(QColorDialog, "getColor", _fake_get_color)
+    bar._pick_color()
+    assert len(seen) == 1 and seen[0].isValid() and seen[0].name() == "#000000"
+
+
 
 
 
