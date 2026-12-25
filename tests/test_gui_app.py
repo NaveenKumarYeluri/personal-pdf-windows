@@ -6904,6 +6904,20 @@ def test_watermark_dialog_reset_defaults_restores_values(qtbot):
     assert dlg.lbl_summary.text() == "Arial • 48 pt • -45° • 25% opacity"
 
 
+def test_bates_dialog_shows_first_and_last_range_preview(qtbot):
+    from app.ui.dialogs import BatesDialog
+
+    dlg1 = BatesDialog(total_pages=1)
+    qtbot.addWidget(dlg1)
+    assert dlg1.lbl_range_preview.text() == "Page 1 of 1"
+
+    dlg5 = BatesDialog(total_pages=5, config={"prefix": "DOC-", "start_number": 10})
+    qtbot.addWidget(dlg5)
+    assert dlg5.lbl_preview.text() == "DOC- Page 10 of 14"
+    assert dlg5.lbl_range_preview.text() == "DOC- Page 10 of 14  …  DOC- Page 14 of 14"
+
+
+
 
 
 

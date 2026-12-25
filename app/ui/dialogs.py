@@ -1118,6 +1118,8 @@ class BatesDialog(QDialog):
 
         self.lbl_preview = QLabel()
         self.lbl_preview.setStyleSheet("font-size: 11px;")
+        self.lbl_range_preview = QLabel()
+        self.lbl_range_preview.setStyleSheet("font-size: 11px; color: #64748b;")
         self.lbl_summary = QLabel()
         self.lbl_summary.setStyleSheet("font-size: 11px; color: #64748b;")
         self.prefix.textChanged.connect(self._update_preview)
@@ -1133,6 +1135,7 @@ class BatesDialog(QDialog):
         form.addRow("Font Size:", self.font_size)
         form.addRow("Color:", self.btn_col)
         form.addRow("Preview:", self.lbl_preview)
+        form.addRow("Range:", self.lbl_range_preview)
         form.addRow("Summary:", self.lbl_summary)
         self._update_preview()
         self._update_summary()
@@ -1150,7 +1153,13 @@ class BatesDialog(QDialog):
         start_num = self.start.value()
         last_num = start_num + self._total_pages - 1
         fmt_val = self.fmt.currentText().strip() or "Page {page} of {total}"
-        self.lbl_preview.setText(format_bates_label(fmt_val, start_num, last_num, self.prefix.text()))
+        first_lbl = format_bates_label(fmt_val, start_num, last_num, self.prefix.text())
+        self.lbl_preview.setText(first_lbl)
+        if self._total_pages > 1:
+            last_lbl = format_bates_label(fmt_val, last_num, last_num, self.prefix.text())
+            self.lbl_range_preview.setText(f"{first_lbl}  …  {last_lbl}")
+        else:
+            self.lbl_range_preview.setText(first_lbl)
 
     def _update_summary(self, *_args) -> None:
         self.lbl_summary.setText(
