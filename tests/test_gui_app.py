@@ -6687,6 +6687,20 @@ def test_split_dialog_shows_first_output_filename_preview(qtbot):
     assert dlg.lbl_output_preview.text() == "First output: Report_pages_1-2.pdf"
 
 
+def test_watermark_dialog_live_summary_updates(qtbot):
+    from app.ui.dialogs import WatermarkDialog
+
+    dlg = WatermarkDialog(font_family="Arial", font_size=48, angle=-45, opacity_pct=25)
+    qtbot.addWidget(dlg)
+    assert dlg.lbl_summary.text() == "Arial • 48 pt • -45° • 25% opacity"
+
+    dlg.size.setValue(60)
+    dlg.angle.setValue(30)
+    dlg.opacity.setValue(50)
+    assert dlg.lbl_summary.text() == "Arial • 60 pt • 30° • 50% opacity"
+
+
+
 
 
 
