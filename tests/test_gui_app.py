@@ -6517,6 +6517,36 @@ def test_tab_context_menu_save_and_save_as_target_clicked_tab(qtbot, tmp_path, m
     assert t0.engine.file_path == str(out_as)
 
 
+def test_organizer_reset_rotations_clears_selected_or_all(qtbot):
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import OrganizerDialog
+
+    dlg = OrganizerDialog(create_sample_pdf_bytes())
+    qtbot.addWidget(dlg)
+    assert not dlg.btn_reset_rot.isEnabled()
+
+    dlg.grid.item(0).setSelected(True)
+    dlg.grid.item(1).setSelected(True)
+    dlg._rotate(90)
+    assert dlg.btn_reset_rot.isEnabled()
+    assert [op.rotation_delta for op in dlg.get_operations()] == [90, 90]
+
+    # Reset only selected page 0
+    dlg.grid.clearSelection()
+    dlg.grid.item(0).setSelected(True)
+    dlg._reset_rotations()
+    assert [op.rotation_delta for op in dlg.get_operations()] == [0, 90]
+    assert dlg.grid.item(0).toolTip() == "Original Page 1"
+
+    # With nothing selected, reset all remaining rotated pages
+    dlg.grid.clearSelection()
+    assert dlg.btn_reset_rot.isEnabled()
+    dlg._reset_rotations()
+    assert [op.rotation_delta for op in dlg.get_operations()] == [0, 0]
+    assert not dlg.btn_reset_rot.isEnabled()
+
+
+
 
 
 

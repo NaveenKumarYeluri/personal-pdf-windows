@@ -95,6 +95,7 @@ class OrganizerDialog(QDialog):
             ("▶ Move Right", lambda: self._move(1)),
             ("↺ Rotate Left", lambda: self._rotate(-90)),
             ("↻ Rotate Right", lambda: self._rotate(90)),
+            ("⟲ Reset Rot.", self._reset_rotations),
             ("⧉ Duplicate", self._duplicate),
             ("+ Blank Page", self._insert_blank),
             ("⇅ Reverse", self._reverse),
@@ -106,6 +107,9 @@ class OrganizerDialog(QDialog):
                 btn.setObjectName("DangerBtn")
             elif "Reverse" in label:
                 self.btn_reverse = btn
+            elif "Reset Rot." in label:
+                btn.setToolTip("Reset pending rotation deltas on selected pages (or all if none selected)")
+                self.btn_reset_rot = btn
             btn.clicked.connect(slot)
             bar.addWidget(btn)
         root.addLayout(bar)
@@ -175,6 +179,12 @@ class OrganizerDialog(QDialog):
         page_lbl = "page" if total == 1 else "pages"
         self.setWindowTitle(f"Organize Pages ({total} {page_lbl})")
         self.btn_reverse.setEnabled(total >= 2)
+        target_rows = self._selected_rows() or list(range(total))
+        has_rot = any(
+            int((self.grid.item(r).data(Qt.UserRole) or {}).get("rot", 0)) != 0
+            for r in target_rows
+        )
+        self.btn_reset_rot.setEnabled(has_rot)
 
     def _reverse(self) -> None:
         count = self.grid.count()
@@ -233,18 +243,32 @@ class OrganizerDialog(QDialog):
             parts.append(f"Rotated {rot}°")
         return " • ".join(parts)
 
+    def _apply_rotation_to_item(self, it: QListWidgetItem, rot: int) -> None:
+        data = dict(it.data(Qt.UserRole))
+        data["rot"] = rot % 360
+        it.setData(Qt.UserRole, data)
+        orig_pm = it.data(Qt.UserRole + 1)
+        if isinstance(orig_pm, QPixmap) and not orig_pm.isNull():
+            rot_pm = orig_pm.transformed(QTransform().rotate(data["rot"]), Qt.SmoothTransformation)
+            it.setIcon(QIcon(rot_pm.scaled(130, 170, Qt.KeepAspectRatio, Qt.SmoothTransformation)))
+        it.setText(self._format_page_label(data))
+        it.setToolTip(self._format_page_tooltip(data))
+
     def _rotate(self, delta: int) -> None:
         for r in self._selected_rows():
             it = self.grid.item(r)
-            data = dict(it.data(Qt.UserRole))
-            data["rot"] = (data["rot"] + delta) % 360
-            it.setData(Qt.UserRole, data)
-            orig_pm = it.data(Qt.UserRole + 1)
-            if isinstance(orig_pm, QPixmap) and not orig_pm.isNull():
-                rot_pm = orig_pm.transformed(QTransform().rotate(data["rot"]), Qt.SmoothTransformation)
-                it.setIcon(QIcon(rot_pm.scaled(130, 170, Qt.KeepAspectRatio, Qt.SmoothTransformation)))
-            it.setText(self._format_page_label(data))
-            it.setToolTip(self._format_page_tooltip(data))
+            data = it.data(Qt.UserRole) or {}
+            self._apply_rotation_to_item(it, int(data.get("rot", 0)) + delta)
+        self._update_status()
+
+    def _reset_rotations(self) -> None:
+        rows = self._selected_rows() or list(range(self.grid.count()))
+        for r in rows:
+            it = self.grid.item(r)
+            data = it.data(Qt.UserRole) or {}
+            if int(data.get("rot", 0)) != 0:
+                self._apply_rotation_to_item(it, 0)
+        self._update_status()
 
     def _duplicate(self) -> None:
         for r in reversed(self._selected_rows()):
