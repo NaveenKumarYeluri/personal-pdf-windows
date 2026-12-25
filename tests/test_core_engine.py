@@ -1098,6 +1098,26 @@ def test_export_page_image_rejects_bool_and_non_integer_dpi():
             export_page_image(raw, 0, dpi=bad)  # type: ignore[arg-type]
 
 
+def test_apply_watermark_guards_non_finite_and_bool_params():
+    from app.core.document_ops import apply_watermark
+    from app.core.pdf_engine import create_blank_pdf_bytes
+
+    raw = create_blank_pdf_bytes()
+    out = apply_watermark(
+        raw,
+        text="SAFE",
+        angle=float("nan"),  # type: ignore[arg-type]
+        opacity=float("inf"),
+        font_size=True,  # type: ignore[arg-type]
+    )
+    doc = pymupdf.open(stream=out, filetype="pdf")
+    try:
+        assert "SAFE" in doc[0].get_text("text")
+    finally:
+        doc.close()
+
+
+
 
 
 

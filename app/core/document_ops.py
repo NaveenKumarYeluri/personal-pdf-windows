@@ -266,8 +266,25 @@ def apply_watermark(
     try:
         label = (text or "CONFIDENTIAL").strip() or "CONFIDENTIAL"
         rgb = _hex_to_rgb01(color_hex)
-        opac = max(0.05, min(1.0, float(opacity)))
-        fsize = max(10, min(160, int(font_size)))
+        try:
+            raw_opac = float(opacity) if not isinstance(opacity, bool) else 0.25
+        except (TypeError, ValueError):
+            raw_opac = 0.25
+        if not math.isfinite(raw_opac):
+            raw_opac = 0.25
+        opac = max(0.05, min(1.0, raw_opac))
+
+        try:
+            raw_angle = float(angle) if not isinstance(angle, bool) else 45.0
+        except (TypeError, ValueError):
+            raw_angle = 45.0
+        if not math.isfinite(raw_angle):
+            raw_angle = 45.0
+
+        if isinstance(font_size, bool) or not isinstance(font_size, (int, float)) or not math.isfinite(font_size):
+            fsize = 48
+        else:
+            fsize = max(10, min(160, int(font_size)))
 
         font = (
             pymupdf.Font("helv")
@@ -283,7 +300,7 @@ def apply_watermark(
             cy = rect.height / 2.0
             ctr = pymupdf.Point(cx, cy)
             orig = pymupdf.Point(cx - text_w / 2.0, cy + text_h / 2.0)
-            mat = pymupdf.Matrix(float(angle))
+            mat = pymupdf.Matrix(raw_angle)
             rot = int(page.rotation or 0) % 360
             if rot == 0:
                 tw = pymupdf.TextWriter(page.rect)
