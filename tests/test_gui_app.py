@@ -6546,6 +6546,48 @@ def test_organizer_reset_rotations_clears_selected_or_all(qtbot):
     assert not dlg.btn_reset_rot.isEnabled()
 
 
+def test_sidebar_outline_and_notes_live_filters(qtbot):
+    from app.core.models import StickyNote
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    tab = win.load_sample_pdf()
+    tab.engine.custom_bookmarks = [("Alpha Section", 0), ("Beta Summary", 1)]
+    tab.engine.sticky_notes[0] = [
+        StickyNote(page_idx=0, x=20.0, y=20.0, text="Check budget"),
+        StickyNote(page_idx=0, x=40.0, y=40.0, text="Fix typo"),
+    ]
+    win.sidebar.refresh_outline()
+    win.sidebar.refresh_annotations()
+
+    win.sidebar.outline_filter.setText("beta")
+    visible_outline = [
+        win.sidebar.outline_list.item(i).text()
+        for i in range(win.sidebar.outline_list.count())
+        if not win.sidebar.outline_list.item(i).isHidden()
+    ]
+    assert any("Beta Summary" in t for t in visible_outline)
+    assert all("Alpha Section" not in t for t in visible_outline)
+
+    win.sidebar.annot_filter.setText("typo")
+    visible_notes = [
+        win.sidebar.annot_list.item(i).text()
+        for i in range(win.sidebar.annot_list.count())
+        if not win.sidebar.annot_list.item(i).isHidden()
+    ]
+    assert len(visible_notes) == 1 and "Fix typo" in visible_notes[0]
+
+    # Filter stays applied after refresh
+    win.sidebar.refresh_annotations()
+    visible_after = [
+        win.sidebar.annot_list.item(i).text()
+        for i in range(win.sidebar.annot_list.count())
+        if not win.sidebar.annot_list.item(i).isHidden()
+    ]
+    assert len(visible_after) == 1 and "Fix typo" in visible_after[0]
+
+
+
 
 
 
