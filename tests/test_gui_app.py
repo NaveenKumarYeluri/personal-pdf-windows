@@ -6822,6 +6822,22 @@ def test_protect_dialog_shows_live_password_strength(qtbot):
     assert dlg.lbl_strength.text() == "Strength: Strong"
 
 
+def test_bates_dialog_guards_invalid_config_values(qtbot):
+    from app.ui.dialogs import BatesDialog
+
+    dlg = BatesDialog(
+        config={"start_number": True, "font_size": "bad", "prefix": None, "fmt": None},
+        total_pages=False,  # type: ignore[arg-type]
+    )
+    qtbot.addWidget(dlg)
+    assert dlg.start.value() == 1
+    assert dlg.font_size.value() == 10
+    assert dlg.prefix.text() == ""
+    assert dlg.fmt.currentText() == "Page {page} of {total}"
+    assert dlg._total_pages == 1
+
+
+
 
 
 

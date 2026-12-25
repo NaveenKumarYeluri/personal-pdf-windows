@@ -53,7 +53,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.core.document_ops import PageOp, format_bates_label, parse_page_ranges
+from app.core.document_ops import PageOp, format_bates_label, normalize_bates_config, parse_page_ranges
 from app.core.fonts import available_ui_fonts
 from app.core.pdf_engine import PDFDocumentEngine
 from app.core.signature import extract_signature_ink_bytes, render_typed_signature_png
@@ -1068,8 +1068,9 @@ class BatesDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Headers, Footers & Bates Numbering")
         self.remove_requested: bool = False
-        self._total_pages = max(1, int(total_pages))
-        cfg = config or {}
+        safe_total = 1 if isinstance(total_pages, bool) or not isinstance(total_pages, int) else max(1, total_pages)
+        self._total_pages = safe_total
+        cfg = normalize_bates_config(config) or {}
         self.color_hex: str = str(cfg.get("color_hex") or "#333333")
         form = QFormLayout(self)
 
@@ -1077,7 +1078,7 @@ class BatesDialog(QDialog):
         self.prefix.setPlaceholderText("e.g. DOC- or CONF-")
         self.start = QSpinBox()
         self.start.setRange(1, 99999)
-        self.start.setValue(max(1, int(cfg.get("start_number", 1))))
+        self.start.setValue(int(cfg.get("start_number", 1)))
 
         self.fmt = QComboBox()
         self.fmt.setEditable(True)
@@ -1095,7 +1096,7 @@ class BatesDialog(QDialog):
 
         self.font_size = QSpinBox()
         self.font_size.setRange(7, 36)
-        self.font_size.setValue(max(7, min(36, int(cfg.get("font_size", 10)))))
+        self.font_size.setValue(int(cfg.get("font_size", 10)))
         self.font_size.setSuffix(" pt")
 
         self.btn_col = QPushButton()
