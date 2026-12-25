@@ -857,7 +857,20 @@ class WatermarkDialog(QDialog):
         self.opacity.valueChanged.connect(self._update_summary)
         self._update_summary()
 
-        form.addRow(_make_ok_cancel_buttons(self.accept, self.reject))
+        btns = _make_ok_cancel_buttons(self.accept, self.reject)
+        self.btn_reset = QPushButton("Reset Defaults")
+        self.btn_reset.setToolTip("Restore default font size, angle, opacity, and color")
+        self.btn_reset.clicked.connect(self._reset_defaults)
+        btns.addButton(self.btn_reset, QDialogButtonBox.ResetRole)
+        form.addRow(btns)
+
+    def _reset_defaults(self) -> None:
+        self.size.setValue(48)
+        self.angle.setValue(-45)
+        self.opacity.setValue(25)
+        self.color_hex = "#ff0000"
+        _style_color_swatch_btn(self.btn_col, self.color_hex)
+        self._update_summary()
 
     def _update_summary(self, *_args) -> None:
         self.lbl_summary.setText(

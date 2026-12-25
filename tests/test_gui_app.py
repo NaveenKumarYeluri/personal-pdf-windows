@@ -6891,6 +6891,20 @@ def test_merge_dialog_reverse_order_syncs_paths_and_counts(qtbot, tmp_path):
     assert "two.pdf" in dlg.list_widget.item(0).text()
 
 
+def test_watermark_dialog_reset_defaults_restores_values(qtbot):
+    from app.ui.dialogs import WatermarkDialog
+
+    dlg = WatermarkDialog(font_family="Arial", font_size=90, angle=30, opacity_pct=75, color_hex="#0000ff")
+    qtbot.addWidget(dlg)
+    dlg.btn_reset.click()
+    assert dlg.size.value() == 48
+    assert dlg.angle.value() == -45
+    assert dlg.opacity.value() == 25
+    assert dlg.color_hex == "#ff0000"
+    assert dlg.lbl_summary.text() == "Arial • 48 pt • -45° • 25% opacity"
+
+
+
 
 
 
