@@ -1273,6 +1273,15 @@ def test_parse_page_ranges_guards_non_string():
             parse_page_ranges(bad, 5)  # type: ignore[arg-type]
 
 
+def test_format_bates_label_guards_non_string_args():
+    from app.core.document_ops import format_bates_label
+
+    assert format_bates_label(None, 2, 5, None) == "Page 2 of 5"  # type: ignore[arg-type]
+    assert format_bates_label(123, 1, 3, 456) == "Page 1 of 3"  # type: ignore[arg-type]
+    assert format_bates_label("   ", 2, 4, "  DOC-  ") == "DOC- Page 2 of 4"
+    assert format_bates_label("{page}/{total}", 3, 10, "REF") == "REF 3/10"
+
+
 
 
 
