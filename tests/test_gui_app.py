@@ -7105,6 +7105,17 @@ def test_metadata_dialog_guards_non_dict_meta(qtbot):
         assert dlg.lbl_producer.text() == "—"
 
 
+def test_ribbon_normalize_angle_deg_guards_invalid_values():
+    from app.ui.ribbon import _normalize_angle_deg
+
+    for bad in (None, True, False, "bad", float("nan"), float("inf"), float("-inf")):
+        assert _normalize_angle_deg(bad) == 0  # type: ignore[arg-type]
+    assert _normalize_angle_deg(180) == 180
+    assert _normalize_angle_deg(-180) == -180
+    assert _normalize_angle_deg(270) == -90
+    assert _normalize_angle_deg(450) == 90
+
+
 
 
 

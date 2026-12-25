@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QIntValidator, QPainter, QPixmap
 from PySide6.QtWidgets import (
@@ -53,12 +55,20 @@ def _make_swatch_icon(color_hex: str, size: int = 12) -> QIcon:
 
 
 def _normalize_angle_deg(deg: float) -> int:
-    if abs(float(deg) - 180.0) < 1e-6:
+    if isinstance(deg, bool):
+        return 0
+    try:
+        num = float(deg)
+    except (TypeError, ValueError):
+        return 0
+    if not math.isfinite(num):
+        return 0
+    if abs(num - 180.0) < 1e-6:
         return 180
-    if abs(float(deg) + 180.0) < 1e-6:
+    if abs(num + 180.0) < 1e-6:
         return -180
-    val = int(round(((float(deg) + 180.0) % 360.0) - 180.0))
-    return 180 if val == -180 and float(deg) > 0 else val
+    val = int(round(((num + 180.0) % 360.0) - 180.0))
+    return 180 if val == -180 and num > 0 else val
 
 
 class SelectionPropertiesBar(QFrame):
