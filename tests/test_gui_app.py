@@ -7177,6 +7177,22 @@ def test_find_replace_dialog_syncs_swap_and_clear_buttons(qtbot):
     assert dlg.btn_find.isEnabled()
 
 
+def test_sidebar_filter_updates_match_count_tooltip(qtbot):
+    from PySide6.QtWidgets import QLineEdit, QListWidget
+    from app.ui.sidebar import SidebarPanel
+
+    lw = QListWidget()
+    edit = QLineEdit()
+    qtbot.addWidget(lw)
+    qtbot.addWidget(edit)
+    lw.addItems(["Alpha One", "Beta Two", "Alpha Three"])
+
+    assert SidebarPanel._filter_list_widget(lw, "alpha", edit) == (2, 3)
+    assert edit.toolTip() == "Showing 2 of 3 item(s)"
+    assert SidebarPanel._filter_list_widget(lw, "", edit) == (3, 3)
+    assert edit.toolTip() == ""
+
+
 
 
 

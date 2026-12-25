@@ -90,7 +90,9 @@ class SidebarPanel(QFrame):
         self.outline_filter = QLineEdit()
         self.outline_filter.setPlaceholderText("Filter outline...")
         self.outline_filter.setClearButtonEnabled(True)
-        self.outline_filter.textChanged.connect(lambda txt: self._filter_list_widget(self.outline_list, txt))
+        self.outline_filter.textChanged.connect(
+            lambda txt: self._filter_list_widget(self.outline_list, txt, self.outline_filter)
+        )
         ov.addWidget(self.outline_filter)
         self.outline_list = QListWidget()
         self.outline_list.itemClicked.connect(self._on_outline_clicked)
@@ -128,7 +130,9 @@ class SidebarPanel(QFrame):
         self.annot_filter = QLineEdit()
         self.annot_filter.setPlaceholderText("Filter notes...")
         self.annot_filter.setClearButtonEnabled(True)
-        self.annot_filter.textChanged.connect(lambda txt: self._filter_list_widget(self.annot_list, txt))
+        self.annot_filter.textChanged.connect(
+            lambda txt: self._filter_list_widget(self.annot_list, txt, self.annot_filter)
+        )
         av.addWidget(self.annot_filter)
         self.annot_list = QListWidget()
         self.annot_list.itemClicked.connect(self._on_annot_clicked)
@@ -168,14 +172,25 @@ class SidebarPanel(QFrame):
         self.annot_filter.setEnabled(has_doc)
 
     @staticmethod
-    def _filter_list_widget(lw: QListWidget, query: str) -> None:
+    def _filter_list_widget(
+        lw: QListWidget, query: str, filter_edit: QLineEdit | None = None
+    ) -> tuple[int, int]:
         needle = query.strip().lower() if isinstance(query, str) else ""
+        shown = 0
+        total = 0
         for i in range(lw.count()):
             item = lw.item(i)
             if item.flags() == Qt.NoItemFlags:
                 item.setHidden(bool(needle))
                 continue
-            item.setHidden(bool(needle) and needle not in item.text().lower())
+            total += 1
+            hidden = bool(needle) and needle not in item.text().lower()
+            item.setHidden(hidden)
+            if not hidden:
+                shown += 1
+        if filter_edit is not None:
+            filter_edit.setToolTip(f"Showing {shown} of {total} item(s)" if needle else "")
+        return shown, total
 
     def set_engine(
         self, engine: PDFDocumentEngine | None, current_page: int = 0, rotation: int = 0
@@ -325,7 +340,7 @@ class SidebarPanel(QFrame):
             empty = QListWidgetItem("No bookmarks or outline")
             empty.setFlags(Qt.NoItemFlags)
             self.outline_list.addItem(empty)
-        self._filter_list_widget(self.outline_list, self.outline_filter.text())
+        self._filter_list_widget(self.outline_list, self.outline_filter.text(), self.outline_filter)
 
     @staticmethod
     def _rect_for_payload(kind: str, item: object) -> tuple[float, float, float, float] | None:
@@ -453,7 +468,7 @@ class SidebarPanel(QFrame):
             empty = QListWidgetItem("No edits or annotations yet")
             empty.setFlags(Qt.NoItemFlags)
             self.annot_list.addItem(empty)
-        self._filter_list_widget(self.annot_list, self.annot_filter.text())
+        self._filter_list_widget(self.annot_list, self.annot_filter.text(), self.annot_filter)
 
     def _on_thumb_clicked(self, item: QListWidgetItem) -> None:
         pno = item.data(Qt.UserRole)
