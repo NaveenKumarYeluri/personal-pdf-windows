@@ -6587,6 +6587,25 @@ def test_sidebar_outline_and_notes_live_filters(qtbot):
     assert len(visible_after) == 1 and "Fix typo" in visible_after[0]
 
 
+def test_organizer_invert_selection_flips_selected_pages(qtbot):
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import OrganizerDialog
+
+    dlg = OrganizerDialog(create_sample_pdf_bytes())
+    qtbot.addWidget(dlg)
+    dlg._insert_blank()
+    assert dlg.grid.count() == 3
+
+    dlg.grid.clearSelection()
+    dlg.grid.item(0).setSelected(True)
+    dlg._invert_selection()
+    assert dlg._selected_rows() == [1, 2]
+
+    dlg._invert_selection()
+    assert dlg._selected_rows() == [0]
+
+
+
 
 
 

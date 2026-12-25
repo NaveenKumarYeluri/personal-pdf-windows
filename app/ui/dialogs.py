@@ -146,6 +146,12 @@ class OrganizerDialog(QDialog):
             context=Qt.WidgetWithChildrenShortcut,
             activated=self.grid.selectAll,
         )
+        QShortcut(
+            QKeySequence("Ctrl+I"),
+            self.grid,
+            context=Qt.WidgetWithChildrenShortcut,
+            activated=self._invert_selection,
+        )
         root.addWidget(self.grid)
 
         self.lbl_status = QLabel()
@@ -199,6 +205,12 @@ class OrganizerDialog(QDialog):
 
     def _selected_rows(self) -> list[int]:
         return sorted({self.grid.row(it) for it in self.grid.selectedItems()})
+
+    def _invert_selection(self) -> None:
+        for i in range(self.grid.count()):
+            it = self.grid.item(i)
+            it.setSelected(not it.isSelected())
+        self._update_status()
 
     def _move(self, delta: int) -> None:
         rows = self._selected_rows()
