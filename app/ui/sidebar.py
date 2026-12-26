@@ -442,13 +442,25 @@ class SidebarPanel(QFrame):
         for pno, notes in sorted(self._engine.sticky_notes.items()):
             for nt in notes:
                 lock_tag = "🔒 " if getattr(nt, "locked", False) else ""
+                replies = list(getattr(nt, "replies", None) or [])
+                rep_tag = f" (+{len(replies)})" if replies else ""
                 self._add_annot_item(
-                    f"💬 {lock_tag}Note p.{pno + 1}: {nt.text[:32]}",
+                    f"💬 {lock_tag}Note p.{pno + 1}{rep_tag}: {nt.text[:32]}",
                     pno,
                     "note",
                     nt,
                     self._rect_for_payload("note", nt),
                 )
+                for rep in replies:
+                    r_txt = str(rep.get("text") or "")[:28]
+                    r_au = str(rep.get("author") or "Reply")
+                    self._add_annot_item(
+                        f"   ↳ {r_au}: {r_txt}",
+                        pno,
+                        "note_reply",
+                        nt,
+                        self._rect_for_payload("note", nt),
+                    )
         for pno, stps in sorted(self._engine.stamps.items()):
             for stp in stps:
                 if stp.kind == "watermark":

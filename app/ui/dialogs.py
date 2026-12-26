@@ -1969,6 +1969,7 @@ class StickyNoteDialog(QDialog):
         author: str = "Personal PDF Suite",
         color_hex: str = "#facc15",
         locked: bool = False,
+        replies: list[dict[str, str]] | None = None,
     ):
         super().__init__(parent)
         self.setWindowTitle("Edit Sticky Note" if editing else "Add Sticky Note")
@@ -2008,6 +2009,25 @@ class StickyNoteDialog(QDialog):
         root.addWidget(self.fmt_bar)
         root.addWidget(self.editor, stretch=1)
 
+        self.replies: list[dict[str, str]] = [dict(r) for r in (replies or []) if isinstance(r, dict)]
+        reply_group = QGroupBox("Replies")
+        rv = QVBoxLayout(reply_group)
+        rv.setContentsMargins(6, 6, 6, 6)
+        self.reply_list = QListWidget()
+        self.reply_list.setMaximumHeight(92)
+        rv.addWidget(self.reply_list)
+        r_row = QHBoxLayout()
+        self.reply_input = QLineEdit()
+        self.reply_input.setPlaceholderText("Add a reply to this thread...")
+        self.reply_input.returnPressed.connect(self._add_reply)
+        self.btn_add_reply = QPushButton("Reply")
+        self.btn_add_reply.clicked.connect(self._add_reply)
+        r_row.addWidget(self.reply_input, stretch=1)
+        r_row.addWidget(self.btn_add_reply)
+        rv.addLayout(r_row)
+        root.addWidget(reply_group)
+        self._refresh_replies()
+
         bottom = QHBoxLayout()
         self.lbl_stats = QLabel()
         self.lbl_stats.setStyleSheet("font-size: 11px;")
@@ -2033,6 +2053,32 @@ class StickyNoteDialog(QDialog):
         if c.isValid():
             self.color_hex = c.name()
             _style_color_swatch_btn(self.btn_note_color, self.color_hex)
+
+    def _refresh_replies(self) -> None:
+        self.reply_list.clear()
+        for rep in self.replies:
+            au = str(rep.get("author") or "Reviewer")
+            ts = str(rep.get("timestamp") or "")
+            tx = str(rep.get("text") or "")
+            prefix = f"{au} ({ts}): " if ts else f"{au}: "
+            self.reply_list.addItem(f"{prefix}{tx}")
+
+    def _add_reply(self) -> None:
+        txt = self.reply_input.text().strip()
+        if not txt:
+            return
+        from datetime import datetime, timezone
+
+        ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
+        self.replies.append(
+            {
+                "author": self.author_input.text().strip() or "Personal PDF Suite",
+                "text": txt,
+                "timestamp": ts,
+            }
+        )
+        self.reply_input.clear()
+        self._refresh_replies()
 
     def _sync_lock_state(self, locked: bool) -> None:
         self.editor.setReadOnly(locked)

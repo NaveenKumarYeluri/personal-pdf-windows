@@ -126,6 +126,7 @@ class StickyNote:
     color_hex: str = "#facc15"
     html: str = ""
     locked: bool = False
+    replies: list[dict[str, str]] = field(default_factory=list)
     item_id: str = field(default_factory=_new_id)
 
     @property
