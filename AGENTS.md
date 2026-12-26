@@ -4,8 +4,9 @@ Desktop PDF viewer/editor built with **Python 3.13 + PySide6 (Qt 6) + PyMuPDF**.
 
 ## Low-Token Onboarding (Read Order)
 1. Read this file first.
-2. Read [BACKLOG.md](BACKLOG.md) for open bugs, planned features, and recent commit history.
-3. Open **only** the target module and line range needed (do not re-audit the whole repo).
+2. Read [MILESTONES.md](MILESTONES.md) for planned **`MS-XXX`** features (referenced from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)) — **every new `feat(...)` task must be pulled from `MILESTONES.md`**.
+3. Read [BACKLOG.md](BACKLOG.md) for open bugs and recent commit history.
+4. Open **only** the target module and line range needed (do not re-audit the whole repo).
 
 ## Module Map
 - `app/main.py` — entry point launching `MainWindow`.
@@ -49,7 +50,8 @@ Use `;` instead of `&&`, and `Select-String` instead of `grep`/`rg`.
 
 ## Mandatory Session Maintenance
 1. Make **small, single-purpose commits** (`fix(...)`, `feat(...)`, `docs(...)`, `test(...)`), each backed by tests.
-2. **Every time you finish work**, update [BACKLOG.md](BACKLOG.md):
-   - Move completed items to `Fixed Bugs` / `Added Features` with exact commit hashes and IDs.
-   - Record any newly discovered bugs or feature ideas under `Open Bugs` / `Planned Features`.
+2. **Every time you finish work**, update [BACKLOG.md](BACKLOG.md) and (for features) [MILESTONES.md](MILESTONES.md):
+   - Pull new features from [MILESTONES.md](MILESTONES.md) (`MS-XXX`), mark completed ones `[x]` with commit hash.
+   - Move completed items to `Fixed Bugs` / `Added Features` in [BACKLOG.md](BACKLOG.md) with exact commit hashes and IDs.
+   - Record any newly discovered bugs under `Open Bugs` in [BACKLOG.md](BACKLOG.md).
 3. Update this `AGENTS.md` only when module layout, commands, or hard invariants change (keep it concise).

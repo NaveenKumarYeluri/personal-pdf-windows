@@ -10,6 +10,9 @@ Living tracker of fixed/open bugs and added/planned features so future sessions 
 
 ## Planned Features
 
+> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-032`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
+
+Minor polish items kept for reference:
 - [ ] **FEAT-040** `app/ui/ribbon.py` (`_make_swatch_icon`, `SelectionPropertiesBar._pick_color`): Extract a tiny shared color fallback helper instead of repeating `QColor(...).isValid()` checks.
 - [ ] **FEAT-041** `app/ui/dialogs.py` (`OrganizerDialog`): Show selected-page count on the `Extract Selected` button label or tooltip when pages are selected.
 
