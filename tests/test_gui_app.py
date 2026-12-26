@@ -7439,6 +7439,23 @@ def test_attachments_dialog_lists_and_removes_attachment(qtbot):
     assert list_attachments(dlg.modified_bytes) == []
 
 
+def test_sanitize_dialog_defaults_and_options(qtbot):
+    from app.ui.dialogs import SanitizeDialog
+
+    dlg = SanitizeDialog()
+    qtbot.addWidget(dlg)
+    assert dlg.options() == {
+        "strip_metadata": True,
+        "strip_attachments": True,
+        "strip_js": True,
+        "strip_annots": False,
+    }
+    dlg.chk_annots.setChecked(True)
+    dlg.chk_metadata.setChecked(False)
+    assert dlg.options()["strip_annots"] is True
+    assert dlg.options()["strip_metadata"] is False
+
+
 
 
 

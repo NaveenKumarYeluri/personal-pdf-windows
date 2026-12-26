@@ -54,6 +54,7 @@ from app.core.document_ops import (
     get_metadata,
     merge_pdfs,
     organize_pages,
+    sanitize_pdf,
     split_pdf_by_ranges,
     split_pdf_every_n,
     update_metadata,
@@ -79,6 +80,7 @@ from app.ui.dialogs import (
     OrganizerDialog,
     PdfPrintDialog,
     ProtectDialog,
+    SanitizeDialog,
     SignatureDialog,
     SplitDialog,
     WatermarkDialog,
@@ -3235,9 +3237,24 @@ class MainWindow(QMainWindow):
             ("Export All Text...", "Export", lambda: self._on_tool_action("export_text", {})),
             ("Document Properties...", "Metadata", self.open_metadata_dialog),
             ("Attachments...", "Document", self.open_attachments_dialog),
+            ("Sanitize Document...", "Security", self.open_sanitize_dialog),
             ("Reopen Closed Tab", "Ctrl+Shift+T", self._reopen_last_closed_tab),
         ]
         return actions
+
+    def open_sanitize_dialog(self) -> None:
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Sanitize Document", "Please open a PDF document first.")
+            return
+        tab.commit_any_active_editor()
+        dlg = SanitizeDialog(self)
+        if dlg.exec():
+            cur_bytes = tab.engine.build_final_pdf_bytes()
+            clean_bytes, counts = sanitize_pdf(cur_bytes, **dlg.options())
+            self._replace_tab_document(tab, clean_bytes)
+            summary = ", ".join(f"{k}: {v}" for k, v in counts.items() if v) or "nothing hidden found"
+            self.status_bar.showMessage(f"Sanitized document ({summary})")
 
     def open_attachments_dialog(self) -> None:
         tab = self.current_tab()

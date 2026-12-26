@@ -743,3 +743,57 @@ def remove_attachment(pdf_bytes: bytes, name: str) -> bytes:
         return doc.tobytes(deflate=True, garbage=3)
     finally:
         doc.close()
+
+
+def sanitize_pdf(
+    pdf_bytes: bytes,
+    *,
+    strip_metadata: bool = True,
+    strip_attachments: bool = True,
+    strip_js: bool = True,
+    strip_annots: bool = False,
+) -> tuple[bytes, dict[str, int]]:
+    """Strip hidden metadata, attachments, JS actions, and optional annotations with GC rewrite."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        removed = {"metadata": 0, "attachments": 0, "actions": 0, "annots": 0}
+        if strip_metadata:
+            cur_meta = doc.metadata or {}
+            removed["metadata"] = sum(1 for v in cur_meta.values() if v)
+            doc.set_metadata({})
+            try:
+                doc.del_xml_metadata()
+            except Exception:
+                pass
+        if strip_attachments:
+            names = list(doc.embfile_names() or [])
+            for name in names:
+                doc.embfile_del(name)
+                removed["attachments"] += 1
+        if strip_js:
+            catalog = doc.pdf_catalog()
+            for key in ("OpenAction", "AA", "Names/JavaScript"):
+                try:
+                    kind, _val = doc.xref_get_key(catalog, key)
+                    if kind != "null":
+                        doc.xref_set_key(catalog, key, "null")
+                        removed["actions"] += 1
+                except Exception:
+                    pass
+            for page in doc:
+                try:
+                    kind, _val = doc.xref_get_key(page.xref, "AA")
+                    if kind != "null":
+                        doc.xref_set_key(page.xref, "AA", "null")
+                        removed["actions"] += 1
+                except Exception:
+                    pass
+        if strip_annots:
+            for page in doc:
+                for annot in list(page.annots() or []):
+                    page.delete_annot(annot)
+                    removed["annots"] += 1
+        out_bytes = doc.tobytes(clean=True, garbage=4, deflate=True)
+        return out_bytes, removed
+    finally:
+        doc.close()

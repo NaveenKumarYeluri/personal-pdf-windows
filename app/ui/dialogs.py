@@ -2780,3 +2780,39 @@ class AttachmentsDialog(QDialog):
         self._pdf_bytes = remove_attachment(self._pdf_bytes, name)
         self.modified_bytes = self._pdf_bytes
         self._refresh()
+
+
+class SanitizeDialog(QDialog):
+    """Select hidden PDF elements to permanently strip before saving."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Sanitize Document")
+        self.resize(400, 220)
+        form = QVBoxLayout(self)
+
+        hint = QLabel("Remove hidden information from this PDF with a garbage-collected rewrite:")
+        hint.setWordWrap(True)
+        form.addWidget(hint)
+
+        self.chk_metadata = QCheckBox("Strip document metadata & XMP packet")
+        self.chk_metadata.setChecked(True)
+        self.chk_attachments = QCheckBox("Remove all embedded file attachments")
+        self.chk_attachments.setChecked(True)
+        self.chk_js = QCheckBox("Remove JavaScript & automatic actions")
+        self.chk_js.setChecked(True)
+        self.chk_annots = QCheckBox("Remove all annotations / comments")
+        self.chk_annots.setChecked(False)
+        for chk in (self.chk_metadata, self.chk_attachments, self.chk_js, self.chk_annots):
+            form.addWidget(chk)
+
+        form.addStretch()
+        form.addWidget(_make_ok_cancel_buttons(self.accept, self.reject, "Sanitize"))
+
+    def options(self) -> dict[str, bool]:
+        return {
+            "strip_metadata": self.chk_metadata.isChecked(),
+            "strip_attachments": self.chk_attachments.isChecked(),
+            "strip_js": self.chk_js.isChecked(),
+            "strip_annots": self.chk_annots.isChecked(),
+        }

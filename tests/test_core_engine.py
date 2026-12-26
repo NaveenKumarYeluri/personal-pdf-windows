@@ -1379,6 +1379,34 @@ def test_attachments_add_list_extract_and_remove():
     assert list_attachments(removed) == []
 
 
+def test_sanitize_pdf_strips_metadata_attachments_js_and_annots():
+    import pymupdf
+    from app.core.document_ops import add_attachment, get_metadata, list_attachments, sanitize_pdf
+
+    doc = pymupdf.open()
+    try:
+        p = doc.new_page()
+        p.insert_text((50, 50), "Keep me")
+        p.add_text_annot((80, 80), "Hidden note")
+        doc.set_metadata({"title": "Secret", "author": "Alice"})
+        doc.xref_set_key(doc.pdf_catalog(), "OpenAction", "<</S/JavaScript/JS(app.alert(1))>>")
+        raw = doc.tobytes()
+    finally:
+        doc.close()
+
+    raw = add_attachment(raw, "secret.txt", b"top secret")
+    clean, counts = sanitize_pdf(
+        raw, strip_metadata=True, strip_attachments=True, strip_js=True, strip_annots=True
+    )
+    assert counts["metadata"] >= 2
+    assert counts["attachments"] == 1
+    assert counts["actions"] >= 1
+    assert counts["annots"] == 1
+    assert list_attachments(clean) == []
+    meta = get_metadata(clean)
+    assert not meta["title"] and not meta["author"]
+
+
 
 
 
