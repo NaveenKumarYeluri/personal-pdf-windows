@@ -362,7 +362,7 @@ def _safe_bates_int(value: object, default: int) -> int:
 
 def normalize_bates_config(cfg: dict | None) -> dict | None:
     """Return canonical Bates numbering configuration dict, or None."""
-    if not cfg:
+    if not isinstance(cfg, dict) or not cfg:
         return None
     return {
         "fmt": str(cfg.get("fmt") or "Page {page} of {total}"),

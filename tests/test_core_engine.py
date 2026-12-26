@@ -1494,6 +1494,13 @@ def test_list_attachments_guards_invalid_size_metadata(monkeypatch):
         monkeypatch.setattr(pymupdf.Document, "embfile_info", orig_info)
 
 
+def test_normalize_bates_config_guards_non_dict_input():
+    from app.core.document_ops import normalize_bates_config
+
+    for bad in (None, "bad", 123, ["a"]):
+        assert normalize_bates_config(bad) is None  # type: ignore[arg-type]
+
+
 
 
 
