@@ -1747,6 +1747,16 @@ def test_update_form_field_properties_guards_page_idx_and_max_len():
     assert get_form_field_details(out)[0]["max_len"] == 0
 
 
+def test_import_form_data_guards_non_bytes():
+    from app.core.document_ops import import_form_data
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    for bad in (None, "{}", 123):
+        with pytest.raises(ValueError, match="must be bytes"):
+            import_form_data(raw, bad, fmt="json")  # type: ignore[arg-type]
+
+
 
 
 

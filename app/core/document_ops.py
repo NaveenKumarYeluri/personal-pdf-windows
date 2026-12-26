@@ -1125,6 +1125,8 @@ def import_form_data(pdf_bytes: bytes, data: bytes, fmt: str = "json") -> tuple[
     fmt_val = (fmt or "").strip().lower() if isinstance(fmt, str) else ""
     if fmt_val not in ("json", "fdf", "xfdf"):
         raise ValueError(f"Unsupported form data format: {fmt!r}. Use 'json', 'fdf', or 'xfdf'.")
+    if not isinstance(data, (bytes, bytearray)):
+        raise ValueError("Form data must be bytes.")
 
     values: dict[str, str] = {}
     if fmt_val == "json":
