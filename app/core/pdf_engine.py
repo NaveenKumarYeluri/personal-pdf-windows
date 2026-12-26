@@ -1051,6 +1051,19 @@ class PDFDocumentEngine:
         p = doc[max(0, min(page_idx, len(doc) - 1))]
         return float(p.rect.width), float(p.rect.height)
 
+    def get_page_labels(self) -> list[str]:
+        """Return logical PDF page labels (e.g. 'i', 'ii', '1', 'A-1'), empty string if unset."""
+        if not self.base_pdf_bytes or self.needs_password:
+            return []
+        doc = self._get_preview_doc()
+        labels: list[str] = []
+        for page in doc:
+            try:
+                labels.append(str(page.get_label() or "").strip())
+            except Exception:
+                labels.append("")
+        return labels
+
     def render_page_rgb(
         self, page_idx: int, zoom: float = 1.0, rotation: int = 0
     ) -> tuple[bytes, int, int, int]:

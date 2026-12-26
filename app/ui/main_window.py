@@ -1068,7 +1068,7 @@ class MainWindow(QMainWindow):
         self.doc_stack.setCurrentWidget(tab)
         self._rebuild_tab_pages(tab)
         self.sidebar.set_engine(engine, 0)
-        self.ribbon.update_page_info(0, engine.page_count)
+        self.ribbon.update_page_info(0, engine.page_count, self._page_label_for(engine, 0))
         self.ribbon.set_zoom_label(tab.zoom_mode)
         self._update_search_label(tab)
         if file_path:
@@ -1421,6 +1421,11 @@ class MainWindow(QMainWindow):
         finally:
             self.doc_stack.blockSignals(False)
 
+    @staticmethod
+    def _page_label_for(engine: PDFDocumentEngine, page_idx: int) -> str:
+        labels = engine.get_page_labels()
+        return labels[page_idx] if 0 <= page_idx < len(labels) else ""
+
     def _on_tab_changed(self, idx: int) -> None:
         prev_tab = self.current_tab()
         if prev_tab is not None:
@@ -1711,7 +1716,7 @@ class MainWindow(QMainWindow):
             best = len(tab.page_widgets) - 1
         if best != tab.current_page:
             tab.current_page = best
-            self.ribbon.update_page_info(best, tab.engine.page_count)
+            self.ribbon.update_page_info(best, tab.engine.page_count, self._page_label_for(tab.engine, best))
             self.sidebar.set_current_page(best)
 
     def apply_pending_redactions(self, tab: DocumentTab | None = None, confirm: bool = True) -> int:
@@ -3418,7 +3423,7 @@ class MainWindow(QMainWindow):
             return
         target = max(0, min(tab.engine.page_count - 1, page_idx))
         tab.scroll_to_page(target)
-        self.ribbon.update_page_info(target, tab.engine.page_count)
+        self.ribbon.update_page_info(target, tab.engine.page_count, self._page_label_for(tab.engine, target))
         self.sidebar.set_current_page(target)
 
     def set_zoom_mode(self, label: str) -> None:

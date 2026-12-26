@@ -705,12 +705,17 @@ class RibbonHeader(QWidget):
         for act in getattr(self, "_doc_menu_actions", ()):
             act.setEnabled(enabled)
 
-    def update_page_info(self, current_zero: int, total: int) -> None:
+    def update_page_info(self, current_zero: int, total: int, page_label: str = "") -> None:
         self._total_pages = max(0, total)
         cur = min(max(1, current_zero + 1), max(1, total)) if total > 0 else 0
         self._current_page_one = cur
         self.page_input.setText(str(cur) if total > 0 else "0")
         self.lbl_page_total.setText(f"/ {total}")
+        clean_lbl = (page_label or "").strip()
+        if clean_lbl and clean_lbl != str(cur):
+            self.page_input.setToolTip(f"Logical page label: {clean_lbl} (physical page {cur})")
+        else:
+            self.page_input.setToolTip("Current page number (Ctrl+G)")
         self.btn_prev.setEnabled(total > 0 and cur > 1)
         self.btn_next.setEnabled(total > 0 and cur < total)
 

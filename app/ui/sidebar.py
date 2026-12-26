@@ -261,12 +261,17 @@ class SidebarPanel(QFrame):
         self._thumbs_dirty = False
         self._rendered_thumbs.clear()
         self.thumb_list.clear()
+        labels = self._engine.get_page_labels()
         for pno in range(self._engine.page_count):
-            item = QListWidgetItem(self._placeholder_icon, f"Page {pno + 1}")
+            lbl = labels[pno] if pno < len(labels) else ""
+            has_custom_lbl = bool(lbl and lbl != str(pno + 1))
+            text = f"{lbl} ({pno + 1})" if has_custom_lbl else f"Page {pno + 1}"
+            item = QListWidgetItem(self._placeholder_icon, text)
             item.setData(Qt.UserRole, pno)
             item.setTextAlignment(Qt.AlignHCenter)
             pw, ph = self._engine.get_page_size(pno)
-            item.setToolTip(f"Page {pno + 1} — {int(round(pw))} × {int(round(ph))} pt")
+            prefix = f"Page {lbl} (#{pno + 1})" if has_custom_lbl else f"Page {pno + 1}"
+            item.setToolTip(f"{prefix} — {int(round(pw))} × {int(round(ph))} pt")
             self.thumb_list.addItem(item)
         self.set_current_page(self._current_page)
         self._render_visible_thumbnails()

@@ -1314,6 +1314,28 @@ def test_heal_pdf_text_guards_non_string_inputs():
     assert heal_pdf_text("\ufb01le") == "file"
 
 
+def test_engine_get_page_labels_reads_roman_and_prefix_labels():
+    import pymupdf
+    from app.core.pdf_engine import PDFDocumentEngine
+
+    doc = pymupdf.open()
+    try:
+        for _ in range(4):
+            doc.new_page()
+        doc.set_page_labels(
+            [
+                {"startpage": 0, "style": "r", "firstpagenum": 1},
+                {"startpage": 2, "prefix": "A-", "style": "D", "firstpagenum": 1},
+            ]
+        )
+        raw = doc.tobytes()
+    finally:
+        doc.close()
+
+    eng = PDFDocumentEngine(raw)
+    assert eng.get_page_labels() == ["i", "ii", "A-1", "A-2"]
+
+
 
 
 

@@ -7348,6 +7348,35 @@ def test_dark_page_inverted_reading_mode_inverts_pixels(qtbot):
             settings.setValue("invertPages", old_inv)
 
 
+def test_sidebar_and_ribbon_show_logical_page_labels(qtbot):
+    import pymupdf
+
+    doc = pymupdf.open()
+    try:
+        for _ in range(3):
+            doc.new_page()
+        doc.set_page_labels(
+            [
+                {"startpage": 0, "style": "r", "firstpagenum": 1},
+                {"startpage": 2, "style": "D", "firstpagenum": 1},
+            ]
+        )
+        raw = doc.tobytes()
+    finally:
+        doc.close()
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.sidebar.show()
+    tab = win.open_pdf_bytes(raw, "labeled.pdf")
+    assert tab is not None
+    win.sidebar.refresh_thumbnails(force=True)
+    assert win.sidebar.thumb_list.item(0).text() == "i (1)"
+    assert win.sidebar.thumb_list.item(1).text() == "ii (2)"
+    assert win.sidebar.thumb_list.item(2).text() == "1 (3)"
+    assert "Logical page label: i" in win.ribbon.page_input.toolTip()
+
+
 
 
 
