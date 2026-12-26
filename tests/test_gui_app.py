@@ -7377,6 +7377,25 @@ def test_sidebar_and_ribbon_show_logical_page_labels(qtbot):
     assert "Logical page label: i" in win.ribbon.page_input.toolTip()
 
 
+def test_zoom_fit_mode_persists_across_restarts(qtbot, _isolate_qsettings):
+    w1 = MainWindow()
+    qtbot.addWidget(w1)
+    w1.load_sample_pdf()
+    w1.set_zoom_mode("Fit Page")
+    assert _isolate_qsettings["zoomMode"] == "Fit Page"
+
+    w2 = MainWindow()
+    qtbot.addWidget(w2)
+    t2 = w2.load_sample_pdf()
+    assert t2 is not None and t2.zoom_mode == "Fit Page"
+
+    w2.set_zoom_mode("100%")
+    w3 = MainWindow()
+    qtbot.addWidget(w3)
+    t3 = w3.load_sample_pdf()
+    assert t3 is not None and t3.zoom_mode == "custom" and t3.zoom == 1.0
+
+
 
 
 
