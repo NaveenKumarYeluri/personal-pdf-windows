@@ -7622,6 +7622,21 @@ def test_page_boxes_dialog_loads_and_computes_size(qtbot):
     assert dlg.selected_box() == ("TrimBox", (10.0, 20.0, 410.0, 620.0))
 
 
+def test_resize_pages_dialog_presets_and_custom(qtbot):
+    from app.core.document_ops import PAGE_SIZE_PRESETS
+    from app.ui.dialogs import ResizePagesDialog
+
+    dlg = ResizePagesDialog()
+    qtbot.addWidget(dlg)
+    assert dlg.target_size() == PAGE_SIZE_PRESETS["A4"]
+    dlg.preset_combo.setCurrentText("Letter")
+    assert dlg.target_size() == PAGE_SIZE_PRESETS["Letter"]
+    dlg.preset_combo.setCurrentText("Custom")
+    dlg.width_spin.setValue(500)
+    dlg.height_spin.setValue(700)
+    assert dlg.target_size() == (500.0, 700.0)
+
+
 
 
 

@@ -56,6 +56,7 @@ from app.core.document_ops import (
     merge_pdfs,
     optimize_pdf,
     organize_pages,
+    resize_pages,
     sanitize_pdf,
     set_page_box,
     set_toc_entries,
@@ -88,6 +89,7 @@ from app.ui.dialogs import (
     PageBoxesDialog,
     PdfPrintDialog,
     ProtectDialog,
+    ResizePagesDialog,
     SanitizeDialog,
     SignatureDialog,
     SplitDialog,
@@ -3269,9 +3271,25 @@ class MainWindow(QMainWindow):
             ("Edit Bookmarks / Outline Tree...", "Outline", self.open_outline_editor_dialog),
             ("Crop Pages...", "Pages", self.open_crop_pages_dialog),
             ("Page Boxes Inspector...", "Pages", self.open_page_boxes_dialog),
+            ("Resize / Scale Pages...", "Pages", self.open_resize_pages_dialog),
             ("Reopen Closed Tab", "Ctrl+Shift+T", self._reopen_last_closed_tab),
         ]
         return actions
+
+    def open_resize_pages_dialog(self) -> None:
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Resize Pages", "Please open a PDF document first.")
+            return
+        tab.commit_any_active_editor()
+        dlg = ResizePagesDialog(self)
+        if dlg.exec():
+            tw, th = dlg.target_size()
+            targets = None if dlg.chk_all.isChecked() else [tab.current_page]
+            cur_bytes = tab.engine.build_final_pdf_bytes()
+            new_bytes = resize_pages(cur_bytes, tw, th, page_indices=targets)
+            self._replace_tab_document(tab, new_bytes)
+            self.status_bar.showMessage(f"Resized pages to {int(round(tw))}×{int(round(th))} pt")
 
     def open_page_boxes_dialog(self) -> None:
         tab = self.current_tab()

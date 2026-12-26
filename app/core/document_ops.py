@@ -958,3 +958,48 @@ def set_page_box(
         return doc.tobytes(deflate=True, garbage=3)
     finally:
         doc.close()
+
+
+PAGE_SIZE_PRESETS: dict[str, tuple[float, float]] = {
+    "A4": (595.28, 841.89),
+    "Letter": (612.0, 792.0),
+    "Legal": (612.0, 1008.0),
+    "A3": (841.89, 1190.55),
+}
+
+
+def resize_pages(
+    pdf_bytes: bytes,
+    target_width: float,
+    target_height: float,
+    page_indices: list[int] | None = None,
+) -> bytes:
+    """Scale selected PDF pages to fit target_width × target_height (pt) preserving aspect ratio."""
+    if isinstance(target_width, bool) or isinstance(target_height, bool):
+        raise ValueError("Target page dimensions must be positive numbers.")
+    tw, th = float(target_width), float(target_height)
+    if not (math.isfinite(tw) and math.isfinite(th) and tw >= 36.0 and th >= 36.0):
+        raise ValueError("Target page dimensions must be finite and at least 36×36 pt.")
+    src = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    out = pymupdf.open()
+    try:
+        targets = (
+            {i for i in page_indices if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(src)}
+            if page_indices is not None
+            else set(range(len(src)))
+        )
+        for idx in range(len(src)):
+            if idx not in targets:
+                out.insert_pdf(src, from_page=idx, to_page=idx)
+                continue
+            sp = src[idx]
+            np = out.new_page(width=tw, height=th)
+            sr = sp.rect
+            scale = min(tw / max(1.0, sr.width), th / max(1.0, sr.height))
+            dw, dh = sr.width * scale, sr.height * scale
+            dx, dy = (tw - dw) / 2.0, (th - dh) / 2.0
+            np.show_pdf_page(pymupdf.Rect(dx, dy, dx + dw, dy + dh), src, idx, keep_proportion=True)
+        return out.tobytes(deflate=True, garbage=3)
+    finally:
+        out.close()
+        src.close()

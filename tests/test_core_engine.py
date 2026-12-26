@@ -1585,6 +1585,22 @@ def test_get_and_set_page_boxes_roundtrip():
         set_page_box(raw, "InvalidBox", (0, 0, 100, 100))
 
 
+def test_resize_pages_scales_to_preset_and_custom():
+    import pymupdf
+    from app.core.document_ops import PAGE_SIZE_PRESETS, resize_pages
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    lw, lh = PAGE_SIZE_PRESETS["Letter"]
+    out = resize_pages(raw, lw, lh, page_indices=[0])
+    d = pymupdf.open(stream=out, filetype="pdf")
+    try:
+        assert abs(d[0].rect.width - lw) < 0.5 and abs(d[0].rect.height - lh) < 0.5
+        assert len(d) == 2
+    finally:
+        d.close()
+
+
 
 
 

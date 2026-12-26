@@ -3190,3 +3190,47 @@ class PageBoxesDialog(QDialog):
                 float(self.y1_spin.value()),
             ),
         )
+
+
+class ResizePagesDialog(QDialog):
+    """Scale PDF pages to standard presets (A4, Letter, Legal, A3) or custom dimensions."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Resize / Scale Pages")
+        self.resize(380, 200)
+        from app.core.document_ops import PAGE_SIZE_PRESETS
+
+        self._presets = PAGE_SIZE_PRESETS
+        form = QFormLayout(self)
+        self.preset_combo = QComboBox()
+        self.preset_combo.addItems(["A4", "Letter", "Legal", "A3", "Custom"])
+        self.preset_combo.currentTextChanged.connect(self._on_preset_changed)
+
+        self.width_spin = QSpinBox()
+        self.width_spin.setRange(36, 5000)
+        self.width_spin.setSuffix(" pt")
+        self.height_spin = QSpinBox()
+        self.height_spin.setRange(36, 5000)
+        self.height_spin.setSuffix(" pt")
+        self.chk_all = QCheckBox("Apply to all pages")
+        self.chk_all.setChecked(True)
+
+        form.addRow("Preset:", self.preset_combo)
+        form.addRow("Width:", self.width_spin)
+        form.addRow("Height:", self.height_spin)
+        form.addRow(self.chk_all)
+        form.addRow(_make_ok_cancel_buttons(self.accept, self.reject, "Resize"))
+        self._on_preset_changed("A4")
+
+    def _on_preset_changed(self, name: str) -> None:
+        if name in self._presets:
+            w, h = self._presets[name]
+            self.width_spin.setValue(int(round(w)))
+            self.height_spin.setValue(int(round(h)))
+
+    def target_size(self) -> tuple[float, float]:
+        name = self.preset_combo.currentText()
+        if name in self._presets:
+            return self._presets[name]
+        return (float(self.width_spin.value()), float(self.height_spin.value()))
