@@ -3157,6 +3157,24 @@ class MainWindow(QMainWindow):
         self.status_bar.showMessage(f"Saved {tab.engine.file_path}")
         return True
 
+    def save_incremental_current_pdf(self) -> bool:
+        tab = self.current_tab()
+        if not tab:
+            return False
+        tab.commit_any_active_editor()
+        if not tab.engine.file_path:
+            return self.save_as_current_pdf()
+        try:
+            out_bytes, used_inc = tab.engine.build_incremental_pdf_bytes()
+            write_bytes_atomic(tab.engine.file_path, self._finalize_bytes_for_disk(tab, out_bytes))
+        except OSError as err:
+            QMessageBox.critical(self, "Save Incremental", f"Could not save file:\n{err}")
+            return False
+        self._replace_tab_document(tab, out_bytes, mark_dirty=False, record_undo=False)
+        mode_lbl = "incrementally (original bytes preserved)" if used_inc else "(full rewrite required)"
+        self.status_bar.showMessage(f"Saved {tab.engine.file_path} {mode_lbl}")
+        return True
+
     def save_as_current_pdf(self) -> bool:
         tab = self.current_tab()
         if not tab:
@@ -3212,6 +3230,7 @@ class MainWindow(QMainWindow):
             ("Open PDF...", "Ctrl+O", self.open_file_dialog),
             ("Save PDF", "Ctrl+S", self.save_current_pdf),
             ("Save PDF As...", "Ctrl+Shift+S", self.save_as_current_pdf),
+            ("Save Incremental (Preserve Original Bytes)", "Save", self.save_incremental_current_pdf),
             ("Print Document...", "Ctrl+P", self.print_current_pdf),
             ("Find & Replace...", "Ctrl+H", self.open_find_replace_dialog),
             ("Toggle Dark / Light Theme", "Theme", self.toggle_theme),

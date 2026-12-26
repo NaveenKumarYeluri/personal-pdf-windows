@@ -1407,6 +1407,25 @@ def test_sanitize_pdf_strips_metadata_attachments_js_and_annots():
     assert not meta["title"] and not meta["author"]
 
 
+def test_incremental_save_preserves_original_bytes_and_falls_back_on_redaction():
+    from app.core.models import RedactionBox, StickyNote
+    from app.core.pdf_engine import PDFDocumentEngine, create_sample_pdf_bytes
+
+    orig = create_sample_pdf_bytes()
+    eng = PDFDocumentEngine(orig)
+    eng.sticky_notes.setdefault(0, []).append(StickyNote(page_idx=0, x=50, y=50, text="Append me"))
+    inc_bytes, used_inc = eng.build_incremental_pdf_bytes()
+    assert used_inc is True
+    assert inc_bytes.startswith(orig)
+    reopened = PDFDocumentEngine(inc_bytes)
+    assert any(n.text == "Append me" for n in reopened.sticky_notes.get(0, []))
+
+    eng.redactions.setdefault(0, []).append(RedactionBox(page_idx=0, rect=(10, 10, 80, 40)))
+    rewritten, used_inc2 = eng.build_incremental_pdf_bytes()
+    assert used_inc2 is False
+    assert len(rewritten) > 0
+
+
 
 
 

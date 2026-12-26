@@ -7,7 +7,9 @@ import html as html_lib
 from html.parser import HTMLParser
 import io
 import math
+import os
 import re
+import tempfile
 import uuid
 from dataclasses import dataclass
 
@@ -2689,18 +2691,45 @@ class PDFDocumentEngine:
                 tw.append(origin, stp.text, font=font, fontsize=fsize)
                 tw.write_text(target_page, color=col, opacity=stp.opacity, morph=(origin, mat))
 
-    def build_final_pdf_bytes(self) -> bytes:
+    def build_final_pdf_bytes(self, *, incremental: bool = False) -> bytes:
         """
         Bake ALL edits (in-place text edits/reflow, ink, shapes, markups, sticky notes,
         text boxes, stamps, signatures, whiteouts, true redactions, bookmarks)
         into a crisp, selectable vector PDF ready to save to disk.
         """
+        out_bytes, _used_inc = self._build_final_pdf_bytes_internal(incremental=incremental)
+        return out_bytes
+
+    def build_incremental_pdf_bytes(self) -> tuple[bytes, bool]:
+        """Save changes incrementally (appending bytes) when safe; returns (bytes, used_incremental)."""
+        return self._build_final_pdf_bytes_internal(incremental=True)
+
+    def _build_final_pdf_bytes_internal(self, *, incremental: bool = False) -> tuple[bytes, bool]:
+        has_text_edits = any(v for v in self.in_place_edits.values())
+        has_redactions = any(v for v in self.redactions.values())
         working_bytes = (
             self.build_bytes_with_text_edits(self.base_pdf_bytes)
-            if any(v for v in self.in_place_edits.values())
+            if has_text_edits
             else self.base_pdf_bytes
         )
-        doc = pymupdf.open(stream=working_bytes, filetype="pdf")
+        try_inc = incremental and not has_text_edits and not has_redactions
+        tmp_inc_path: str | None = None
+        if try_inc:
+            fd, tmp_inc_path = tempfile.mkstemp(suffix=".pdf")
+            try:
+                with os.fdopen(fd, "wb") as f:
+                    f.write(working_bytes)
+                doc = pymupdf.open(tmp_inc_path)
+            except Exception:
+                try:
+                    if tmp_inc_path and os.path.exists(tmp_inc_path):
+                        os.remove(tmp_inc_path)
+                except OSError:
+                    pass
+                tmp_inc_path = None
+                doc = pymupdf.open(stream=working_bytes, filetype="pdf")
+        else:
+            doc = pymupdf.open(stream=working_bytes, filetype="pdf")
         try:
             pre_tounicode_xrefs = collect_tounicode_xrefs(doc)
             if self.form_values:
@@ -2783,6 +2812,17 @@ class PDFDocumentEngine:
                 if norm_toc:
                     doc.set_toc(norm_toc)
 
+            if tmp_inc_path is not None:
+                try:
+                    if doc.can_save_incrementally():
+                        doc.saveIncr()
+                        doc.close()
+                        with open(tmp_inc_path, "rb") as f:
+                            inc_bytes = f.read()
+                        return inc_bytes, True
+                except Exception:
+                    pass
+
             try:
                 doc.subset_fonts()
             except Exception:
@@ -2796,9 +2836,18 @@ class PDFDocumentEngine:
                 + [getattr(st, "text", "") for stps in self.stamps.values() for st in stps]
             )
             repair_pdf_tounicode_cmaps(doc, source_text=overlay_source_text, skip_xrefs=pre_tounicode_xrefs)
-            return doc.tobytes(deflate=True, garbage=3)
+            return doc.tobytes(deflate=True, garbage=3), False
         finally:
-            doc.close()
+            try:
+                doc.close()
+            except Exception:
+                pass
+            if tmp_inc_path is not None:
+                try:
+                    if os.path.exists(tmp_inc_path):
+                        os.remove(tmp_inc_path)
+                except OSError:
+                    pass
 
     def apply_pending_redactions(self) -> int:
         """
