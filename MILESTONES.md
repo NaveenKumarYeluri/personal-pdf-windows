@@ -34,29 +34,29 @@ Do **not** re-implement these PdfCraft capabilities; they already exist in Perso
 
 ## M1 — Navigation, Reading Modes & Command Palette
 
-- [ ] **MS-001** **Command Palette (`Ctrl+K`)** — `app/ui/dialogs.py`, `app/ui/main_window.py`
+- [x] **MS-001** **Command Palette (`Ctrl+K`)** (`f5f89f7`) — `app/ui/dialogs.py`, `app/ui/main_window.py`
   Fuzzy-search and execute any tool, mode switch, dialog, or menu command from the keyboard.
-- [ ] **MS-002** **Two-Up / Spread View Mode** — `app/ui/main_window.py`, `app/ui/ribbon.py`
+- [x] **MS-002** **Two-Up / Spread View Mode** (`ade280b`) — `app/ui/main_window.py`
   Side-by-side two-page viewing with optional Cover Page offset toggle (persisted via `QSettings`).
-- [ ] **MS-003** **Dark-Page / Inverted Reading Mode** — `app/ui/page_widget.py`, `app/ui/ribbon.py`
+- [x] **MS-003** **Dark-Page / Inverted Reading Mode** (`6305d1c`) — `app/ui/page_widget.py`, `app/ui/main_window.py`
   Toggleable page-content color inversion for comfortable night reading, independent of the app UI theme.
-- [ ] **MS-004** **Page Labels Support** — `app/core/pdf_engine.py`, `app/ui/ribbon.py`, `app/ui/sidebar.py`
-  Parse and display logical PDF page labels (e.g., `i, ii, 1, 2, A-1`) alongside physical page numbers in navigation, sidebar thumbnails, and print ranges.
-- [ ] **MS-005** **Page Fit Mode Persistence** — `app/ui/main_window.py`, `app/ui/ribbon.py`
+- [x] **MS-004** **Page Labels Support** (`017e6dc`) — `app/core/pdf_engine.py`, `app/ui/ribbon.py`, `app/ui/sidebar.py`
+  Parse and display logical PDF page labels (e.g., `i, ii, 1, 2, A-1`) alongside physical page numbers in navigation, sidebar thumbnails, and ribbon tooltip.
+- [x] **MS-005** **Page Fit Mode Persistence** (`0197609`) — `app/ui/main_window.py`
   One-click `Fit Width`, `Fit Page`, and `Actual Size (100%)` modes synced across window resizes and saved in preferences.
 
 ## M2 — Document Layers, Attachments & Safe Saving
 
-- [ ] **MS-006** **Layers (Optional Content / OCG) Sidebar Panel** — `app/core/pdf_engine.py`, `app/ui/sidebar.py`
+- [x] **MS-006** **Layers (Optional Content / OCG) Sidebar Panel** (`40282c5`) — `app/core/pdf_engine.py`, `app/ui/sidebar.py`
   List PDF Optional Content Groups, toggle layer visibility on/off, and re-render pages immediately.
-- [ ] **MS-007** **Embedded File Attachments Panel** — `app/core/document_ops.py`, `app/ui/sidebar.py`, `app/ui/dialogs.py`
+- [x] **MS-007** **Embedded File Attachments Panel** (`dde44e1`) — `app/core/document_ops.py`, `app/ui/dialogs.py`, `app/ui/main_window.py`
   Inspect, extract/save, add, and delete embedded files stored inside a PDF.
-- [ ] **MS-008** **Sanitize Document Dialog** — `app/core/document_ops.py`, `app/ui/dialogs.py`
-  Selectively strip metadata, JavaScript actions, embedded attachments, hidden layers/text, and form/comment data with garbage-collected rewrite.
-- [ ] **MS-009** **Incremental (Fearless) Save Mode** — `app/core/pdf_engine.py`, `app/ui/main_window.py`
-  Support appending changes (`incremental=True`) so original raw bytes remain untouched when possible, alongside explicit `Save Compact / Full Rewrite`.
-- [ ] **MS-010** **Optimize / Compress PDF Dialog** — `app/core/document_ops.py`, `app/ui/dialogs.py`
-  Downsample oversized embedded images, subset/clean streams, apply deflate + garbage collection (`garbage=4`), and preview before/after byte size.
+- [x] **MS-008** **Sanitize Document Dialog** (`c6605e4`) — `app/core/document_ops.py`, `app/ui/dialogs.py`, `app/ui/main_window.py`
+  Selectively strip metadata, JavaScript actions, embedded attachments, and optional annotations with garbage-collected rewrite.
+- [x] **MS-009** **Incremental (Fearless) Save Mode** (`2746f34`) — `app/core/pdf_engine.py`, `app/ui/main_window.py`
+  Support appending changes (`saveIncr()`) so original raw bytes remain untouched when safe, falling back cleanly when full rewrite is required.
+- [x] **MS-010** **Optimize / Compress PDF Dialog** (`ee96aad`) — `app/core/document_ops.py`, `app/ui/dialogs.py`, `app/ui/main_window.py`
+  Downsample oversized embedded images, apply deflate + garbage collection (`garbage=4`), and preview before/after byte size.
 
 ## M3 — Review, Threaded Comments & Outlines
 

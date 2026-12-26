@@ -85,6 +85,16 @@ Minor polish items kept for reference:
 
 ## Added Features (Recent Commits)
 
+- `ee96aad` — `feat(optimize): add Optimize / Compress PDF helper and dialog [MS-010]`
+- `2746f34` — `feat(save): add incremental (fearless) save mode [MS-009]`
+- `c6605e4` — `feat(security): add Sanitize Document helper and dialog [MS-008]`
+- `dde44e1` — `feat(attachments): add embedded file attachments manager [MS-007]`
+- `40282c5` — `feat(layers): add OCG Layers panel in SidebarPanel [MS-006]`
+- `0197609` — `feat(view): persist zoom fit mode across restarts [MS-005]`
+- `017e6dc` — `feat(labels): support logical PDF page labels in engine, sidebar, and ribbon [MS-004]`
+- `6305d1c` — `feat(view): add Dark-Page / Inverted reading mode [MS-003]`
+- `ade280b` — `feat(view): add Two-Up spread view mode with cover page toggle [MS-002]`
+- `f5f89f7` — `feat(palette): add Command Palette dialog (Ctrl+K) [MS-001]`
 - `9edac49` — `feat(organizer): show pending rotated count on Reset Rot. button` (**FEAT-039**)
 - `bf81c50` — `feat(split): add Reset button and clear button in SplitDialog` (**FEAT-038**)
 - `f5bf94a` — `feat(sidebar): show live match count tooltip on filter boxes` (**FEAT-037**)

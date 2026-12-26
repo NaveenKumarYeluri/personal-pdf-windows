@@ -19,10 +19,10 @@ Desktop PDF viewer/editor built with **Python 3.13 + PySide6 (Qt 6) + PyMuPDF**.
 - `app/ui/main_window.py` — `MainWindow`, `DocumentTab`, tabs/context menu, shortcuts, undo/redo, recent files, search, zoom, save/reload/print/export, link handling.
 - `app/ui/page_widget.py` — `PDFPageWidget` canvas rendering, editing, overlays, selection, drag/rotate/resize.
 - `app/ui/ribbon.py` — `RibbonHeader` top bar, inline tabs, zoom/page/search controls, mode toolbars.
-- `app/ui/sidebar.py` — `SidebarPanel` (`Pages`, `Outline`, `Notes` tabs with count badges, live filters, tooltips, shortcuts, context menus).
+- `app/ui/sidebar.py` — `SidebarPanel` (`Pages`, `Outline`, `Notes`, `Layers` tabs with count badges, live filters, tooltips, shortcuts, context menus).
 - `app/ui/floating_bar.py` — `FloatingFormatBar` rich-text toolbar for active editors.
 - `app/ui/text_editor.py` — `InPlaceTextEditor`.
-- `app/ui/dialogs.py` — `OrganizerDialog`, `SignatureDialog`, `WatermarkDialog`, `StampPropertiesDialog`, `OverlayTransformDialog`, `BatesDialog`, `SplitDialog`, `MergeDialog`, `ProtectDialog`, `MetadataDialog`, `StickyNoteDialog`, `WordFlowDialog`, `PdfPrintDialog`, `FindReplaceDialog`.
+- `app/ui/dialogs.py` — `OrganizerDialog`, `SignatureDialog`, `WatermarkDialog`, `StampPropertiesDialog`, `OverlayTransformDialog`, `BatesDialog`, `SplitDialog`, `MergeDialog`, `ProtectDialog`, `MetadataDialog`, `StickyNoteDialog`, `WordFlowDialog`, `PdfPrintDialog`, `FindReplaceDialog`, `CommandPaletteDialog`, `AttachmentsDialog`, `SanitizeDialog`, `OptimizeDialog`.
 - `app/ui/icons.py` — cached HiDPI SVG icons (`make_icon`) and eraser cursor.
 - `app/ui/theme.py` — light/dark QSS stylesheet builder.
 - `tests/test_core_engine.py` — engine, document ops, ligatures, signature tests.
