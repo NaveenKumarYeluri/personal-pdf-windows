@@ -720,14 +720,17 @@ def extract_attachment(pdf_bytes: bytes, name: str) -> bytes:
 
 def add_attachment(pdf_bytes: bytes, name: str, data: bytes, desc: str = "") -> bytes:
     """Embed a file attachment into pdf_bytes (replacing any existing entry with the same name)."""
-    clean_name = os.path.basename((name or "").strip())
+    clean_name = os.path.basename(name.strip()) if isinstance(name, str) else ""
     if not clean_name:
         raise ValueError("Attachment filename cannot be empty.")
+    if not isinstance(data, (bytes, bytearray)):
+        raise ValueError("Attachment data must be bytes.")
+    clean_desc = desc if isinstance(desc, str) else ""
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     try:
         if clean_name in (doc.embfile_names() or []):
             doc.embfile_del(clean_name)
-        doc.embfile_add(clean_name, data, filename=clean_name, desc=desc or "")
+        doc.embfile_add(clean_name, bytes(data), filename=clean_name, desc=clean_desc)
         return doc.tobytes(deflate=True, garbage=3)
     finally:
         doc.close()

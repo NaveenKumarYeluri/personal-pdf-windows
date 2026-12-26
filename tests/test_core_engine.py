@@ -1438,6 +1438,20 @@ def test_optimize_pdf_returns_valid_pdf_and_sizes():
     assert eng.page_count == 2
 
 
+def test_add_attachment_guards_invalid_args():
+    from app.core.document_ops import add_attachment, list_attachments
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    for bad_name in (None, 123, "   "):
+        with pytest.raises(ValueError, match="filename cannot be empty"):
+            add_attachment(raw, bad_name, b"x")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="must be bytes"):
+        add_attachment(raw, "a.txt", "not-bytes")  # type: ignore[arg-type]
+    out = add_attachment(raw, "a.txt", bytearray(b"ok"), desc=123)  # type: ignore[arg-type]
+    assert list_attachments(out)[0]["desc"] == ""
+
+
 
 
 
