@@ -83,6 +83,7 @@ from app.ui.dialogs import (
     CommandPaletteDialog,
     CropPagesDialog,
     FindReplaceDialog,
+    FormFieldPropertiesDialog,
     MergeDialog,
     MetadataDialog,
     OptimizeDialog,
@@ -3265,6 +3266,7 @@ class MainWindow(QMainWindow):
             ("Flatten Form Fields", "Forms", lambda: self._on_tool_action("flatten_forms", {})),
             ("Export Form Data (JSON/FDF/XFDF)...", "Forms", self.export_form_data_dialog),
             ("Import Form Data (JSON/FDF/XFDF)...", "Forms", self.import_form_data_dialog),
+            ("Form Field Properties...", "Forms", self.open_form_properties_dialog),
             ("Encrypt / Protect PDF...", "Protect", lambda: self._on_tool_action("open_protect", {})),
             ("Export Current Page as PNG...", "Export", lambda: self._on_tool_action("export_png", {})),
             ("Export All Text...", "Export", lambda: self._on_tool_action("export_text", {})),
@@ -3279,6 +3281,17 @@ class MainWindow(QMainWindow):
             ("Reopen Closed Tab", "Ctrl+Shift+T", self._reopen_last_closed_tab),
         ]
         return actions
+
+    def open_form_properties_dialog(self) -> None:
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Form Properties", "Please open a PDF document first.")
+            return
+        cur_bytes = tab.engine.build_final_pdf_bytes()
+        dlg = FormFieldPropertiesDialog(cur_bytes, self)
+        if dlg.exec() and dlg.modified_bytes is not None:
+            self._replace_tab_document(tab, dlg.modified_bytes)
+            self.status_bar.showMessage("Updated form field properties")
 
     def export_form_data_dialog(self) -> None:
         tab = self.current_tab()

@@ -1662,6 +1662,34 @@ def test_export_and_import_form_data_json_fdf_xfdf():
             d3.close()
 
 
+def test_form_field_details_and_update_properties():
+    import pymupdf
+    from app.core.document_ops import get_form_field_details, update_form_field_properties
+
+    d = pymupdf.open()
+    try:
+        p = d.new_page()
+        w = pymupdf.Widget()
+        w.field_name = "Email"
+        w.field_type = pymupdf.PDF_WIDGET_TYPE_TEXT
+        w.rect = pymupdf.Rect(50, 50, 220, 75)
+        w.field_value = "a@b.com"
+        p.add_widget(w)
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    details = get_form_field_details(raw)
+    assert len(details) == 1 and details[0]["name"] == "Email"
+    updated = update_form_field_properties(
+        raw, 0, "Email", tooltip="Work Email", required=True, read_only=False, max_len=64
+    )
+    after = get_form_field_details(updated)[0]
+    assert after["tooltip"] == "Work Email"
+    assert after["required"] is True
+    assert after["max_len"] == 64
+
+
 
 
 

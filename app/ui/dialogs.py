@@ -3257,3 +3257,86 @@ class ResizePagesDialog(QDialog):
         if name in self._presets:
             return self._presets[name]
         return (float(self.width_spin.value()), float(self.height_spin.value()))
+
+
+class FormFieldPropertiesDialog(QDialog):
+    """Inspect and edit interactive PDF form field properties."""
+
+    def __init__(self, pdf_bytes: bytes, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Form Field Properties")
+        self.resize(440, 320)
+        from app.core.document_ops import get_form_field_details
+
+        self._pdf_bytes = pdf_bytes
+        self._fields = get_form_field_details(pdf_bytes)
+        self.modified_bytes: bytes | None = None
+        form = QFormLayout(self)
+
+        self.field_combo = QComboBox()
+        for info in self._fields:
+            self.field_combo.addItem(f"{info['name']} ({info['type']}, p.{info['page_idx'] + 1})")
+        self.field_combo.currentIndexChanged.connect(self._load_field)
+        form.addRow("Field:", self.field_combo)
+
+        self.tooltip_input = QLineEdit()
+        self.value_input = QLineEdit()
+        self.maxlen_spin = QSpinBox()
+        self.maxlen_spin.setRange(0, 10000)
+        self.chk_required = QCheckBox("Required")
+        self.chk_readonly = QCheckBox("Read-only")
+        self.choices_input = QLineEdit()
+        self.choices_input.setPlaceholderText("Comma-separated options (for combo/list)")
+
+        form.addRow("Tooltip:", self.tooltip_input)
+        form.addRow("Value:", self.value_input)
+        form.addRow("Max Length:", self.maxlen_spin)
+        form.addRow("Options:", self.choices_input)
+        form.addRow(self.chk_required)
+        form.addRow(self.chk_readonly)
+
+        btns = _make_ok_cancel_buttons(self._apply_and_accept, self.reject, "Apply")
+        form.addRow(btns)
+        if self._fields:
+            self._load_field(0)
+        else:
+            for w in (
+                self.tooltip_input,
+                self.value_input,
+                self.maxlen_spin,
+                self.choices_input,
+                self.chk_required,
+                self.chk_readonly,
+            ):
+                w.setEnabled(False)
+
+    def _load_field(self, idx: int) -> None:
+        if not (0 <= idx < len(self._fields)):
+            return
+        info = self._fields[idx]
+        self.tooltip_input.setText(info["tooltip"])
+        self.value_input.setText(info["value"])
+        self.maxlen_spin.setValue(int(info["max_len"]))
+        self.chk_required.setChecked(bool(info["required"]))
+        self.chk_readonly.setChecked(bool(info["read_only"]))
+        self.choices_input.setText(", ".join(str(c) for c in info["choices"]))
+
+    def _apply_and_accept(self) -> None:
+        from app.core.document_ops import update_form_field_properties
+
+        idx = self.field_combo.currentIndex()
+        if 0 <= idx < len(self._fields):
+            info = self._fields[idx]
+            raw_choices = [c.strip() for c in self.choices_input.text().split(",") if c.strip()]
+            self.modified_bytes = update_form_field_properties(
+                self._pdf_bytes,
+                info["page_idx"],
+                info["name"],
+                tooltip=self.tooltip_input.text(),
+                value=self.value_input.text(),
+                required=self.chk_required.isChecked(),
+                read_only=self.chk_readonly.isChecked(),
+                max_len=self.maxlen_spin.value(),
+                choices=raw_choices if raw_choices else None,
+            )
+        self.accept()

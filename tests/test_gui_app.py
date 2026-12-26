@@ -7664,6 +7664,35 @@ def test_print_dialog_imposition_updates_sheet_count(qtbot):
         dlg.close_doc()
 
 
+def test_form_field_properties_dialog_edits_widget(qtbot):
+    import pymupdf
+    from app.core.document_ops import get_form_field_details
+    from app.ui.dialogs import FormFieldPropertiesDialog
+
+    d = pymupdf.open()
+    try:
+        p = d.new_page()
+        w = pymupdf.Widget()
+        w.field_name = "City"
+        w.field_type = pymupdf.PDF_WIDGET_TYPE_TEXT
+        w.rect = pymupdf.Rect(40, 40, 200, 65)
+        w.field_value = "Paris"
+        p.add_widget(w)
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    dlg = FormFieldPropertiesDialog(raw)
+    qtbot.addWidget(dlg)
+    assert dlg.value_input.text() == "Paris"
+    dlg.tooltip_input.setText("City name")
+    dlg.chk_required.setChecked(True)
+    dlg._apply_and_accept()
+    assert dlg.modified_bytes is not None
+    info = get_form_field_details(dlg.modified_bytes)[0]
+    assert info["tooltip"] == "City name" and info["required"] is True
+
+
 
 
 
