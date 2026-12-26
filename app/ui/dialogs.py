@@ -2658,7 +2658,7 @@ class CommandPaletteDialog(QDialog):
         return super().eventFilter(obj, event)
 
     def _populate(self, query: str) -> None:
-        tokens = [tok for tok in (query or "").strip().lower().split() if tok]
+        tokens = [tok for tok in (query.strip().lower().split() if isinstance(query, str) else []) if tok]
         self.cmd_list.clear()
         for label, hint, cb in self._actions:
             hay = f"{label} {hint}".lower()

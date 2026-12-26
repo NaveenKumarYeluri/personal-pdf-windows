@@ -7479,6 +7479,16 @@ def test_split_dialog_guards_invalid_total_pages(qtbot):
         assert dlg.every_n_spin.maximum() == 1
 
 
+def test_command_palette_guards_non_string_query(qtbot):
+    from app.ui.dialogs import CommandPaletteDialog
+
+    dlg = CommandPaletteDialog([("Save", "Ctrl+S", lambda: None), ("Open", "Ctrl+O", lambda: None)])
+    qtbot.addWidget(dlg)
+    for bad in (None, 123, ["save"]):
+        dlg._populate(bad)  # type: ignore[arg-type]
+        assert dlg.lbl_count.text() == "2 command(s)"
+
+
 
 
 
