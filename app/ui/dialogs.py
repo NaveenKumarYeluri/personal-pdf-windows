@@ -2196,6 +2196,7 @@ class PdfPrintDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Print Document")
         self.resize(920, 640)
+        self._raw_pdf_bytes = pdf_bytes
         self._doc: pymupdf.Document | None = pymupdf.open(stream=pdf_bytes, filetype="pdf")
         self._total_pages = len(self._doc)
         self._current_page_zero = max(0, min(current_page_zero, max(0, self._total_pages - 1)))
@@ -2295,10 +2296,17 @@ class PdfPrintDialog(QDialog):
         self.orient_combo = QComboBox()
         self.orient_combo.addItems(["Auto (Match Page)", "Portrait", "Landscape"])
         self.orient_combo.currentIndexChanged.connect(self._refresh_preview)
+        self.impose_combo = QComboBox()
+        self.impose_combo.addItem("None (1-up)", "none")
+        self.impose_combo.addItem("2-up (Side-by-Side)", "2up")
+        self.impose_combo.addItem("4-up (2×2 Grid)", "4up")
+        self.impose_combo.addItem("Booklet (Folded)", "booklet")
+        self.impose_combo.currentIndexChanged.connect(self._on_imposition_changed)
         self.fit_check = QCheckBox("Fit to printable page")
         self.fit_check.setChecked(True)
         self.fit_check.toggled.connect(self._refresh_preview)
         fl.addRow("Orientation:", self.orient_combo)
+        fl.addRow("Imposition:", self.impose_combo)
         fl.addRow(self.fit_check)
         cv.addWidget(grp_layout)
 
@@ -2368,6 +2376,21 @@ class PdfPrintDialog(QDialog):
             return
         self.lbl_range_status.setStyleSheet("font-size: 11px;")
         self.lbl_range_status.setText(f"All {self._total_pages} page(s) selected.")
+
+    def imposition_mode(self) -> str:
+        return str(self.impose_combo.currentData() or "none")
+
+    def _on_imposition_changed(self, _idx: int) -> None:
+        from app.core.document_ops import impose_pages
+
+        mode = self.imposition_mode()
+        pdf_src = impose_pages(self._raw_pdf_bytes, mode=mode)
+        self.close_doc()
+        self._doc = pymupdf.open(stream=pdf_src, filetype="pdf")
+        self._total_pages = len(self._doc)
+        self._current_page_zero = max(0, min(self._current_page_zero, max(0, self._total_pages - 1)))
+        self.rb_all.setText(f"All Pages (1–{self._total_pages})")
+        self._refresh_preview()
 
     def _refresh_preview(self, *_args) -> None:
         self._update_range_status()

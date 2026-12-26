@@ -7637,6 +7637,33 @@ def test_resize_pages_dialog_presets_and_custom(qtbot):
     assert dlg.target_size() == (500.0, 700.0)
 
 
+def test_print_dialog_imposition_updates_sheet_count(qtbot):
+    import pymupdf
+    from app.ui.dialogs import PdfPrintDialog
+
+    d = pymupdf.open()
+    try:
+        for _ in range(4):
+            d.new_page(width=200, height=300)
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    dlg = PdfPrintDialog(raw)
+    qtbot.addWidget(dlg)
+    try:
+        assert dlg._total_pages == 4
+        dlg.impose_combo.setCurrentIndex(1)  # 2-up
+        assert dlg.imposition_mode() == "2up"
+        assert dlg._total_pages == 2
+        dlg.impose_combo.setCurrentIndex(2)  # 4-up
+        assert dlg._total_pages == 1
+        dlg.impose_combo.setCurrentIndex(3)  # booklet
+        assert dlg._total_pages == 2
+    finally:
+        dlg.close_doc()
+
+
 
 
 

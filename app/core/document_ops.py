@@ -1003,3 +1003,64 @@ def resize_pages(
     finally:
         out.close()
         src.close()
+
+
+def impose_pages(pdf_bytes: bytes, mode: str = "none") -> bytes:
+    """Arrange PDF pages into 2-up, 4-up, or folded booklet imposition sheets."""
+    norm = (mode or "none").strip().lower() if isinstance(mode, str) else "none"
+    if norm in ("none", "1up", ""):
+        return pdf_bytes
+    if norm not in ("2up", "4up", "booklet"):
+        raise ValueError(f"Unsupported imposition mode: {mode!r}. Use 'none', '2up', '4up', or 'booklet'.")
+
+    src = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    out = pymupdf.open()
+    try:
+        n = len(src)
+        if n == 0:
+            return pdf_bytes
+        ref_w, ref_h = src[0].rect.width, src[0].rect.height
+        if norm == "2up":
+            sw, sh = ref_h, ref_w
+            for i in range(0, n, 2):
+                sheet = out.new_page(width=sw, height=sh)
+                for col, idx in enumerate((i, i + 1)):
+                    if idx >= n:
+                        break
+                    cell = pymupdf.Rect(col * (sw / 2.0), 0, (col + 1) * (sw / 2.0), sh)
+                    sheet.show_pdf_page(cell, src, idx, keep_proportion=True)
+        elif norm == "4up":
+            sw, sh = ref_w, ref_h
+            cw, ch = sw / 2.0, sh / 2.0
+            for i in range(0, n, 4):
+                sheet = out.new_page(width=sw, height=sh)
+                for slot in range(4):
+                    idx = i + slot
+                    if idx >= n:
+                        break
+                    r_i, c_i = divmod(slot, 2)
+                    cell = pymupdf.Rect(c_i * cw, r_i * ch, (c_i + 1) * cw, (r_i + 1) * ch)
+                    sheet.show_pdf_page(cell, src, idx, keep_proportion=True)
+        else:  # booklet (folded spreads padded to multiple of 4)
+            total = ((n + 3) // 4) * 4
+            sw, sh = ref_h, ref_w
+            order: list[tuple[int | None, int | None]] = []
+            lo, hi = 0, total - 1
+            while lo < hi:
+                order.append((hi if hi < n else None, lo if lo < n else None))
+                lo += 1
+                hi -= 1
+                if lo < hi:
+                    order.append((lo if lo < n else None, hi if hi < n else None))
+                    lo += 1
+                    hi -= 1
+            for left_i, right_i in order:
+                sheet = out.new_page(width=sw, height=sh)
+                if left_i is not None:
+                    sheet.show_pdf_page(pymupdf.Rect(0, 0, sw / 2.0, sh), src, left_i, keep_proportion=True)
+                if right_i is not None:
+                    sheet.show_pdf_page(pymupdf.Rect(sw / 2.0, 0, sw, sh), src, right_i, keep_proportion=True)
+        return out.tobytes(deflate=True, garbage=3)
+    finally:
+        out.close()
+        src.close()

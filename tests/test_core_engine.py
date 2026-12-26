@@ -1601,6 +1601,29 @@ def test_resize_pages_scales_to_preset_and_custom():
         d.close()
 
 
+def test_impose_pages_2up_4up_and_booklet():
+    import pymupdf
+    from app.core.document_ops import impose_pages
+
+    d_src = pymupdf.open()
+    try:
+        for i in range(5):
+            p = d_src.new_page(width=200, height=300)
+            p.insert_text((20, 40), f"P{i + 1}")
+        raw = d_src.tobytes()
+    finally:
+        d_src.close()
+
+    assert impose_pages(raw, "none") is raw
+    for mode, expected_pages in (("2up", 3), ("4up", 2), ("booklet", 4)):
+        out = impose_pages(raw, mode)
+        d = pymupdf.open(stream=out, filetype="pdf")
+        try:
+            assert len(d) == expected_pages
+        finally:
+            d.close()
+
+
 
 
 
