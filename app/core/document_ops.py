@@ -1203,14 +1203,19 @@ def update_form_field_properties(
     choices: list[str] | None = None,
 ) -> bytes:
     """Update properties of a named PDF form widget on page_idx."""
+    if isinstance(page_idx, bool) or not isinstance(page_idx, int):
+        return pdf_bytes
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     try:
-        if not (0 <= int(page_idx) < len(doc)):
+        if not (0 <= page_idx < len(doc)):
             return pdf_bytes
         req_flag = getattr(pymupdf, "PDF_FIELD_IS_REQUIRED", 2)
         ro_flag = getattr(pymupdf, "PDF_FIELD_IS_READ_ONLY", 1)
         changed = False
-        for w in doc[int(page_idx)].widgets() or []:
+        safe_max_len: int | None = None
+        if max_len is not None:
+            safe_max_len = max(0, _safe_bates_int(max_len, 0))
+        for w in doc[page_idx].widgets() or []:
             if str(w.field_name or "") != field_name:
                 continue
             if tooltip is not None:
@@ -1223,8 +1228,8 @@ def update_form_field_properties(
             if read_only is not None:
                 flags = (flags | ro_flag) if read_only else (flags & ~ro_flag)
             w.field_flags = flags
-            if max_len is not None and not isinstance(max_len, bool):
-                w.text_maxlen = max(0, int(max_len))
+            if safe_max_len is not None:
+                w.text_maxlen = safe_max_len
             if choices is not None and hasattr(w, "choice_values"):
                 try:
                     w.choice_values = [str(c) for c in choices]
@@ -1235,8 +1240,8 @@ def update_form_field_properties(
                 doc.xref_set_key(w.xref, "TU", _pdf_ascii_string_literal(str(tooltip)))
             if required is not None or read_only is not None:
                 doc.xref_set_key(w.xref, "Ff", str(flags))
-            if max_len is not None and not isinstance(max_len, bool):
-                doc.xref_set_key(w.xref, "MaxLen", str(max(0, int(max_len))))
+            if safe_max_len is not None:
+                doc.xref_set_key(w.xref, "MaxLen", str(safe_max_len))
             changed = True
             break
         return doc.tobytes(deflate=True, garbage=3) if changed else pdf_bytes

@@ -1725,6 +1725,28 @@ def test_set_page_box_guards_invalid_rect_coords():
             set_page_box(raw, "TrimBox", bad)  # type: ignore[arg-type]
 
 
+def test_update_form_field_properties_guards_page_idx_and_max_len():
+    import pymupdf
+    from app.core.document_ops import get_form_field_details, update_form_field_properties
+
+    d = pymupdf.open()
+    try:
+        p = d.new_page()
+        w = pymupdf.Widget()
+        w.field_name = "Name"
+        w.field_type = pymupdf.PDF_WIDGET_TYPE_TEXT
+        w.rect = pymupdf.Rect(50, 50, 200, 75)
+        p.add_widget(w)
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    assert update_form_field_properties(raw, True, "Name", tooltip="x") is raw  # type: ignore[arg-type]
+    assert update_form_field_properties(raw, "0", "Name", tooltip="x") is raw  # type: ignore[arg-type]
+    out = update_form_field_properties(raw, 0, "Name", max_len=float("nan"))  # type: ignore[arg-type]
+    assert get_form_field_details(out)[0]["max_len"] == 0
+
+
 
 
 
