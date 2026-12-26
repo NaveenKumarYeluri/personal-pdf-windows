@@ -7396,6 +7396,32 @@ def test_zoom_fit_mode_persists_across_restarts(qtbot, _isolate_qsettings):
     assert t3 is not None and t3.zoom_mode == "custom" and t3.zoom == 1.0
 
 
+def test_sidebar_layers_tab_lists_and_toggles_ocg(qtbot):
+    import pymupdf
+    from PySide6.QtCore import Qt
+
+    doc = pymupdf.open()
+    try:
+        p = doc.new_page(width=200, height=200)
+        oc = doc.add_ocg("AnnotationsLayer", on=True)
+        p.draw_rect(pymupdf.Rect(20, 20, 120, 120), fill=(0, 0, 1), oc=oc)
+        raw = doc.tobytes()
+    finally:
+        doc.close()
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    tab = win.open_pdf_bytes(raw, "layers.pdf")
+    assert tab is not None
+    assert win.sidebar.tabs.tabText(3) == "Layers (1)"
+    item = win.sidebar.layers_list.item(0)
+    assert item.text() == "AnnotationsLayer"
+    assert item.checkState() == Qt.Checked
+
+    item.setCheckState(Qt.Unchecked)
+    assert tab.engine.get_layers()[0]["on"] == 0
+
+
 
 
 

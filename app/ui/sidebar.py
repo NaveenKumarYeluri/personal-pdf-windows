@@ -32,6 +32,7 @@ class SidebarPanel(QFrame):
     pageActionRequested = Signal(str, int)
     annotationJumpRequested = Signal(int, object)
     annotationDeleteRequested = Signal(int, str, object)
+    layerToggled = Signal(int, bool)
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -152,6 +153,16 @@ class SidebarPanel(QFrame):
         )
         av.addWidget(self.annot_list)
         self.tabs.addTab(annot_wrap, "Notes")
+
+        # 4. Optional Content Layers (OCG)
+        layers_wrap = QWidget()
+        lv = QVBoxLayout(layers_wrap)
+        lv.setContentsMargins(2, 2, 2, 2)
+        self.layers_list = QListWidget()
+        self.layers_list.itemChanged.connect(self._on_layer_item_changed)
+        lv.addWidget(self.layers_list)
+        self.tabs.addTab(layers_wrap, "Layers")
+        self._syncing_layers = False
         self._sync_action_buttons()
 
     @staticmethod
@@ -244,6 +255,47 @@ class SidebarPanel(QFrame):
         self.refresh_thumbnails()
         self.refresh_outline()
         self.refresh_annotations()
+        self.refresh_layers()
+
+    def refresh_layers(self) -> None:
+        self._syncing_layers = True
+        try:
+            self.layers_list.clear()
+            if self._engine is None or self._engine.needs_password:
+                self.tabs.setTabText(3, "Layers")
+                return
+            layers = self._engine.get_layers()
+            for info in layers:
+                num = int(info.get("number", -1))
+                if num < 0:
+                    continue
+                name = str(info.get("text") or f"Layer {num}")
+                depth = max(0, int(info.get("depth", 0)))
+                indent = "  " * depth
+                item = QListWidgetItem(f"{indent}{name}")
+                item.setData(Qt.UserRole, num)
+                flags = Qt.ItemIsSelectable | Qt.ItemIsUserCheckable
+                if not info.get("locked"):
+                    flags |= Qt.ItemIsEnabled
+                item.setFlags(flags)
+                item.setCheckState(Qt.Checked if info.get("on") else Qt.Unchecked)
+                item.setToolTip(f"{name}{' (locked)' if info.get('locked') else ''}")
+                self.layers_list.addItem(item)
+            count = self.layers_list.count()
+            self.tabs.setTabText(3, f"Layers ({count})" if count else "Layers")
+            if count == 0:
+                empty = QListWidgetItem("No layers in document")
+                empty.setFlags(Qt.NoItemFlags)
+                self.layers_list.addItem(empty)
+        finally:
+            self._syncing_layers = False
+
+    def _on_layer_item_changed(self, item: QListWidgetItem) -> None:
+        if self._syncing_layers or item.flags() == Qt.NoItemFlags:
+            return
+        num = item.data(Qt.UserRole)
+        if isinstance(num, int) and num >= 0:
+            self.layerToggled.emit(num, item.checkState() == Qt.Checked)
 
     def refresh_thumbnails(self, force: bool = False) -> None:
         self._thumb_timer.stop()

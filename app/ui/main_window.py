@@ -569,6 +569,7 @@ class MainWindow(QMainWindow):
         self.sidebar.pageActionRequested.connect(self._on_sidebar_page_action)
         self.sidebar.annotationJumpRequested.connect(self._on_sidebar_annot_jump)
         self.sidebar.annotationDeleteRequested.connect(self._on_sidebar_annot_delete)
+        self.sidebar.layerToggled.connect(self._on_layer_toggled)
         self.sidebar.tabs.currentChanged.connect(lambda _idx: self._sync_right_rail_buttons())
 
     def _build_right_nav_rail(self) -> QFrame:
@@ -3488,6 +3489,15 @@ class MainWindow(QMainWindow):
         tab.rotation = (tab.rotation + delta) % 360
         tab.refresh_all_pages()
         self.sidebar.set_rotation(tab.rotation)
+
+    def _on_layer_toggled(self, layer_number: int, visible: bool) -> None:
+        tab = self.current_tab()
+        if tab is None:
+            return
+        if tab.engine.set_layer_visible(layer_number, visible):
+            tab.refresh_all_pages()
+            self.sidebar.refresh_thumbnails(force=True)
+            self.status_bar.showMessage(f"Layer {'shown' if visible else 'hidden'}")
 
     def toggle_two_up_mode(self) -> None:
         self.two_up_view = not self.two_up_view

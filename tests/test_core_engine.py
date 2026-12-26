@@ -1336,6 +1336,28 @@ def test_engine_get_page_labels_reads_roman_and_prefix_labels():
     assert eng.get_page_labels() == ["i", "ii", "A-1", "A-2"]
 
 
+def test_engine_layers_list_and_toggle_visibility():
+    import pymupdf
+    from app.core.pdf_engine import PDFDocumentEngine
+
+    doc = pymupdf.open()
+    try:
+        p = doc.new_page(width=200, height=200)
+        oc_xref = doc.add_ocg("SecretLayer", on=True)
+        p.draw_rect(pymupdf.Rect(10, 10, 100, 100), fill=(1, 0, 0), oc=oc_xref)
+        raw = doc.tobytes()
+    finally:
+        doc.close()
+
+    eng = PDFDocumentEngine(raw)
+    layers = eng.get_layers()
+    assert len(layers) == 1 and layers[0]["text"] == "SecretLayer" and layers[0]["on"] == 1
+    assert eng.set_layer_visible(layers[0]["number"], False)
+    assert eng.get_layers()[0]["on"] == 0
+    assert eng.set_layer_visible(layers[0]["number"], True)
+    assert eng.get_layers()[0]["on"] == 1
+
+
 
 
 

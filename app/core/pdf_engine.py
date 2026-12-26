@@ -1064,6 +1064,28 @@ class PDFDocumentEngine:
                 labels.append("")
         return labels
 
+    def get_layers(self) -> list[dict]:
+        """Return PDF Optional Content layer UI entries ([{number, text, on, locked, depth}])."""
+        if not self.base_pdf_bytes or self.needs_password:
+            return []
+        doc = self._get_preview_doc()
+        try:
+            return list(doc.layer_ui_configs() or [])
+        except Exception:
+            return []
+
+    def set_layer_visible(self, layer_number: int, visible: bool) -> bool:
+        """Toggle an Optional Content layer's visibility on the preview document."""
+        if not self.base_pdf_bytes or self.needs_password:
+            return False
+        doc = self._get_preview_doc()
+        try:
+            doc.set_layer_ui_config(int(layer_number), action=0 if visible else 2)
+        except Exception:
+            return False
+        self._base_revision += 1
+        return True
+
     def render_page_rgb(
         self, page_idx: int, zoom: float = 1.0, rotation: int = 0
     ) -> tuple[bytes, int, int, int]:
