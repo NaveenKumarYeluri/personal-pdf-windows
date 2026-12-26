@@ -7489,6 +7489,21 @@ def test_command_palette_guards_non_string_query(qtbot):
         assert dlg.lbl_count.text() == "2 command(s)"
 
 
+def test_sticky_note_dialog_guards_non_string_args(qtbot):
+    from app.ui.dialogs import StickyNoteDialog
+
+    dlg = StickyNoteDialog(
+        text=123,  # type: ignore[arg-type]
+        html=["bad"],  # type: ignore[arg-type]
+        author=None,  # type: ignore[arg-type]
+        color_hex=999,  # type: ignore[arg-type]
+    )
+    qtbot.addWidget(dlg)
+    assert dlg.author_input.text() == "Personal PDF Suite"
+    assert dlg.color_hex == "#facc15"
+    assert dlg.note_plain_text() == ""
+
+
 
 
 

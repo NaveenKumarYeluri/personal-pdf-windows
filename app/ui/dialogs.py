@@ -1973,13 +1973,17 @@ class StickyNoteDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Edit Sticky Note" if editing else "Add Sticky Note")
         self.resize(540, 360)
-        self.color_hex = color_hex or "#facc15"
+        safe_color = color_hex if isinstance(color_hex, str) and color_hex.strip() else "#facc15"
+        safe_author = author if isinstance(author, str) and author.strip() else "Personal PDF Suite"
+        safe_text = text if isinstance(text, str) else ""
+        safe_html = html if isinstance(html, str) else ""
+        self.color_hex = safe_color
 
         root = QVBoxLayout(self)
 
         meta_row = QHBoxLayout()
         meta_row.addWidget(QLabel("Author:"))
-        self.author_input = QLineEdit(author or "Personal PDF Suite")
+        self.author_input = QLineEdit(safe_author)
         meta_row.addWidget(self.author_input, stretch=1)
         meta_row.addWidget(QLabel("Note Color:"))
         self.btn_note_color = QPushButton()
@@ -1994,10 +1998,10 @@ class StickyNoteDialog(QDialog):
 
         self.editor = QTextEdit()
         self.editor.setPlaceholderText("Type your sticky note here...")
-        if html:
-            self.editor.setHtml(html)
-        elif text:
-            self.editor.setPlainText(text)
+        if safe_html:
+            self.editor.setHtml(safe_html)
+        elif safe_text:
+            self.editor.setPlainText(safe_text)
         self.fmt_bar = _RichFormatToolbar(
             self.editor, self, default_size=11, show_strike=True, show_list=True
         )
