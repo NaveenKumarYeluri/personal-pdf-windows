@@ -861,3 +861,52 @@ def set_toc_entries(pdf_bytes: bytes, entries: list) -> bytes:
         return doc.tobytes(deflate=True, garbage=3)
     finally:
         doc.close()
+
+
+def _safe_margin(val: object) -> float:
+    if isinstance(val, bool):
+        return 0.0
+    try:
+        num = float(val)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return 0.0
+    return max(0.0, num) if math.isfinite(num) else 0.0
+
+
+def crop_pages(
+    pdf_bytes: bytes,
+    *,
+    left: float = 0.0,
+    top: float = 0.0,
+    right: float = 0.0,
+    bottom: float = 0.0,
+    page_indices: list[int] | None = None,
+    reset: bool = False,
+) -> bytes:
+    """Apply margin-based CropBox cropping (or reset CropBox to MediaBox) on selected pages."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        targets = (
+            [i for i in page_indices if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(doc)]
+            if page_indices is not None
+            else list(range(len(doc)))
+        )
+        ml, mt, mr, mb = _safe_margin(left), _safe_margin(top), _safe_margin(right), _safe_margin(bottom)
+        for idx in targets:
+            page = doc[idx]
+            media = page.mediabox
+            if reset:
+                page.set_cropbox(media)
+                continue
+            new_rect = pymupdf.Rect(
+                media.x0 + ml,
+                media.y0 + mt,
+                media.x1 - mr,
+                media.y1 - mb,
+            )
+            if new_rect.width < 10.0 or new_rect.height < 10.0:
+                raise ValueError(f"Crop margins are too large for page {idx + 1}.")
+            page.set_cropbox(new_rect)
+        return doc.tobytes(deflate=True, garbage=3)
+    finally:
+        doc.close()

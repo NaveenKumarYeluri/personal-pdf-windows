@@ -3061,3 +3061,67 @@ class OutlineEditorDialog(QDialog):
             norm.append([safe_lvl, title, max(1, min(self._total_pages, p1))])
             prev_lvl = safe_lvl
         return norm
+
+
+class CropPagesDialog(QDialog):
+    """Margin-based Crop Pages dialog with scope selection and Reset CropBox."""
+
+    def __init__(self, total_pages: int, current_page_zero: int = 0, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Crop Pages")
+        self.resize(400, 270)
+        self._total_pages = max(1, total_pages)
+        self._current_page_zero = max(0, min(self._total_pages - 1, current_page_zero))
+        self.reset_requested = False
+        form = QFormLayout(self)
+
+        self.left_spin = QSpinBox()
+        self.top_spin = QSpinBox()
+        self.right_spin = QSpinBox()
+        self.bottom_spin = QSpinBox()
+        for sb in (self.left_spin, self.top_spin, self.right_spin, self.bottom_spin):
+            sb.setRange(0, 500)
+            sb.setSuffix(" pt")
+        form.addRow("Left Margin:", self.left_spin)
+        form.addRow("Top Margin:", self.top_spin)
+        form.addRow("Right Margin:", self.right_spin)
+        form.addRow("Bottom Margin:", self.bottom_spin)
+
+        self.scope_combo = QComboBox()
+        self.scope_combo.addItems(["All Pages", f"Current Page ({self._current_page_zero + 1})", "Custom Range"])
+        self.range_input = QLineEdit()
+        self.range_input.setPlaceholderText(f"e.g. 1-{self._total_pages}")
+        self.range_input.setEnabled(False)
+        self.scope_combo.currentIndexChanged.connect(lambda idx: self.range_input.setEnabled(idx == 2))
+        form.addRow("Apply To:", self.scope_combo)
+        form.addRow("Page Range:", self.range_input)
+
+        btns = _make_ok_cancel_buttons(self._validate_and_accept, self.reject, "Crop")
+        self.btn_reset = QPushButton("Reset CropBox")
+        self.btn_reset.clicked.connect(self._on_reset)
+        btns.addButton(self.btn_reset, QDialogButtonBox.ResetRole)
+        form.addRow(btns)
+
+    def _on_reset(self) -> None:
+        self.reset_requested = True
+        self.accept()
+
+    def target_page_indices(self) -> list[int]:
+        idx = self.scope_combo.currentIndex()
+        if idx == 1:
+            return [self._current_page_zero]
+        if idx == 2:
+            ranges = parse_page_ranges(self.range_input.text(), self._total_pages)
+            out: list[int] = []
+            for s, e in ranges:
+                out.extend(range(s - 1, e))
+            return sorted(set(out))
+        return list(range(self._total_pages))
+
+    def _validate_and_accept(self) -> None:
+        try:
+            self.target_page_indices()
+        except ValueError as err:
+            QMessageBox.warning(self, "Invalid Page Range", str(err))
+            return
+        self.accept()

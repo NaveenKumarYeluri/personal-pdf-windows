@@ -47,6 +47,7 @@ from PySide6.QtWidgets import (
 
 from app.core.document_ops import (
     PageOp,
+    crop_pages,
     encrypt_pdf_aes256,
     export_page_image,
     extract_clean_text,
@@ -76,6 +77,7 @@ from app.ui.dialogs import (
     AttachmentsDialog,
     BatesDialog,
     CommandPaletteDialog,
+    CropPagesDialog,
     FindReplaceDialog,
     MergeDialog,
     MetadataDialog,
@@ -3263,9 +3265,35 @@ class MainWindow(QMainWindow):
             ("Sanitize Document...", "Security", self.open_sanitize_dialog),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
             ("Edit Bookmarks / Outline Tree...", "Outline", self.open_outline_editor_dialog),
+            ("Crop Pages...", "Pages", self.open_crop_pages_dialog),
             ("Reopen Closed Tab", "Ctrl+Shift+T", self._reopen_last_closed_tab),
         ]
         return actions
+
+    def open_crop_pages_dialog(self) -> None:
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Crop Pages", "Please open a PDF document first.")
+            return
+        tab.commit_any_active_editor()
+        dlg = CropPagesDialog(tab.engine.page_count, tab.current_page, self)
+        if dlg.exec():
+            cur_bytes = tab.engine.build_final_pdf_bytes()
+            try:
+                new_bytes = crop_pages(
+                    cur_bytes,
+                    left=dlg.left_spin.value(),
+                    top=dlg.top_spin.value(),
+                    right=dlg.right_spin.value(),
+                    bottom=dlg.bottom_spin.value(),
+                    page_indices=dlg.target_page_indices(),
+                    reset=dlg.reset_requested,
+                )
+            except ValueError as err:
+                QMessageBox.warning(self, "Crop Pages", str(err))
+                return
+            self._replace_tab_document(tab, new_bytes)
+            self.status_bar.showMessage("Reset page CropBox" if dlg.reset_requested else "Cropped selected pages")
 
     def open_outline_editor_dialog(self) -> None:
         tab = self.current_tab()

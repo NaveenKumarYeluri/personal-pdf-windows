@@ -7592,6 +7592,21 @@ def test_outline_editor_dialog_manages_hierarchy(qtbot):
     assert dlg.get_toc() == [[1, "Chapter 1", 1]]
 
 
+def test_crop_pages_dialog_scopes_and_reset(qtbot):
+    from app.ui.dialogs import CropPagesDialog
+
+    dlg = CropPagesDialog(total_pages=5, current_page_zero=2)
+    qtbot.addWidget(dlg)
+    assert dlg.target_page_indices() == [0, 1, 2, 3, 4]
+    dlg.scope_combo.setCurrentIndex(1)
+    assert dlg.target_page_indices() == [2]
+    dlg.scope_combo.setCurrentIndex(2)
+    dlg.range_input.setText("1-2, 5")
+    assert dlg.target_page_indices() == [0, 1, 4]
+    dlg.btn_reset.click()
+    assert dlg.reset_requested is True
+
+
 
 
 
