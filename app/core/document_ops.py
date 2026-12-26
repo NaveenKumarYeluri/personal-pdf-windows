@@ -686,3 +686,60 @@ def write_bytes_atomic(dest_path: str, data: bytes) -> None:
         except OSError:
             pass
         raise
+
+
+def list_attachments(pdf_bytes: bytes) -> list[dict[str, str | int]]:
+    """Return embedded file attachment entries ({name, size, desc}) inside pdf_bytes."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        items: list[dict[str, str | int]] = []
+        for name in doc.embfile_names() or []:
+            info = doc.embfile_info(name) or {}
+            items.append(
+                {
+                    "name": str(name),
+                    "size": int(info.get("size") or info.get("length") or 0),
+                    "desc": str(info.get("description") or info.get("desc") or ""),
+                }
+            )
+        return items
+    finally:
+        doc.close()
+
+
+def extract_attachment(pdf_bytes: bytes, name: str) -> bytes:
+    """Return raw bytes for a named embedded file attachment."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        if name not in (doc.embfile_names() or []):
+            raise KeyError(f"Attachment not found: {name}")
+        return bytes(doc.embfile_get(name))
+    finally:
+        doc.close()
+
+
+def add_attachment(pdf_bytes: bytes, name: str, data: bytes, desc: str = "") -> bytes:
+    """Embed a file attachment into pdf_bytes (replacing any existing entry with the same name)."""
+    clean_name = os.path.basename((name or "").strip())
+    if not clean_name:
+        raise ValueError("Attachment filename cannot be empty.")
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        if clean_name in (doc.embfile_names() or []):
+            doc.embfile_del(clean_name)
+        doc.embfile_add(clean_name, data, filename=clean_name, desc=desc or "")
+        return doc.tobytes(deflate=True, garbage=3)
+    finally:
+        doc.close()
+
+
+def remove_attachment(pdf_bytes: bytes, name: str) -> bytes:
+    """Remove a named embedded file attachment from pdf_bytes."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        if name not in (doc.embfile_names() or []):
+            return pdf_bytes
+        doc.embfile_del(name)
+        return doc.tobytes(deflate=True, garbage=3)
+    finally:
+        doc.close()

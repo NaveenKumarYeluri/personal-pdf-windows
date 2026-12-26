@@ -2680,3 +2680,103 @@ class CommandPaletteDialog(QDialog):
         if callable(cb):
             self.chosen_callback = cb
             self.accept()
+
+
+class AttachmentsDialog(QDialog):
+    """Manage embedded PDF file attachments (list, add, extract, remove)."""
+
+    def __init__(self, pdf_bytes: bytes, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Embedded File Attachments")
+        self.resize(520, 360)
+        self._pdf_bytes = pdf_bytes
+        self.modified_bytes: bytes | None = None
+
+        root = QVBoxLayout(self)
+        bar = QHBoxLayout()
+        self.btn_add = QPushButton("+ Add File...")
+        self.btn_add.clicked.connect(self._on_add)
+        self.btn_extract = QPushButton("Save As...")
+        self.btn_extract.clicked.connect(self._on_extract)
+        self.btn_remove = QPushButton("Remove")
+        self.btn_remove.setObjectName("DangerBtn")
+        self.btn_remove.clicked.connect(self._on_remove)
+        for b in (self.btn_add, self.btn_extract, self.btn_remove):
+            bar.addWidget(b)
+        bar.addStretch()
+        root.addLayout(bar)
+
+        self.att_list = QListWidget()
+        self.att_list.currentRowChanged.connect(self._sync_buttons)
+        root.addWidget(self.att_list, stretch=1)
+
+        self.lbl_count = QLabel()
+        self.lbl_count.setStyleSheet("font-size: 11px; color: #64748b;")
+        root.addWidget(self.lbl_count)
+        root.addWidget(_make_ok_cancel_buttons(self.accept, self.reject, "Done"))
+        self._refresh()
+
+    def _refresh(self) -> None:
+        from app.core.document_ops import list_attachments
+
+        self.att_list.clear()
+        items = list_attachments(self._pdf_bytes)
+        for info in items:
+            sz = int(info["size"])
+            lbl = f"{info['name']} ({sz} B)"
+            it = QListWidgetItem(lbl)
+            it.setData(Qt.UserRole, info["name"])
+            if info["desc"]:
+                it.setToolTip(str(info["desc"]))
+            self.att_list.addItem(it)
+        self.lbl_count.setText(f"{len(items)} attachment(s)")
+        self._sync_buttons()
+
+    def _sync_buttons(self) -> None:
+        has_sel = self.att_list.currentItem() is not None
+        self.btn_extract.setEnabled(has_sel)
+        self.btn_remove.setEnabled(has_sel)
+
+    def _on_add(self) -> None:
+        from app.core.document_ops import add_attachment
+
+        path, _ = QFileDialog.getOpenFileName(self, "Attach File to PDF", "", "All Files (*.*)")
+        if not path:
+            return
+        try:
+            with open(path, "rb") as f:
+                raw = f.read()
+            self._pdf_bytes = add_attachment(self._pdf_bytes, os.path.basename(path), raw)
+            self.modified_bytes = self._pdf_bytes
+        except Exception as err:
+            QMessageBox.warning(self, "Attach File", f"Could not attach file:\n{err}")
+            return
+        self._refresh()
+
+    def _on_extract(self) -> None:
+        from app.core.document_ops import extract_attachment
+
+        it = self.att_list.currentItem()
+        if it is None:
+            return
+        name = str(it.data(Qt.UserRole))
+        out_path, _ = QFileDialog.getSaveFileName(self, "Save Attachment", name, "All Files (*.*)")
+        if not out_path:
+            return
+        try:
+            data = extract_attachment(self._pdf_bytes, name)
+            with open(out_path, "wb") as f:
+                f.write(data)
+        except Exception as err:
+            QMessageBox.warning(self, "Save Attachment", f"Could not save attachment:\n{err}")
+
+    def _on_remove(self) -> None:
+        from app.core.document_ops import remove_attachment
+
+        it = self.att_list.currentItem()
+        if it is None:
+            return
+        name = str(it.data(Qt.UserRole))
+        self._pdf_bytes = remove_attachment(self._pdf_bytes, name)
+        self.modified_bytes = self._pdf_bytes
+        self._refresh()

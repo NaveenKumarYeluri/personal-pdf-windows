@@ -7422,6 +7422,23 @@ def test_sidebar_layers_tab_lists_and_toggles_ocg(qtbot):
     assert tab.engine.get_layers()[0]["on"] == 0
 
 
+def test_attachments_dialog_lists_and_removes_attachment(qtbot):
+    from app.core.document_ops import add_attachment, list_attachments
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import AttachmentsDialog
+
+    raw = add_attachment(create_sample_pdf_bytes(), "info.txt", b"abc123")
+    dlg = AttachmentsDialog(raw)
+    qtbot.addWidget(dlg)
+    assert dlg.lbl_count.text() == "1 attachment(s)"
+    dlg.att_list.setCurrentRow(0)
+    assert dlg.btn_extract.isEnabled() and dlg.btn_remove.isEnabled()
+    dlg.btn_remove.click()
+    assert dlg.lbl_count.text() == "0 attachment(s)"
+    assert dlg.modified_bytes is not None
+    assert list_attachments(dlg.modified_bytes) == []
+
+
 
 
 

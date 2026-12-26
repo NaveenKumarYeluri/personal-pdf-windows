@@ -1358,6 +1358,27 @@ def test_engine_layers_list_and_toggle_visibility():
     assert eng.get_layers()[0]["on"] == 1
 
 
+def test_attachments_add_list_extract_and_remove():
+    from app.core.document_ops import add_attachment, extract_attachment, list_attachments, remove_attachment
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    assert list_attachments(raw) == []
+
+    with_att = add_attachment(raw, "notes.txt", b"hello world", desc="Sample note")
+    items = list_attachments(with_att)
+    assert len(items) == 1 and items[0]["name"] == "notes.txt" and items[0]["desc"] == "Sample note"
+    assert extract_attachment(with_att, "notes.txt") == b"hello world"
+
+    # Replacing same name does not duplicate
+    replaced = add_attachment(with_att, "notes.txt", b"updated")
+    assert len(list_attachments(replaced)) == 1
+    assert extract_attachment(replaced, "notes.txt") == b"updated"
+
+    removed = remove_attachment(replaced, "notes.txt")
+    assert list_attachments(removed) == []
+
+
 
 
 
