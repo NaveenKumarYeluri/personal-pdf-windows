@@ -1475,6 +1475,25 @@ def test_optimize_pdf_guards_invalid_numeric_params():
         assert orig_sz == len(raw) and opt_sz == len(out) and opt_sz > 0
 
 
+def test_list_attachments_guards_invalid_size_metadata(monkeypatch):
+    import pymupdf
+    from app.core.document_ops import add_attachment, list_attachments
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = add_attachment(create_sample_pdf_bytes(), "bad.txt", b"data")
+    orig_info = pymupdf.Document.embfile_info
+
+    def _bad_info(self, name):
+        return {"size": "not-a-num", "length": True, "description": "d"}
+
+    monkeypatch.setattr(pymupdf.Document, "embfile_info", _bad_info)
+    try:
+        items = list_attachments(raw)
+        assert items == [{"name": "bad.txt", "size": 0, "desc": "d"}]
+    finally:
+        monkeypatch.setattr(pymupdf.Document, "embfile_info", orig_info)
+
+
 
 
 

@@ -695,10 +695,13 @@ def list_attachments(pdf_bytes: bytes) -> list[dict[str, str | int]]:
         items: list[dict[str, str | int]] = []
         for name in doc.embfile_names() or []:
             info = doc.embfile_info(name) or {}
+            raw_sz = info.get("size")
+            if raw_sz is None:
+                raw_sz = info.get("length")
             items.append(
                 {
                     "name": str(name),
-                    "size": int(info.get("size") or info.get("length") or 0),
+                    "size": max(0, _safe_bates_int(raw_sz, 0)),
                     "desc": str(info.get("description") or info.get("desc") or ""),
                 }
             )
