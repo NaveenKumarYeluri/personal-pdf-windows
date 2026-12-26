@@ -560,6 +560,8 @@ def get_metadata(pdf_bytes: bytes) -> dict[str, str | int]:
 
 def update_metadata(pdf_bytes: bytes, meta: dict[str, str]) -> bytes:
     """Update PDF Title, Author, Subject, and Keywords."""
+    if not isinstance(meta, dict):
+        return pdf_bytes
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     try:
         current = dict(doc.metadata or {})

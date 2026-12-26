@@ -1501,6 +1501,15 @@ def test_normalize_bates_config_guards_non_dict_input():
         assert normalize_bates_config(bad) is None  # type: ignore[arg-type]
 
 
+def test_update_metadata_guards_non_dict_meta():
+    from app.core.document_ops import update_metadata
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    for bad in (None, "invalid", 123, ["title"]):
+        assert update_metadata(raw, bad) is raw  # type: ignore[arg-type]
+
+
 
 
 
