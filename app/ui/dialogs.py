@@ -1247,7 +1247,8 @@ class SplitDialog(QDialog):
     def __init__(self, total_pages: int, parent: QWidget | None = None, doc_name: str = "document"):
         super().__init__(parent)
         self.setWindowTitle("Split PDF Document")
-        self.total_pages = total_pages
+        safe_total = 0 if isinstance(total_pages, bool) or not isinstance(total_pages, int) else max(0, total_pages)
+        self.total_pages = safe_total
         self._doc_stem = _clean_pdf_stem(doc_name)
         form = QFormLayout(self)
 
@@ -1259,14 +1260,14 @@ class SplitDialog(QDialog):
 
         self.rb_every_n = QRadioButton("Split every N pages:")
         self.every_n_spin = QSpinBox()
-        self.every_n_spin.setRange(1, max(1, total_pages))
+        self.every_n_spin.setRange(1, max(1, safe_total))
         self.every_n_spin.setValue(1)
         self.every_n_spin.setEnabled(False)
 
         self.rb_ranges.toggled.connect(self.ranges_input.setEnabled)
         self.rb_every_n.toggled.connect(self.every_n_spin.setEnabled)
 
-        hint = QLabel(f"Document has {total_pages} page(s). Each part creates a separate PDF file.")
+        hint = QLabel(f"Document has {safe_total} page(s). Each part creates a separate PDF file.")
         hint.setWordWrap(True)
         self.lbl_range_status = QLabel()
         self.lbl_range_status.setWordWrap(True)

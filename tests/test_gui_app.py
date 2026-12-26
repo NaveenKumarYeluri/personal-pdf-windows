@@ -7469,6 +7469,16 @@ def test_optimize_dialog_estimates_size(qtbot):
     assert "saved" in dlg.lbl_result.text()
 
 
+def test_split_dialog_guards_invalid_total_pages(qtbot):
+    from app.ui.dialogs import SplitDialog
+
+    for bad in (None, True, False, -5, "abc"):
+        dlg = SplitDialog(bad, doc_name="doc.pdf")  # type: ignore[arg-type]
+        qtbot.addWidget(dlg)
+        assert dlg.total_pages == 0
+        assert dlg.every_n_spin.maximum() == 1
+
+
 
 
 
