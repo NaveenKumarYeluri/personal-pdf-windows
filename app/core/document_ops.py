@@ -816,9 +816,9 @@ def optimize_pdf(
 ) -> tuple[bytes, int, int]:
     """Compress PDF via optional image downsampling, stream deflate, and garbage collection."""
     orig_size = len(pdf_bytes)
-    safe_dpi = max(72, min(600, int(image_dpi))) if not isinstance(image_dpi, bool) else 150
-    safe_q = max(20, min(100, int(jpeg_quality))) if not isinstance(jpeg_quality, bool) else 75
-    safe_gc = max(0, min(4, int(garbage))) if not isinstance(garbage, bool) else 4
+    safe_dpi = max(72, min(600, _safe_bates_int(image_dpi, 150)))
+    safe_q = max(20, min(100, _safe_bates_int(jpeg_quality, 75)))
+    safe_gc = max(0, min(4, _safe_bates_int(garbage, 4)))
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     try:
         if hasattr(doc, "rewrite_images"):

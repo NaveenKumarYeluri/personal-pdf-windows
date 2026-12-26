@@ -1463,6 +1463,18 @@ def test_extract_and_remove_attachment_guard_non_string_name():
         assert remove_attachment(raw, bad) is raw  # type: ignore[arg-type]
 
 
+def test_optimize_pdf_guards_invalid_numeric_params():
+    from app.core.document_ops import optimize_pdf
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    for bad in (None, True, False, "bad", float("nan"), float("inf")):
+        out, orig_sz, opt_sz = optimize_pdf(
+            raw, image_dpi=bad, jpeg_quality=bad, garbage=bad  # type: ignore[arg-type]
+        )
+        assert orig_sz == len(raw) and opt_sz == len(out) and opt_sz > 0
+
+
 
 
 
