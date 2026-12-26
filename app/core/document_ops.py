@@ -1064,3 +1064,88 @@ def impose_pages(pdf_bytes: bytes, mode: str = "none") -> bytes:
     finally:
         out.close()
         src.close()
+
+
+def _escape_pdf_str(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def export_form_data(pdf_bytes: bytes, fmt: str = "json") -> bytes:
+    """Export interactive PDF form field values as JSON, FDF, or XFDF bytes."""
+    import xml.etree.ElementTree as ET
+
+    fmt_val = (fmt or "").strip().lower() if isinstance(fmt, str) else ""
+    if fmt_val not in ("json", "fdf", "xfdf"):
+        raise ValueError(f"Unsupported form data format: {fmt!r}. Use 'json', 'fdf', or 'xfdf'.")
+
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        fields: dict[str, str] = {}
+        for page in doc:
+            for w in page.widgets() or []:
+                fname = str(w.field_name or "").strip()
+                if fname:
+                    fields[fname] = "" if w.field_value is None else str(w.field_value)
+    finally:
+        doc.close()
+
+    if fmt_val == "json":
+        return json.dumps(fields, indent=2, ensure_ascii=False).encode("utf-8")
+    if fmt_val == "xfdf":
+        root = ET.Element("xfdf", {"xmlns": "http://ns.adobe.com/xfdf/", "xml:space": "preserve"})
+        f_el = ET.SubElement(root, "fields")
+        for k, v in fields.items():
+            field_el = ET.SubElement(f_el, "field", {"name": k})
+            val_el = ET.SubElement(field_el, "value")
+            val_el.text = v
+        return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+    # FDF 1.2
+    entries = "".join(f"<< /T ({_escape_pdf_str(k)}) /V ({_escape_pdf_str(v)}) >>\n" for k, v in fields.items())
+    fdf = f"%FDF-1.2\n1 0 obj\n<< /FDF << /Fields [\n{entries}] >> >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n"
+    return fdf.encode("latin-1", errors="replace")
+
+
+def import_form_data(pdf_bytes: bytes, data: bytes, fmt: str = "json") -> tuple[bytes, int]:
+    """Import JSON, FDF, or XFDF field values into matching PDF widgets; returns (bytes, updated_count)."""
+    import xml.etree.ElementTree as ET
+
+    fmt_val = (fmt or "").strip().lower() if isinstance(fmt, str) else ""
+    if fmt_val not in ("json", "fdf", "xfdf"):
+        raise ValueError(f"Unsupported form data format: {fmt!r}. Use 'json', 'fdf', or 'xfdf'.")
+
+    values: dict[str, str] = {}
+    if fmt_val == "json":
+        parsed = json.loads(data.decode("utf-8"))
+        if not isinstance(parsed, dict):
+            raise ValueError("JSON form data must be an object mapping field names to values.")
+        values = {str(k): "" if v is None else str(v) for k, v in parsed.items()}
+    elif fmt_val == "xfdf":
+        root = ET.fromstring(data.decode("utf-8"))
+        for el in root.iter():
+            if el.tag.endswith("field") and "name" in el.attrib:
+                val_text = ""
+                for ch in el:
+                    if ch.tag.endswith("value") and ch.text is not None:
+                        val_text = ch.text
+                        break
+                values[el.attrib["name"]] = val_text
+    else:  # FDF
+        txt = data.decode("latin-1", errors="replace")
+        for m in re.finditer(r"/T\s*\(((?:\\.|[^\\)])*)\)\s*/V\s*\(((?:\\.|[^\\)])*)\)", txt):
+            key = re.sub(r"\\([\\()])", r"\1", m.group(1))
+            val = re.sub(r"\\([\\()])", r"\1", m.group(2))
+            values[key] = val
+
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        updated = 0
+        for page in doc:
+            for w in page.widgets() or []:
+                fname = str(w.field_name or "").strip()
+                if fname in values:
+                    w.field_value = values[fname]
+                    w.update()
+                    updated += 1
+        return doc.tobytes(deflate=True, garbage=3), updated
+    finally:
+        doc.close()

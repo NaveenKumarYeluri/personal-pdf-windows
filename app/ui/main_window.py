@@ -49,10 +49,12 @@ from app.core.document_ops import (
     PageOp,
     crop_pages,
     encrypt_pdf_aes256,
+    export_form_data,
     export_page_image,
     extract_clean_text,
     flatten_form_fields,
     get_metadata,
+    import_form_data,
     merge_pdfs,
     optimize_pdf,
     organize_pages,
@@ -3261,6 +3263,8 @@ class MainWindow(QMainWindow):
             ("Word-Flow Document Editor...", "Edit", lambda: self._on_tool_action("open_word_flow", {})),
             ("Create Signature...", "Sign", lambda: self._on_tool_action("open_signature", {})),
             ("Flatten Form Fields", "Forms", lambda: self._on_tool_action("flatten_forms", {})),
+            ("Export Form Data (JSON/FDF/XFDF)...", "Forms", self.export_form_data_dialog),
+            ("Import Form Data (JSON/FDF/XFDF)...", "Forms", self.import_form_data_dialog),
             ("Encrypt / Protect PDF...", "Protect", lambda: self._on_tool_action("open_protect", {})),
             ("Export Current Page as PNG...", "Export", lambda: self._on_tool_action("export_png", {})),
             ("Export All Text...", "Export", lambda: self._on_tool_action("export_text", {})),
@@ -3275,6 +3279,51 @@ class MainWindow(QMainWindow):
             ("Reopen Closed Tab", "Ctrl+Shift+T", self._reopen_last_closed_tab),
         ]
         return actions
+
+    def export_form_data_dialog(self) -> None:
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Export Form Data", "Please open a PDF document first.")
+            return
+        stem = self._document_stem(tab.engine.name)
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Export Form Data",
+            f"{stem}_form.json",
+            "JSON (*.json);;XFDF (*.xfdf);;FDF (*.fdf)",
+        )
+        if not path:
+            return
+        ext = os.path.splitext(path)[1].lower().lstrip(".")
+        fmt = ext if ext in ("json", "fdf", "xfdf") else "json"
+        raw = export_form_data(tab.engine.build_final_pdf_bytes(), fmt=fmt)
+        write_bytes_atomic(path, raw)
+        self.status_bar.showMessage(f"Exported form data to {path}")
+
+    def import_form_data_dialog(self) -> None:
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Import Form Data", "Please open a PDF document first.")
+            return
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Import Form Data",
+            "",
+            "Form Data (*.json *.xfdf *.fdf);;All Files (*.*)",
+        )
+        if not path:
+            return
+        ext = os.path.splitext(path)[1].lower().lstrip(".")
+        fmt = ext if ext in ("json", "fdf", "xfdf") else "json"
+        with open(path, "rb") as f:
+            payload = f.read()
+        try:
+            new_bytes, count = import_form_data(tab.engine.build_final_pdf_bytes(), payload, fmt=fmt)
+        except Exception as err:
+            QMessageBox.warning(self, "Import Form Data", f"Could not import form data:\n{err}")
+            return
+        self._replace_tab_document(tab, new_bytes)
+        self.status_bar.showMessage(f"Imported {count} form field value(s)")
 
     def open_resize_pages_dialog(self) -> None:
         tab = self.current_tab()

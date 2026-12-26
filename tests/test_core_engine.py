@@ -1624,6 +1624,44 @@ def test_impose_pages_2up_4up_and_booklet():
             d.close()
 
 
+def test_export_and_import_form_data_json_fdf_xfdf():
+    import pymupdf
+    from app.core.document_ops import export_form_data, import_form_data
+
+    d = pymupdf.open()
+    try:
+        p = d.new_page()
+        w = pymupdf.Widget()
+        w.field_name = "FullName"
+        w.field_type = pymupdf.PDF_WIDGET_TYPE_TEXT
+        w.rect = pymupdf.Rect(50, 50, 220, 75)
+        w.field_value = "Ada Lovelace"
+        p.add_widget(w)
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    for fmt in ("json", "fdf", "xfdf"):
+        exported = export_form_data(raw, fmt=fmt)
+        assert b"Ada Lovelace" in exported
+        # Clear then import back
+        d2 = pymupdf.open(stream=raw, filetype="pdf")
+        try:
+            for wd in d2[0].widgets():
+                wd.field_value = ""
+                wd.update()
+            cleared = d2.tobytes()
+        finally:
+            d2.close()
+        imported, cnt = import_form_data(cleared, exported, fmt=fmt)
+        assert cnt == 1
+        d3 = pymupdf.open(stream=imported, filetype="pdf")
+        try:
+            assert list(d3[0].widgets())[0].field_value == "Ada Lovelace"
+        finally:
+            d3.close()
+
+
 
 
 
