@@ -101,6 +101,7 @@ class PDFPageWidget(QWidget):
         self._pixmap_rotation: int = rotation % 360
         self._pixmap_stale: bool = True
         self._defer_paint_render: bool = False
+        self.invert_pages: bool = False
         self._page_w_pt = 595.28
         self._page_h_pt = 841.89
 
@@ -156,7 +157,15 @@ class PDFPageWidget(QWidget):
     def _expected_render_sig(self) -> tuple:
         dpr = max(1.0, float(self.devicePixelRatioF()))
         page_rev = self.engine.get_page_render_revision(self.page_idx)
-        return (id(self.engine), page_rev, self.page_idx, round(self.zoom, 4), self.rotation % 360, round(dpr, 2))
+        return (
+            id(self.engine),
+            page_rev,
+            self.page_idx,
+            round(self.zoom, 4),
+            self.rotation % 360,
+            round(dpr, 2),
+            bool(self.invert_pages),
+        )
 
     def _sync_display_size_only(self) -> None:
         if self.page_idx >= self.engine.page_count:
@@ -199,6 +208,8 @@ class PDFPageWidget(QWidget):
             self.page_idx, zoom=self.zoom * dpr, rotation=self.rotation
         )
         img = QImage(samples, px_w, px_h, stride, QImage.Format_RGB888).copy()
+        if self.invert_pages:
+            img.invertPixels()
         img.setDevicePixelRatio(dpr)
         self._pixmap = QPixmap.fromImage(img)
         self._pixmap_rotation = self.rotation % 360

@@ -119,6 +119,7 @@ class DocumentTab(QScrollArea):
         self.current_page: int = 0
         self.two_up: bool = False
         self.cover_page: bool = False
+        self.invert_pages: bool = False
 
         self.undo_stack: list[_UndoEntry] = []
         self.redo_stack: list[_UndoEntry] = []
@@ -198,6 +199,7 @@ class DocumentTab(QScrollArea):
             pw._hover_block = None
             pw._hover_widget = None
             pw.clear_text_selection()
+            pw.invert_pages = self.invert_pages
             pw.set_tool_state(**tool_state)
             pw.set_view_params(self.zoom, self.rotation, render_now=False)
 
@@ -211,6 +213,7 @@ class DocumentTab(QScrollArea):
                 defer_render=True,
                 parent=self.pages_container,
             )
+            pw.invert_pages = self.invert_pages
             pw.set_tool_state(**tool_state)
             pw.inPlaceEditorOpened.connect(callbacks["editor_opened"])
             pw.inPlaceEditorClosed.connect(callbacks["editor_closed"])
@@ -401,6 +404,7 @@ class MainWindow(QMainWindow):
         self.dark_theme = self._as_bool(settings.value("darkTheme", False), False)
         self.two_up_view = self._as_bool(settings.value("twoUpView", False), False)
         self.two_up_cover_page = self._as_bool(settings.value("twoUpCoverPage", False), False)
+        self.invert_pages = self._as_bool(settings.value("invertPages", False), False)
         saved_accent = str(settings.value("accentColor", "#ea2e3f") or "#ea2e3f")
         saved_hover = str(settings.value("accentHover", "#d22333") or "#d22333")
         self.accent_color = saved_accent if saved_accent.startswith("#") else "#ea2e3f"
@@ -714,6 +718,7 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+1"), self, activated=lambda: self.set_zoom_mode("100%"))
         QShortcut(QKeySequence("Ctrl+2"), self, activated=lambda: self.set_zoom_mode("Fit Page"))
         QShortcut(QKeySequence("Ctrl+Shift+2"), self, activated=self.toggle_two_up_mode)
+        QShortcut(QKeySequence("Ctrl+Shift+I"), self, activated=self.toggle_invert_pages)
         QShortcut(QKeySequence("Ctrl+R"), self, activated=lambda: self._shortcut_rotate_view(90))
         QShortcut(QKeySequence("Ctrl+Shift+R"), self, activated=lambda: self._shortcut_rotate_view(-90))
         QShortcut(QKeySequence("Alt+Right"), self, activated=lambda: self._navigate_page("next"))
@@ -1051,6 +1056,7 @@ class MainWindow(QMainWindow):
         tab = DocumentTab(engine, self.accent_color, self)
         tab.two_up = self.two_up_view
         tab.cover_page = self.two_up_cover_page
+        tab.invert_pages = self.invert_pages
         tab.verticalScrollBar().valueChanged.connect(lambda _v, t=tab: self._on_scroll(t))
         self.welcome_widget.hide()
         self.doc_stack.show()
@@ -3198,6 +3204,7 @@ class MainWindow(QMainWindow):
             ("Zoom: Actual Size (100%)", "Ctrl+1", lambda: self.set_zoom_mode("100%")),
             ("Toggle Two-Up / Spread View", "Ctrl+Shift+2", self.toggle_two_up_mode),
             ("Toggle Two-Up Cover Page", "View", self.toggle_cover_page_mode),
+            ("Toggle Dark-Page / Inverted Reading", "Ctrl+Shift+I", self.toggle_invert_pages),
             ("Rotate View Clockwise", "Ctrl+R", self.rotate_clockwise),
             ("Rotate View Counter-Clockwise", "Ctrl+Shift+R", lambda: self._rotate_view(-90)),
             ("Organize Pages...", "Pages", lambda: self._on_tool_action("open_organizer", {})),
@@ -3488,6 +3495,19 @@ class MainWindow(QMainWindow):
                 t.relayout_pages()
                 t.refresh_all_pages()
         self.status_bar.showMessage("Cover page offset enabled" if self.two_up_cover_page else "Cover page offset disabled")
+
+    def toggle_invert_pages(self) -> None:
+        self.invert_pages = not self.invert_pages
+        settings = QSettings("Personal", "Personal PDF Suite")
+        settings.setValue("invertPages", self.invert_pages)
+        for i in range(self.tabs.count()):
+            t = self.tabs.tabData(i)
+            if isinstance(t, DocumentTab):
+                t.invert_pages = self.invert_pages
+                for pw in t.page_widgets:
+                    pw.invert_pages = self.invert_pages
+                t.refresh_all_pages()
+        self.status_bar.showMessage("Inverted dark-page reading enabled" if self.invert_pages else "Normal page colors restored")
 
     def rotate_clockwise(self) -> None:
         self._rotate_view(90)
