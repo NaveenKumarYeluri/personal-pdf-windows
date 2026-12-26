@@ -1510,6 +1510,29 @@ def test_update_metadata_guards_non_dict_meta():
         assert update_metadata(raw, bad) is raw  # type: ignore[arg-type]
 
 
+def test_ensure_annotation_appearance_streams_generates_ap():
+    import pymupdf
+    from app.core.models import StickyNote
+    from app.core.pdf_engine import (
+        PDFDocumentEngine,
+        create_sample_pdf_bytes,
+        ensure_annotation_appearance_streams,
+    )
+
+    eng = PDFDocumentEngine(create_sample_pdf_bytes())
+    eng.sticky_notes[0] = [StickyNote(page_idx=0, x=60, y=60, text="AP check")]
+    out = eng.build_final_pdf_bytes()
+    doc = pymupdf.open(stream=out, filetype="pdf")
+    try:
+        annots = list(doc[0].annots() or [])
+        assert len(annots) == 1
+        kind, _val = doc.xref_get_key(annots[0].xref, "AP/N")
+        assert kind != "null"
+        assert ensure_annotation_appearance_streams(doc) == 0
+    finally:
+        doc.close()
+
+
 
 
 

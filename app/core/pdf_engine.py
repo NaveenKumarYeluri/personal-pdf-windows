@@ -798,6 +798,21 @@ class _PlacedFlowItem:
     is_new_block: bool = False
 
 
+def ensure_annotation_appearance_streams(doc: pymupdf.Document) -> int:
+    """Ensure every annotation in doc has an explicit normal appearance stream (/AP)."""
+    updated = 0
+    for page in doc:
+        for annot in list(page.annots() or []):
+            try:
+                kind, _val = doc.xref_get_key(annot.xref, "AP/N")
+                if kind == "null":
+                    annot.update()
+                    updated += 1
+            except Exception:
+                continue
+    return updated
+
+
 class PDFDocumentEngine:
     """Manages base PDF bytes, live vector preview builds, text blocks, and annotations."""
 
@@ -2790,6 +2805,7 @@ class PDFDocumentEngine:
                     if getattr(note, "locked", False):
                         annot.set_flags(annot.flags | pymupdf.PDF_ANNOT_IS_LOCKED)
                     annot.update()
+                ensure_annotation_appearance_streams(doc)
 
             if self.bates_config:
                 apply_bates_to_doc(doc, **self.bates_config)
