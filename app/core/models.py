@@ -114,6 +114,9 @@ class TextMarkup:
     item_id: str = field(default_factory=_new_id)
 
 
+REVIEW_STATUSES: tuple[str, ...] = ("None", "Accepted", "Rejected", "Cancelled", "Completed")
+
+
 @dataclass
 class StickyNote:
     """Comment marker stored in PDF points."""
@@ -126,6 +129,7 @@ class StickyNote:
     color_hex: str = "#facc15"
     html: str = ""
     locked: bool = False
+    status: str = "None"
     replies: list[dict[str, str]] = field(default_factory=list)
     item_id: str = field(default_factory=_new_id)
 

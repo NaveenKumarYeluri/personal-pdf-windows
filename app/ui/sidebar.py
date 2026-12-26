@@ -6,6 +6,7 @@ from PySide6.QtCore import QPoint, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QImage, QKeySequence, QPainter, QPen, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
+    QComboBox,
     QFrame,
     QHBoxLayout,
     QInputDialog,
@@ -131,10 +132,14 @@ class SidebarPanel(QFrame):
         self.annot_filter = QLineEdit()
         self.annot_filter.setPlaceholderText("Filter notes...")
         self.annot_filter.setClearButtonEnabled(True)
-        self.annot_filter.textChanged.connect(
-            lambda txt: self._filter_list_widget(self.annot_list, txt, self.annot_filter)
-        )
+        self.annot_filter.textChanged.connect(self._apply_annot_filters)
         av.addWidget(self.annot_filter)
+        self.annot_type_filter = QComboBox()
+        self.annot_type_filter.addItems(
+            ["All", "Notes", "Text Edits", "Stamps", "Shapes", "Markups", "Accepted", "Rejected", "Cancelled", "Completed"]
+        )
+        self.annot_type_filter.currentTextChanged.connect(self._apply_annot_filters)
+        av.addWidget(self.annot_type_filter)
         self.annot_list = QListWidget()
         self.annot_list.itemClicked.connect(self._on_annot_clicked)
         self.annot_list.setContextMenuPolicy(Qt.CustomContextMenu)
@@ -181,6 +186,7 @@ class SidebarPanel(QFrame):
         self.btn_refresh_annots.setEnabled(has_doc)
         self.outline_filter.setEnabled(has_doc)
         self.annot_filter.setEnabled(has_doc)
+        self.annot_type_filter.setEnabled(has_doc)
 
     @staticmethod
     def _filter_list_widget(
@@ -442,10 +448,12 @@ class SidebarPanel(QFrame):
         for pno, notes in sorted(self._engine.sticky_notes.items()):
             for nt in notes:
                 lock_tag = "🔒 " if getattr(nt, "locked", False) else ""
+                st = str(getattr(nt, "status", "None") or "None")
+                st_tag = f" [{st}]" if st != "None" else ""
                 replies = list(getattr(nt, "replies", None) or [])
                 rep_tag = f" (+{len(replies)})" if replies else ""
                 self._add_annot_item(
-                    f"💬 {lock_tag}Note p.{pno + 1}{rep_tag}: {nt.text[:32]}",
+                    f"💬 {lock_tag}Note p.{pno + 1}{st_tag}{rep_tag}: {nt.text[:32]}",
                     pno,
                     "note",
                     nt,
@@ -537,7 +545,7 @@ class SidebarPanel(QFrame):
             empty = QListWidgetItem("No edits or annotations yet")
             empty.setFlags(Qt.NoItemFlags)
             self.annot_list.addItem(empty)
-        self._filter_list_widget(self.annot_list, self.annot_filter.text(), self.annot_filter)
+        self._apply_annot_filters()
 
     def _on_thumb_clicked(self, item: QListWidgetItem) -> None:
         pno = item.data(Qt.UserRole)
@@ -586,6 +594,44 @@ class SidebarPanel(QFrame):
         pno = item.data(Qt.UserRole)
         if isinstance(pno, int):
             self.pageSelected.emit(pno)
+
+    def _apply_annot_filters(self, *_args) -> None:
+        query = self.annot_filter.text()
+        cat = self.annot_type_filter.currentText()
+        needle = query.strip().lower() if isinstance(query, str) else ""
+        shown = 0
+        total = 0
+        kind_map = {
+            "Notes": {"note", "note_reply"},
+            "Text Edits": {"in_place_edit"},
+            "Stamps": {"stamp"},
+            "Shapes": {"shape"},
+            "Markups": {"markup"},
+        }
+        for i in range(self.annot_list.count()):
+            item = self.annot_list.item(i)
+            if item.flags() == Qt.NoItemFlags:
+                item.setHidden(bool(needle) or cat != "All")
+                continue
+            total += 1
+            meta = item.data(Qt.UserRole + 1) or {}
+            kind = str(meta.get("kind") or "")
+            payload = meta.get("payload")
+            matches_text = not needle or needle in item.text().lower()
+            if cat == "All":
+                matches_cat = True
+            elif cat in kind_map:
+                matches_cat = kind in kind_map[cat]
+            else:
+                matches_cat = kind in ("note", "note_reply") and str(getattr(payload, "status", "None")) == cat
+            hidden = not (matches_text and matches_cat)
+            item.setHidden(hidden)
+            if not hidden:
+                shown += 1
+        if needle or cat != "All":
+            self.annot_filter.setToolTip(f"Showing {shown} of {total} item(s)")
+        else:
+            self.annot_filter.setToolTip("")
 
     def _on_annot_clicked(self, item: QListWidgetItem) -> None:
         pno = item.data(Qt.UserRole)

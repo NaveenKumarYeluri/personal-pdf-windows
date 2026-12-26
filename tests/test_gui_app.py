@@ -7539,6 +7539,40 @@ def test_sticky_note_threaded_replies_in_dialog_and_sidebar(qtbot):
     assert any("↳ Alice: Looks good" in t for t in texts)
 
 
+def test_review_status_and_notes_sidebar_filtering(qtbot):
+    from app.core.models import ShapeItem, StickyNote
+    from app.ui.dialogs import StickyNoteDialog
+
+    dlg = StickyNoteDialog(text="Review me", status="Accepted")
+    qtbot.addWidget(dlg)
+    assert dlg.note_status() == "Accepted"
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    tab = win.load_sample_pdf()
+    assert tab is not None
+    tab.engine.sticky_notes[0] = [
+        StickyNote(page_idx=0, x=20, y=20, text="Approved note", status="Accepted"),
+        StickyNote(page_idx=0, x=40, y=40, text="Rejected note", status="Rejected"),
+    ]
+    tab.engine.shapes[0] = [ShapeItem(page_idx=0, shape_type="rect", rect=(10, 10, 50, 50))]
+    win.sidebar.refresh_annotations()
+    win.sidebar.annot_type_filter.setCurrentText("Accepted")
+    visible = [
+        win.sidebar.annot_list.item(i).text()
+        for i in range(win.sidebar.annot_list.count())
+        if not win.sidebar.annot_list.item(i).isHidden()
+    ]
+    assert len(visible) == 1 and "[Accepted]" in visible[0]
+    win.sidebar.annot_type_filter.setCurrentText("Shapes")
+    visible_sh = [
+        win.sidebar.annot_list.item(i).text()
+        for i in range(win.sidebar.annot_list.count())
+        if not win.sidebar.annot_list.item(i).isHidden()
+    ]
+    assert len(visible_sh) == 1 and "Rect" in visible_sh[0]
+
+
 
 
 
