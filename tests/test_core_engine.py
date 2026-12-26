@@ -1452,6 +1452,17 @@ def test_add_attachment_guards_invalid_args():
     assert list_attachments(out)[0]["desc"] == ""
 
 
+def test_extract_and_remove_attachment_guard_non_string_name():
+    from app.core.document_ops import extract_attachment, remove_attachment
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    for bad in (None, 123, ""):
+        with pytest.raises(KeyError, match="Attachment not found"):
+            extract_attachment(raw, bad)  # type: ignore[arg-type]
+        assert remove_attachment(raw, bad) is raw  # type: ignore[arg-type]
+
+
 
 
 

@@ -709,6 +709,8 @@ def list_attachments(pdf_bytes: bytes) -> list[dict[str, str | int]]:
 
 def extract_attachment(pdf_bytes: bytes, name: str) -> bytes:
     """Return raw bytes for a named embedded file attachment."""
+    if not isinstance(name, str) or not name:
+        raise KeyError(f"Attachment not found: {name!r}")
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     try:
         if name not in (doc.embfile_names() or []):
@@ -738,6 +740,8 @@ def add_attachment(pdf_bytes: bytes, name: str, data: bytes, desc: str = "") -> 
 
 def remove_attachment(pdf_bytes: bytes, name: str) -> bytes:
     """Remove a named embedded file attachment from pdf_bytes."""
+    if not isinstance(name, str) or not name:
+        return pdf_bytes
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     try:
         if name not in (doc.embfile_names() or []):
