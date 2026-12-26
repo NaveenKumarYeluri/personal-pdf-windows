@@ -1715,6 +1715,16 @@ def test_sticky_note_status_and_replies_roundtrip_on_save():
     assert notes[0].replies[0]["text"] == "Confirmed!"
 
 
+def test_set_page_box_guards_invalid_rect_coords():
+    from app.core.document_ops import set_page_box
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    for bad in (None, (0, 0, 100), (0, 0, float("nan"), 100), (0, 0, float("inf"), 100), (True, 0, 100, 100), ("a", 0, 100, 100)):
+        with pytest.raises(ValueError, match="Page box"):
+            set_page_box(raw, "TrimBox", bad)  # type: ignore[arg-type]
+
+
 
 
 

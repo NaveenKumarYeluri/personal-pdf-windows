@@ -942,7 +942,20 @@ def set_page_box(
     """Update a named PDF page geometry box on selected pages."""
     if box_name not in _PAGE_BOX_NAMES:
         raise ValueError(f"Unsupported page box: {box_name!r}")
-    r = pymupdf.Rect(float(rect[0]), float(rect[1]), float(rect[2]), float(rect[3]))
+    if not isinstance(rect, (tuple, list)) or len(rect) != 4:
+        raise ValueError("Page box rect must contain exactly 4 finite numbers.")
+    coords: list[float] = []
+    for v in rect:
+        if isinstance(v, bool):
+            raise ValueError("Page box coordinates must be finite numbers.")
+        try:
+            fv = float(v)
+        except (TypeError, ValueError) as err:
+            raise ValueError("Page box coordinates must be finite numbers.") from err
+        if not math.isfinite(fv):
+            raise ValueError("Page box coordinates must be finite numbers.")
+        coords.append(fv)
+    r = pymupdf.Rect(coords[0], coords[1], coords[2], coords[3])
     if r.width < 10.0 or r.height < 10.0:
         raise ValueError("Page box dimensions must be at least 10×10 pt.")
     setter_name = f"set_{box_name.lower()}"
