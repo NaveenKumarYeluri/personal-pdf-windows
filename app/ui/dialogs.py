@@ -1180,12 +1180,12 @@ class BatesDialog(QDialog):
         self._update_preview()
         self._update_summary()
 
-        btns = _make_ok_cancel_buttons(self.accept, self.reject, ok_text="Update Bates" if config else None)
+        btns = _make_ok_cancel_buttons(self.accept, self.reject, ok_text="Update Bates" if cfg else None)
         self.btn_reset = QPushButton("Reset Defaults")
         self.btn_reset.setToolTip("Restore default prefix, start number, format, position, font size, and color")
         self.btn_reset.clicked.connect(self._reset_defaults)
         btns.addButton(self.btn_reset, QDialogButtonBox.ResetRole)
-        if config is not None:
+        if cfg:
             self.btn_remove = QPushButton("Remove Bates")
             self.btn_remove.clicked.connect(self._on_remove_clicked)
             btns.addButton(self.btn_remove, QDialogButtonBox.DestructiveRole)

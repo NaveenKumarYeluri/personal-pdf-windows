@@ -7504,6 +7504,15 @@ def test_sticky_note_dialog_guards_non_string_args(qtbot):
     assert dlg.note_plain_text() == ""
 
 
+def test_bates_dialog_ignores_non_dict_config(qtbot):
+    from app.ui.dialogs import BatesDialog
+
+    dlg = BatesDialog(config="invalid", total_pages=3)  # type: ignore[arg-type]
+    qtbot.addWidget(dlg)
+    assert dlg.btn_remove is None
+    assert dlg.get_config()["start_number"] == 1
+
+
 
 
 
