@@ -879,6 +879,23 @@ class PDFDocumentEngine:
                     )
                 else:
                     hex_col = "#facc15"
+                status = "None"
+                replies: list[dict[str, str]] = []
+                try:
+                    m_kind, m_val = doc.xref_get_key(annot.xref, "PersonalPDFNoteMeta")
+                    if m_kind == "string" and m_val:
+                        import json as _json
+
+                        parsed = _json.loads(m_val)
+                        if isinstance(parsed, dict):
+                            raw_st = str(parsed.get("status") or "None")
+                            if raw_st:
+                                status = raw_st
+                            raw_rep = parsed.get("replies")
+                            if isinstance(raw_rep, list):
+                                replies = [dict(r) for r in raw_rep if isinstance(r, dict)]
+                except Exception:
+                    pass
                 note = StickyNote(
                     page_idx=pno,
                     x=float(r.x0),
@@ -887,6 +904,8 @@ class PDFDocumentEngine:
                     author=str(info.get("title") or "Author"),
                     color_hex=hex_col,
                     locked=bool(annot.flags & pymupdf.PDF_ANNOT_IS_LOCKED),
+                    status=status,
+                    replies=replies,
                 )
                 self.sticky_notes.setdefault(pno, []).append(note)
                 page.delete_annot(annot)
@@ -2805,6 +2824,17 @@ class PDFDocumentEngine:
                     if getattr(note, "locked", False):
                         annot.set_flags(annot.flags | pymupdf.PDF_ANNOT_IS_LOCKED)
                     annot.update()
+                    note_status = str(getattr(note, "status", "None") or "None")
+                    note_replies = list(getattr(note, "replies", None) or [])
+                    if note_status != "None" or note_replies:
+                        import json as _json
+
+                        meta_payload = _json.dumps(
+                            {"status": note_status, "replies": note_replies},
+                            ensure_ascii=True,
+                        )
+                        escaped = meta_payload.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+                        doc.xref_set_key(annot.xref, "PersonalPDFNoteMeta", f"({escaped})")
                 ensure_annotation_appearance_streams(doc)
 
             if self.bates_config:

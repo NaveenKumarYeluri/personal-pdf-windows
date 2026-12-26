@@ -1690,6 +1690,31 @@ def test_form_field_details_and_update_properties():
     assert after["max_len"] == 64
 
 
+def test_sticky_note_status_and_replies_roundtrip_on_save():
+    from app.core.models import StickyNote
+    from app.core.pdf_engine import PDFDocumentEngine, create_sample_pdf_bytes
+
+    eng = PDFDocumentEngine(create_sample_pdf_bytes())
+    eng.sticky_notes[0] = [
+        StickyNote(
+            page_idx=0,
+            x=70,
+            y=90,
+            text="Main note",
+            author="Alice",
+            status="Completed",
+            replies=[{"author": "Bob", "text": "Confirmed!", "timestamp": "2026-12-27 00:00"}],
+        )
+    ]
+    saved = eng.build_final_pdf_bytes()
+    reopened = PDFDocumentEngine(saved)
+    notes = reopened.sticky_notes.get(0, [])
+    assert len(notes) == 1
+    assert notes[0].status == "Completed"
+    assert len(notes[0].replies) == 1
+    assert notes[0].replies[0]["text"] == "Confirmed!"
+
+
 
 
 
