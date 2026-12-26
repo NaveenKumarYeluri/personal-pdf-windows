@@ -56,6 +56,7 @@ from app.core.document_ops import (
     optimize_pdf,
     organize_pages,
     sanitize_pdf,
+    set_toc_entries,
     split_pdf_by_ranges,
     split_pdf_every_n,
     update_metadata,
@@ -80,6 +81,7 @@ from app.ui.dialogs import (
     MetadataDialog,
     OptimizeDialog,
     OrganizerDialog,
+    OutlineEditorDialog,
     PdfPrintDialog,
     ProtectDialog,
     SanitizeDialog,
@@ -3260,9 +3262,24 @@ class MainWindow(QMainWindow):
             ("Attachments...", "Document", self.open_attachments_dialog),
             ("Sanitize Document...", "Security", self.open_sanitize_dialog),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
+            ("Edit Bookmarks / Outline Tree...", "Outline", self.open_outline_editor_dialog),
             ("Reopen Closed Tab", "Ctrl+Shift+T", self._reopen_last_closed_tab),
         ]
         return actions
+
+    def open_outline_editor_dialog(self) -> None:
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Outline Editor", "Please open a PDF document first.")
+            return
+        tab.commit_any_active_editor()
+        cur_bytes = tab.engine.build_final_pdf_bytes()
+        dlg = OutlineEditorDialog(cur_bytes, self)
+        if dlg.exec():
+            new_bytes = set_toc_entries(cur_bytes, dlg.get_toc())
+            self._replace_tab_document(tab, new_bytes)
+            self.sidebar.refresh_outline()
+            self.status_bar.showMessage("Updated document outline")
 
     def open_optimize_dialog(self) -> None:
         tab = self.current_tab()

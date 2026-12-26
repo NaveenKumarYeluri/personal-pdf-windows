@@ -839,3 +839,25 @@ def optimize_pdf(
         return opt_bytes, orig_size, len(opt_bytes)
     finally:
         doc.close()
+
+
+def set_toc_entries(pdf_bytes: bytes, entries: list) -> bytes:
+    """Replace PDF outline/TOC with normalized monotonic [level, title, page_1based] entries."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        total = max(1, len(doc))
+        norm: list[list] = []
+        prev_lvl = 0
+        for item in entries or []:
+            if not isinstance(item, (list, tuple)) or len(item) < 3:
+                continue
+            lvl = max(1, _safe_bates_int(item[0], 1))
+            lvl = 1 if not norm else min(lvl, prev_lvl + 1)
+            title = str(item[1] or "").strip() or "Untitled"
+            p1 = max(1, min(total, _safe_bates_int(item[2], 1)))
+            norm.append([lvl, title, p1])
+            prev_lvl = lvl
+        doc.set_toc(norm)
+        return doc.tobytes(deflate=True, garbage=3)
+    finally:
+        doc.close()

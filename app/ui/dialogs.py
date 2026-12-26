@@ -2934,3 +2934,130 @@ class OptimizeDialog(QDialog):
         if self.optimized_bytes is None:
             self._run_optimize()
         self.accept()
+
+
+class OutlineEditorDialog(QDialog):
+    """Full Bookmark / Outline hierarchy editor (add, child, indent/outdent, reorder, page/title)."""
+
+    def __init__(self, pdf_bytes: bytes, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Bookmark / Outline Editor")
+        self.resize(600, 420)
+        doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+        try:
+            self._total_pages = max(1, len(doc))
+            self._entries: list[list] = [
+                [max(1, int(it[0])), str(it[1]), max(1, min(self._total_pages, int(it[2])))]
+                for it in (doc.get_toc(simple=True) or [])
+                if isinstance(it, (list, tuple)) and len(it) >= 3
+            ]
+        finally:
+            doc.close()
+
+        root = QVBoxLayout(self)
+        bar = QHBoxLayout()
+        for label, slot in [
+            ("+ Add", lambda: self._add_entry(child=False)),
+            ("+ Child", lambda: self._add_entry(child=True)),
+            ("▲ Up", lambda: self._move(-1)),
+            ("▼ Down", lambda: self._move(1)),
+            ("→ Indent", lambda: self._shift_level(1)),
+            ("← Outdent", lambda: self._shift_level(-1)),
+            ("Delete", self._delete),
+        ]:
+            btn = QPushButton(label)
+            if label == "Delete":
+                btn.setObjectName("DangerBtn")
+            btn.clicked.connect(slot)
+            bar.addWidget(btn)
+        bar.addStretch()
+        root.addLayout(bar)
+
+        self.outline_list = QListWidget()
+        self.outline_list.currentRowChanged.connect(self._load_selected)
+        root.addWidget(self.outline_list, stretch=1)
+
+        edit_row = QHBoxLayout()
+        self.title_input = QLineEdit()
+        self.title_input.setPlaceholderText("Bookmark title...")
+        self.page_spin = QSpinBox()
+        self.page_spin.setRange(1, self._total_pages)
+        self.btn_update = QPushButton("Update")
+        self.btn_update.clicked.connect(self._update_selected)
+        edit_row.addWidget(QLabel("Title:"))
+        edit_row.addWidget(self.title_input, stretch=1)
+        edit_row.addWidget(QLabel("Page:"))
+        edit_row.addWidget(self.page_spin)
+        edit_row.addWidget(self.btn_update)
+        root.addLayout(edit_row)
+
+        root.addWidget(_make_ok_cancel_buttons(self.accept, self.reject, "Apply Outline"))
+        self._refresh()
+
+    def _refresh(self, select_row: int | None = None) -> None:
+        self.outline_list.clear()
+        for lvl, title, p1 in self._entries:
+            indent = "  " * max(0, lvl - 1)
+            self.outline_list.addItem(f"{indent}{title}  (p.{p1})")
+        if self._entries:
+            row = 0 if select_row is None else max(0, min(len(self._entries) - 1, select_row))
+            self.outline_list.setCurrentRow(row)
+
+    def _load_selected(self, row: int) -> None:
+        if 0 <= row < len(self._entries):
+            _lvl, title, p1 = self._entries[row]
+            self.title_input.setText(title)
+            self.page_spin.setValue(p1)
+
+    def _add_entry(self, *, child: bool) -> None:
+        row = self.outline_list.currentRow()
+        title = self.title_input.text().strip() or "New Bookmark"
+        p1 = self.page_spin.value()
+        if child and 0 <= row < len(self._entries):
+            lvl = self._entries[row][0] + 1
+            ins = row + 1
+        else:
+            lvl = self._entries[row][0] if 0 <= row < len(self._entries) else 1
+            ins = row + 1 if 0 <= row < len(self._entries) else len(self._entries)
+        self._entries.insert(ins, [lvl, title, p1])
+        self._refresh(ins)
+
+    def _move(self, delta: int) -> None:
+        row = self.outline_list.currentRow()
+        target = row + delta
+        if not (0 <= row < len(self._entries) and 0 <= target < len(self._entries)):
+            return
+        self._entries[row], self._entries[target] = self._entries[target], self._entries[row]
+        self._refresh(target)
+
+    def _shift_level(self, delta: int) -> None:
+        row = self.outline_list.currentRow()
+        if not (0 <= row < len(self._entries)):
+            return
+        max_lvl = 1 if row == 0 else self._entries[row - 1][0] + 1
+        self._entries[row][0] = max(1, min(max_lvl, self._entries[row][0] + delta))
+        self._refresh(row)
+
+    def _update_selected(self) -> None:
+        row = self.outline_list.currentRow()
+        if not (0 <= row < len(self._entries)):
+            return
+        self._entries[row][1] = self.title_input.text().strip() or "Untitled"
+        self._entries[row][2] = self.page_spin.value()
+        self._refresh(row)
+
+    def _delete(self) -> None:
+        row = self.outline_list.currentRow()
+        if not (0 <= row < len(self._entries)):
+            return
+        self._entries.pop(row)
+        self._refresh(row)
+
+    def get_toc(self) -> list[list]:
+        norm: list[list] = []
+        prev_lvl = 0
+        for lvl, title, p1 in self._entries:
+            safe_lvl = 1 if not norm else max(1, min(lvl, prev_lvl + 1))
+            norm.append([safe_lvl, title, max(1, min(self._total_pages, p1))])
+            prev_lvl = safe_lvl
+        return norm

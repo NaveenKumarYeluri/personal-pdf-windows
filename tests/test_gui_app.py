@@ -7573,6 +7573,25 @@ def test_review_status_and_notes_sidebar_filtering(qtbot):
     assert len(visible_sh) == 1 and "Rect" in visible_sh[0]
 
 
+def test_outline_editor_dialog_manages_hierarchy(qtbot):
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import OutlineEditorDialog
+
+    dlg = OutlineEditorDialog(create_sample_pdf_bytes())
+    qtbot.addWidget(dlg)
+    dlg.title_input.setText("Chapter 1")
+    dlg.page_spin.setValue(1)
+    dlg._add_entry(child=False)
+    dlg.title_input.setText("Section 1.1")
+    dlg.page_spin.setValue(2)
+    dlg._add_entry(child=True)
+    assert dlg.get_toc() == [[1, "Chapter 1", 1], [2, "Section 1.1", 2]]
+    dlg._shift_level(-1)
+    assert dlg.get_toc() == [[1, "Chapter 1", 1], [1, "Section 1.1", 2]]
+    dlg._delete()
+    assert dlg.get_toc() == [[1, "Chapter 1", 1]]
+
+
 
 
 

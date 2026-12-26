@@ -1533,6 +1533,20 @@ def test_ensure_annotation_appearance_streams_generates_ap():
         doc.close()
 
 
+def test_set_toc_entries_normalizes_levels_and_bounds():
+    import pymupdf
+    from app.core.document_ops import set_toc_entries
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    out = set_toc_entries(raw, [[5, "Intro", 0], [4, "Sub", 99], [2, "Chap 2", 2]])
+    doc = pymupdf.open(stream=out, filetype="pdf")
+    try:
+        assert doc.get_toc(simple=True) == [[1, "Intro", 1], [2, "Sub", 2], [2, "Chap 2", 2]]
+    finally:
+        doc.close()
+
+
 
 
 
