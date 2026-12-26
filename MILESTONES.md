@@ -60,32 +60,32 @@ Do **not** re-implement these PdfCraft capabilities; they already exist in Perso
 
 ## M3 — Review, Threaded Comments & Outlines
 
-- [ ] **MS-011** **Threaded Comment Replies** — `app/core/models.py`, `app/ui/dialogs.py`, `app/ui/sidebar.py`
+- [x] **MS-011** **Threaded Comment Replies** (`acf6c82`) — `app/core/models.py`, `app/ui/dialogs.py`, `app/ui/sidebar.py`
   Add reply threads to sticky notes with author/timestamp metadata, displayed nested in the note dialog and Notes sidebar.
-- [ ] **MS-012** **Review Status & Notes Filtering** — `app/core/models.py`, `app/ui/sidebar.py`
+- [x] **MS-012** **Review Status & Notes Filtering** (`5cd9dea`) — `app/core/models.py`, `app/ui/dialogs.py`, `app/ui/sidebar.py`
   Assign annotation review states (`None`, `Accepted`, `Rejected`, `Cancelled`, `Completed`) and filter the Notes tab by type, author, or status.
-- [ ] **MS-013** **Explicit Annotation Appearance Streams (`/AP`)** — `app/core/pdf_engine.py`
+- [x] **MS-013** **Explicit Annotation Appearance Streams (`/AP`)** (`9542b9e`) — `app/core/pdf_engine.py`
   Write explicit appearance streams when exporting highlights, ink, shapes, stamps, and notes for faithful rendering in Acrobat/Chrome/Preview.
-- [ ] **MS-014** **Full Bookmark / Outline Tree Editor** — `app/core/pdf_engine.py`, `app/ui/sidebar.py`
+- [x] **MS-014** **Full Bookmark / Outline Tree Editor** (`40f0e0e`) — `app/core/document_ops.py`, `app/ui/dialogs.py`, `app/ui/main_window.py`
   Create nested child bookmarks, indent/outdent hierarchy, reorder items, and edit target page/destination.
 
 ## M4 — Page Geometry & Print Production
 
-- [ ] **MS-015** **Crop Pages Tool** — `app/core/document_ops.py`, `app/ui/dialogs.py`, `app/ui/page_widget.py`
-  Interactive crop marquee and numeric margin dialog with Apply to Current/Range/All and Reset CropBox.
-- [ ] **MS-016** **Page Boxes Inspector & Editor** — `app/core/document_ops.py`, `app/ui/dialogs.py`
+- [x] **MS-015** **Crop Pages Tool** (`8eec449`) — `app/core/document_ops.py`, `app/ui/dialogs.py`, `app/ui/main_window.py`
+  Numeric margin crop dialog with Apply to Current/Range/All and Reset CropBox.
+- [x] **MS-016** **Page Boxes Inspector & Editor** (`2a9beb1`) — `app/core/document_ops.py`, `app/ui/dialogs.py`, `app/ui/main_window.py`
   View and adjust `MediaBox`, `CropBox`, `BleedBox`, `TrimBox`, and `ArtBox` dimensions per page or range.
-- [ ] **MS-017** **Resize / Scale Pages** — `app/core/document_ops.py`, `app/ui/dialogs.py`
-  Normalize mixed-size documents to standard targets (A4, Letter, Legal, custom pt/mm/in) with aspect-fit scaling.
-- [ ] **MS-018** **Booklet & N-Up Imposition** — `app/ui/dialogs.py` (`PdfPrintDialog`)
+- [x] **MS-017** **Resize / Scale Pages** (`a7209d8`) — `app/core/document_ops.py`, `app/ui/dialogs.py`, `app/ui/main_window.py`
+  Normalize mixed-size documents to standard targets (A4, Letter, Legal, A3, custom pt) with aspect-fit scaling.
+- [x] **MS-018** **Booklet & N-Up Imposition** (`4e5ee13`) — `app/core/document_ops.py`, `app/ui/dialogs.py` (`PdfPrintDialog`)
   Support 2-up, 4-up, and folded booklet page imposition in print preview and PDF print output.
 
 ## M5 — Interactive Form Authoring & Data Exchange
 
-- [ ] **MS-019** **Form Data Import / Export (JSON / FDF / XFDF)** — `app/core/document_ops.py`, `app/ui/dialogs.py`
+- [x] **MS-019** **Form Data Import / Export (JSON / FDF / XFDF)** (`c109aec`) — `app/core/document_ops.py`, `app/ui/main_window.py`
   Export interactive form values to JSON/FDF/XFDF and import them back into matching fields.
-- [ ] **MS-020** **Form Field Properties Inspector** — `app/core/pdf_engine.py`, `app/ui/dialogs.py`
-  Inspect and edit field name, tooltip, default value, required/read-only flags, max length, and combo/list options.
+- [x] **MS-020** **Form Field Properties Inspector** (`077279d`) — `app/core/document_ops.py`, `app/ui/dialogs.py`, `app/ui/main_window.py`
+  Inspect and edit field name, tooltip (`/TU`), value, required/read-only flags (`/Ff`), max length (`/MaxLen`), and combo/list options.
 - [ ] **MS-021** **Interactive Form Authoring** — `app/ui/page_widget.py`, `app/ui/ribbon.py`
   Place new text fields, checkboxes, radio groups, dropdowns, push buttons, and signature fields directly on pages.
 - [ ] **MS-022** **Reset Form & Required-Field Validation** — `app/core/pdf_engine.py`, `app/ui/main_window.py`

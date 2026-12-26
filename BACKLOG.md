@@ -6,7 +6,8 @@ Living tracker of fixed/open bugs and added/planned features so future sessions 
 
 ## Open Bugs
 
-- [ ] **BUG-043** `app/ui/dialogs.py` (`SplitDialog.__init__`): Guard `total_pages` against `bool`, negative, and non-integer values before configuring `every_n_spin` and range validation.
+- [ ] **BUG-053** `app/core/pdf_engine.py` (`build_final_pdf_bytes`): Persist `StickyNote.status` and `StickyNote.replies` into PDF annotation metadata/IRT replies on export so threads survive full reopen/save cycles.
+- [ ] **BUG-054** `app/core/document_ops.py` (`set_page_box`): Guard `rect` against non-finite (`NaN`/`inf`) or `bool` coordinates before constructing `pymupdf.Rect`.
 
 ## Planned Features
 
@@ -18,6 +19,16 @@ Minor polish items kept for reference:
 
 ## Fixed Bugs (Recent Commits)
 
+- `790c8fb` — `fix(metadata): guard non-dict meta in update_metadata [BUG-052]`
+- `2ad24dc` — `fix(bates): ignore non-dict config in BatesDialog.__init__ [BUG-050]`
+- `b80ebcd` — `fix(bates): guard non-dict input in normalize_bates_config [BUG-051]`
+- `2c22400` — `fix(notes): guard non-string args in StickyNoteDialog.__init__ [BUG-049]`
+- `60c5655` — `fix(attachments): guard invalid size metadata in list_attachments [BUG-048]`
+- `88cf233` — `fix(palette): guard non-string query in CommandPaletteDialog._populate [BUG-047]`
+- `1f5bd96` — `fix(optimize): guard invalid numeric params in optimize_pdf [BUG-046]`
+- `070ea28` — `fix(attachments): guard non-string name in extract/remove_attachment [BUG-045]`
+- `472ca94` — `fix(attachments): guard invalid args in add_attachment [BUG-044]`
+- `629cd21` — `fix(split): guard invalid total_pages in SplitDialog.__init__ [BUG-043]`
 - `7ed29e4` — `fix(sidebar): guard non-string query in SidebarPanel._filter_list_widget` (**BUG-042**)
 - `73be7d4` — `fix(ribbon): fall back to black on invalid color in SelectionPropertiesBar._pick_color` (**BUG-041**)
 - `c32ee93` — `fix(ribbon): guard invalid values in _normalize_angle_deg` (**BUG-040**)
@@ -85,6 +96,16 @@ Minor polish items kept for reference:
 
 ## Added Features (Recent Commits)
 
+- `077279d` — `feat(forms): add Form Field Properties inspector dialog [MS-020]`
+- `c109aec` — `feat(forms): add JSON/FDF/XFDF form data import and export [MS-019]`
+- `4e5ee13` — `feat(print): add 2-up, 4-up, and booklet imposition in PdfPrintDialog [MS-018]`
+- `a7209d8` — `feat(pages): add Resize / Scale Pages helper and dialog [MS-017]`
+- `2a9beb1` — `feat(pages): add Page Boxes inspector and editor [MS-016]`
+- `8eec449` — `feat(pages): add Crop Pages helper and dialog [MS-015]`
+- `40f0e0e` — `feat(outline): add Bookmark / Outline tree editor [MS-014]`
+- `9542b9e` — `feat(export): ensure explicit annotation appearance streams (/AP) [MS-013]`
+- `5cd9dea` — `feat(review): add review status and Notes filtering [MS-012]`
+- `acf6c82` — `feat(comments): add threaded comment replies on StickyNote [MS-011]`
 - `ee96aad` — `feat(optimize): add Optimize / Compress PDF helper and dialog [MS-010]`
 - `2746f34` — `feat(save): add incremental (fearless) save mode [MS-009]`
 - `c6605e4` — `feat(security): add Sanitize Document helper and dialog [MS-008]`
