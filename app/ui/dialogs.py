@@ -9,7 +9,7 @@ import math
 import os
 import sys
 import pymupdf
-from PySide6.QtCore import QPoint, QRectF, QSettings, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QRectF, QSettings, QSize, Qt, Signal
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -2604,3 +2604,79 @@ class FindReplaceDialog(QDialog):
         self.replace_input.clear()
         self.lbl_status.setText("")
         self.find_input.setFocus()
+
+
+class CommandPaletteDialog(QDialog):
+    """Keyboard-driven fuzzy command palette (Ctrl+K) listing all app actions."""
+
+    def __init__(
+        self,
+        actions: list[tuple[str, str, object]],
+        parent: QWidget | None = None,
+    ):
+        super().__init__(parent)
+        self.setWindowTitle("Command Palette")
+        self.resize(520, 380)
+        self._actions = actions
+        self.chosen_callback = None
+
+        root = QVBoxLayout(self)
+        self.search_input = QLineEdit()
+        self.search_input.setPlaceholderText("Type a command or tool name...")
+        self.search_input.setClearButtonEnabled(True)
+        self.search_input.textChanged.connect(self._populate)
+        self.search_input.returnPressed.connect(self._execute_selected)
+        self.search_input.installEventFilter(self)
+        root.addWidget(self.search_input)
+
+        self.cmd_list = QListWidget()
+        self.cmd_list.itemDoubleClicked.connect(lambda _it: self._execute_selected())
+        root.addWidget(self.cmd_list, stretch=1)
+
+        bottom = QHBoxLayout()
+        self.lbl_count = QLabel()
+        self.lbl_count.setStyleSheet("font-size: 11px; color: #64748b;")
+        bottom.addWidget(self.lbl_count)
+        bottom.addStretch()
+        hint = QLabel("↑↓ Navigate • Enter Run • Esc Close")
+        hint.setStyleSheet("font-size: 11px; color: #64748b;")
+        bottom.addWidget(hint)
+        root.addLayout(bottom)
+
+        self._populate("")
+        self.search_input.setFocus()
+
+    def eventFilter(self, obj, event) -> bool:
+        if obj is self.search_input and event.type() == QEvent.KeyPress:
+            key = event.key()
+            if key in (Qt.Key_Down, Qt.Key_Up) and self.cmd_list.count() > 0:
+                delta = 1 if key == Qt.Key_Down else -1
+                nxt = max(0, min(self.cmd_list.count() - 1, self.cmd_list.currentRow() + delta))
+                self.cmd_list.setCurrentRow(nxt)
+                return True
+        return super().eventFilter(obj, event)
+
+    def _populate(self, query: str) -> None:
+        tokens = [tok for tok in (query or "").strip().lower().split() if tok]
+        self.cmd_list.clear()
+        for label, hint, cb in self._actions:
+            hay = f"{label} {hint}".lower()
+            if tokens and not all(tok in hay for tok in tokens):
+                continue
+            display = f"{label}   [{hint}]" if hint else label
+            item = QListWidgetItem(display)
+            item.setData(Qt.UserRole, cb)
+            self.cmd_list.addItem(item)
+        count = self.cmd_list.count()
+        if count > 0:
+            self.cmd_list.setCurrentRow(0)
+        self.lbl_count.setText(f"{count} command(s)")
+
+    def _execute_selected(self) -> None:
+        item = self.cmd_list.currentItem()
+        if item is None:
+            return
+        cb = item.data(Qt.UserRole)
+        if callable(cb):
+            self.chosen_callback = cb
+            self.accept()

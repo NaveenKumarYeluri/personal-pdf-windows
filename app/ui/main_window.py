@@ -70,6 +70,7 @@ from app.core.pdf_engine import (
 )
 from app.ui.dialogs import (
     BatesDialog,
+    CommandPaletteDialog,
     FindReplaceDialog,
     MergeDialog,
     MetadataDialog,
@@ -672,6 +673,7 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+F"), self, activated=self._focus_search)
         QShortcut(QKeySequence("Ctrl+G"), self, activated=self._focus_go_to_page)
         QShortcut(QKeySequence("Ctrl+H"), self, activated=self.open_find_replace_dialog)
+        QShortcut(QKeySequence("Ctrl+K"), self, activated=self.open_command_palette)
         QShortcut(QKeySequence("F3"), self, activated=lambda: self.step_search(1))
         QShortcut(QKeySequence("Shift+F3"), self, activated=lambda: self.step_search(-1))
         QShortcut(QKeySequence("Ctrl+A"), self, activated=self._shortcut_select_all)
@@ -3153,6 +3155,43 @@ class MainWindow(QMainWindow):
         dlg.activateWindow()
         dlg.find_input.setFocus()
         dlg.find_input.selectAll()
+        return dlg
+
+    def _build_command_palette_actions(self) -> list[tuple[str, str, object]]:
+        actions: list[tuple[str, str, object]] = [
+            ("New Blank PDF", "Ctrl+N", self.new_blank_pdf),
+            ("Open PDF...", "Ctrl+O", self.open_file_dialog),
+            ("Save PDF", "Ctrl+S", self.save_current_pdf),
+            ("Save PDF As...", "Ctrl+Shift+S", self.save_as_current_pdf),
+            ("Print Document...", "Ctrl+P", self.print_current_pdf),
+            ("Find & Replace...", "Ctrl+H", self.open_find_replace_dialog),
+            ("Toggle Dark / Light Theme", "Theme", self.toggle_theme),
+            ("Zoom: Fit Width", "Ctrl+0", lambda: self.set_zoom_mode("Fit Width")),
+            ("Zoom: Fit Page", "Ctrl+2", lambda: self.set_zoom_mode("Fit Page")),
+            ("Zoom: Actual Size (100%)", "Ctrl+1", lambda: self.set_zoom_mode("100%")),
+            ("Rotate View Clockwise", "Ctrl+R", self.rotate_clockwise),
+            ("Rotate View Counter-Clockwise", "Ctrl+Shift+R", lambda: self._rotate_view(-90)),
+            ("Organize Pages...", "Pages", lambda: self._on_tool_action("open_organizer", {})),
+            ("Split PDF...", "Pages", lambda: self._on_tool_action("open_split", {})),
+            ("Merge / Combine PDFs...", "Pages", lambda: self._on_tool_action("open_merge", {})),
+            ("Insert Blank Page", "Pages", lambda: self._on_tool_action("insert_blank", {})),
+            ("Add / Edit Watermark...", "Edit", lambda: self._on_tool_action("open_watermark", {})),
+            ("Headers, Footers & Bates...", "Edit", lambda: self._on_tool_action("open_bates", {})),
+            ("Word-Flow Document Editor...", "Edit", lambda: self._on_tool_action("open_word_flow", {})),
+            ("Create Signature...", "Sign", lambda: self._on_tool_action("open_signature", {})),
+            ("Flatten Form Fields", "Forms", lambda: self._on_tool_action("flatten_forms", {})),
+            ("Encrypt / Protect PDF...", "Protect", lambda: self._on_tool_action("open_protect", {})),
+            ("Export Current Page as PNG...", "Export", lambda: self._on_tool_action("export_png", {})),
+            ("Export All Text...", "Export", lambda: self._on_tool_action("export_text", {})),
+            ("Document Properties...", "Metadata", self.open_metadata_dialog),
+            ("Reopen Closed Tab", "Ctrl+Shift+T", self._reopen_last_closed_tab),
+        ]
+        return actions
+
+    def open_command_palette(self) -> CommandPaletteDialog:
+        dlg = CommandPaletteDialog(self._build_command_palette_actions(), self)
+        if dlg.exec() and callable(dlg.chosen_callback):
+            dlg.chosen_callback()
         return dlg
 
     def _set_find_replace_status(self, message: str) -> None:

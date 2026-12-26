@@ -7229,6 +7229,49 @@ def test_organizer_reset_rot_button_shows_pending_count(qtbot):
     assert not dlg.btn_reset_rot.isEnabled()
 
 
+def test_command_palette_filters_navigates_and_executes(qtbot, monkeypatch):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from app.ui.dialogs import CommandPaletteDialog
+
+    ran: list[str] = []
+    dlg = CommandPaletteDialog(
+        [
+            ("Open PDF...", "Ctrl+O", lambda: ran.append("open")),
+            ("Toggle Dark Theme", "Theme", lambda: ran.append("theme")),
+            ("Split PDF...", "Pages", lambda: ran.append("split")),
+        ]
+    )
+    qtbot.addWidget(dlg)
+    assert dlg.lbl_count.text() == "3 command(s)"
+
+    dlg.search_input.setText("dark")
+    assert dlg.lbl_count.text() == "1 command(s)"
+    QTest.keyClick(dlg.search_input, Qt.Key_Return)
+    assert callable(dlg.chosen_callback)
+    dlg.chosen_callback()
+    assert ran == ["theme"]
+
+    dlg2 = CommandPaletteDialog(
+        [("First", "", lambda: ran.append("first")), ("Second", "", lambda: ran.append("second"))]
+    )
+    qtbot.addWidget(dlg2)
+    QTest.keyClick(dlg2.search_input, Qt.Key_Down)
+    assert dlg2.cmd_list.currentRow() == 1
+    QTest.keyClick(dlg2.search_input, Qt.Key_Return)
+    assert callable(dlg2.chosen_callback)
+    dlg2.chosen_callback()
+    assert ran == ["theme", "second"]
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    called: list[str] = []
+    monkeypatch.setattr(win, "new_blank_pdf", lambda: called.append("new"))
+    monkeypatch.setattr(CommandPaletteDialog, "exec", lambda self: (setattr(self, "chosen_callback", win.new_blank_pdf), 1)[1])
+    win.open_command_palette()
+    assert called == ["new"]
+
+
 
 
 
