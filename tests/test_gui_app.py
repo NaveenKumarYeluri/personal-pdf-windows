@@ -7272,6 +7272,53 @@ def test_command_palette_filters_navigates_and_executes(qtbot, monkeypatch):
     assert called == ["new"]
 
 
+def test_two_up_spread_view_and_cover_page_layout(qtbot):
+    from PySide6.QtCore import QSettings
+
+    settings = QSettings("Personal", "Personal PDF Suite")
+    old_two = settings.value("twoUpView", None)
+    old_cov = settings.value("twoUpCoverPage", None)
+    settings.setValue("twoUpView", False)
+    settings.setValue("twoUpCoverPage", False)
+    try:
+        win = MainWindow()
+        qtbot.addWidget(win)
+        tab = win.load_sample_pdf()
+        assert tab is not None
+        # Add a 3rd page so cover + spread layout is distinct
+        win._on_tool_action("insert_blank", {})
+        assert len(tab.page_widgets) == 3
+
+        assert not tab.two_up
+        r0, c0, _rs0, cs0 = tab.pages_layout.getItemPosition(tab.pages_layout.indexOf(tab.page_widgets[0]))
+        r1, c1, _rs1, _cs1 = tab.pages_layout.getItemPosition(tab.pages_layout.indexOf(tab.page_widgets[1]))
+        assert (r0, c0, cs0) == (0, 0, 1)
+        assert (r1, c1) == (1, 0)
+
+        single_zoom = tab.calculate_fit_zoom()
+        win.toggle_two_up_mode()
+        assert tab.two_up
+        assert tab.calculate_fit_zoom() < single_zoom
+        assert tab.pages_layout.getItemPosition(tab.pages_layout.indexOf(tab.page_widgets[0]))[:2] == (0, 0)
+        assert tab.pages_layout.getItemPosition(tab.pages_layout.indexOf(tab.page_widgets[1]))[:2] == (0, 1)
+        assert tab.pages_layout.getItemPosition(tab.pages_layout.indexOf(tab.page_widgets[2]))[:2] == (1, 0)
+
+        win.toggle_cover_page_mode()
+        assert tab.cover_page
+        assert tab.pages_layout.getItemPosition(tab.pages_layout.indexOf(tab.page_widgets[0])) == (0, 0, 1, 2)
+        assert tab.pages_layout.getItemPosition(tab.pages_layout.indexOf(tab.page_widgets[1]))[:2] == (1, 0)
+        assert tab.pages_layout.getItemPosition(tab.pages_layout.indexOf(tab.page_widgets[2]))[:2] == (1, 1)
+    finally:
+        if old_two is None:
+            settings.remove("twoUpView")
+        else:
+            settings.setValue("twoUpView", old_two)
+        if old_cov is None:
+            settings.remove("twoUpCoverPage")
+        else:
+            settings.setValue("twoUpCoverPage", old_cov)
+
+
 
 
 

@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -116,6 +117,8 @@ class DocumentTab(QScrollArea):
         self.zoom_mode: str = "Fit Width"
         self.rotation: int = 0
         self.current_page: int = 0
+        self.two_up: bool = False
+        self.cover_page: bool = False
 
         self.undo_stack: list[_UndoEntry] = []
         self.redo_stack: list[_UndoEntry] = []
@@ -126,9 +129,10 @@ class DocumentTab(QScrollArea):
         self.pages_container = QWidget()
         self.pages_container.setObjectName("PagesContainer")
         self.pages_container.setStyleSheet("QWidget#PagesContainer { background: transparent; }")
-        self.pages_layout = QVBoxLayout(self.pages_container)
+        self.pages_layout = QGridLayout(self.pages_container)
         self.pages_layout.setContentsMargins(20, 16, 20, 28)
-        self.pages_layout.setSpacing(16)
+        self.pages_layout.setHorizontalSpacing(16)
+        self.pages_layout.setVerticalSpacing(16)
         self.pages_layout.setAlignment(Qt.AlignHCenter | Qt.AlignTop)
         self.setWidget(self.pages_container)
 
@@ -143,6 +147,8 @@ class DocumentTab(QScrollArea):
         pw, ph = self.engine.get_page_size(self.current_page)
         if self.rotation % 180 == 90:
             pw, ph = ph, pw
+        if self.two_up and self.engine.page_count >= 2:
+            pw = pw * 2.0 + 16.0
         vw = max(320, self.viewport().width() - 48)
         vh = max(320, self.viewport().height() - 48)
         if self.zoom_mode == "Fit Width":
@@ -150,6 +156,22 @@ class DocumentTab(QScrollArea):
         if self.zoom_mode == "Fit Page":
             return max(0.3, min(4.0, min(vw / max(1.0, pw), vh / max(1.0, ph))))
         return self.zoom
+
+    def relayout_pages(self) -> None:
+        while self.pages_layout.count():
+            self.pages_layout.takeAt(0)
+        align = Qt.AlignHCenter | Qt.AlignTop
+        for pno, pw in enumerate(self.page_widgets):
+            if not self.two_up:
+                self.pages_layout.addWidget(pw, pno, 0, 1, 1, align)
+            elif self.cover_page:
+                if pno == 0:
+                    self.pages_layout.addWidget(pw, 0, 0, 1, 2, align)
+                else:
+                    idx = pno - 1
+                    self.pages_layout.addWidget(pw, 1 + idx // 2, idx % 2, 1, 1, align)
+            else:
+                self.pages_layout.addWidget(pw, pno // 2, pno % 2, 1, 1, align)
 
     def rebuild_pages(self, tool_state: dict, callbacks: dict) -> None:
         if self.zoom_mode in ("Fit Width", "Fit Page"):
@@ -202,10 +224,10 @@ class DocumentTab(QScrollArea):
             pw.linkClicked.connect(callbacks["link_clicked"])
             pw.formFieldEdited.connect(callbacks["form_edited"])
             pw.pageInteracted.connect(callbacks["page_interacted"])
-            self.pages_layout.addWidget(pw)
             pw.show()
             self.page_widgets.append(pw)
 
+        self.relayout_pages()
         self._ensure_scroll_layout()
         self.refresh_visible_pages(buffer_px=0)
         self._apply_search_highlights()
@@ -377,6 +399,8 @@ class MainWindow(QMainWindow):
 
         settings = QSettings("Personal", "Personal PDF Suite")
         self.dark_theme = self._as_bool(settings.value("darkTheme", False), False)
+        self.two_up_view = self._as_bool(settings.value("twoUpView", False), False)
+        self.two_up_cover_page = self._as_bool(settings.value("twoUpCoverPage", False), False)
         saved_accent = str(settings.value("accentColor", "#ea2e3f") or "#ea2e3f")
         saved_hover = str(settings.value("accentHover", "#d22333") or "#d22333")
         self.accent_color = saved_accent if saved_accent.startswith("#") else "#ea2e3f"
@@ -689,6 +713,7 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+0"), self, activated=lambda: self.set_zoom_mode("Fit Width"))
         QShortcut(QKeySequence("Ctrl+1"), self, activated=lambda: self.set_zoom_mode("100%"))
         QShortcut(QKeySequence("Ctrl+2"), self, activated=lambda: self.set_zoom_mode("Fit Page"))
+        QShortcut(QKeySequence("Ctrl+Shift+2"), self, activated=self.toggle_two_up_mode)
         QShortcut(QKeySequence("Ctrl+R"), self, activated=lambda: self._shortcut_rotate_view(90))
         QShortcut(QKeySequence("Ctrl+Shift+R"), self, activated=lambda: self._shortcut_rotate_view(-90))
         QShortcut(QKeySequence("Alt+Right"), self, activated=lambda: self._navigate_page("next"))
@@ -1024,6 +1049,8 @@ class MainWindow(QMainWindow):
                 QMessageBox.warning(self, "Incorrect Password", "The password you entered is incorrect.")
 
         tab = DocumentTab(engine, self.accent_color, self)
+        tab.two_up = self.two_up_view
+        tab.cover_page = self.two_up_cover_page
         tab.verticalScrollBar().valueChanged.connect(lambda _v, t=tab: self._on_scroll(t))
         self.welcome_widget.hide()
         self.doc_stack.show()
@@ -3169,6 +3196,8 @@ class MainWindow(QMainWindow):
             ("Zoom: Fit Width", "Ctrl+0", lambda: self.set_zoom_mode("Fit Width")),
             ("Zoom: Fit Page", "Ctrl+2", lambda: self.set_zoom_mode("Fit Page")),
             ("Zoom: Actual Size (100%)", "Ctrl+1", lambda: self.set_zoom_mode("100%")),
+            ("Toggle Two-Up / Spread View", "Ctrl+Shift+2", self.toggle_two_up_mode),
+            ("Toggle Two-Up Cover Page", "View", self.toggle_cover_page_mode),
             ("Rotate View Clockwise", "Ctrl+R", self.rotate_clockwise),
             ("Rotate View Counter-Clockwise", "Ctrl+Shift+R", lambda: self._rotate_view(-90)),
             ("Organize Pages...", "Pages", lambda: self._on_tool_action("open_organizer", {})),
@@ -3435,6 +3464,30 @@ class MainWindow(QMainWindow):
         tab.rotation = (tab.rotation + delta) % 360
         tab.refresh_all_pages()
         self.sidebar.set_rotation(tab.rotation)
+
+    def toggle_two_up_mode(self) -> None:
+        self.two_up_view = not self.two_up_view
+        settings = QSettings("Personal", "Personal PDF Suite")
+        settings.setValue("twoUpView", self.two_up_view)
+        for i in range(self.tabs.count()):
+            t = self.tabs.tabData(i)
+            if isinstance(t, DocumentTab):
+                t.two_up = self.two_up_view
+                t.relayout_pages()
+                t.refresh_all_pages()
+        self.status_bar.showMessage("Two-up spread view enabled" if self.two_up_view else "Single-column view enabled")
+
+    def toggle_cover_page_mode(self) -> None:
+        self.two_up_cover_page = not self.two_up_cover_page
+        settings = QSettings("Personal", "Personal PDF Suite")
+        settings.setValue("twoUpCoverPage", self.two_up_cover_page)
+        for i in range(self.tabs.count()):
+            t = self.tabs.tabData(i)
+            if isinstance(t, DocumentTab):
+                t.cover_page = self.two_up_cover_page
+                t.relayout_pages()
+                t.refresh_all_pages()
+        self.status_bar.showMessage("Cover page offset enabled" if self.two_up_cover_page else "Cover page offset disabled")
 
     def rotate_clockwise(self) -> None:
         self._rotate_view(90)
