@@ -910,3 +910,51 @@ def crop_pages(
         return doc.tobytes(deflate=True, garbage=3)
     finally:
         doc.close()
+
+
+_PAGE_BOX_NAMES: tuple[str, ...] = ("MediaBox", "CropBox", "BleedBox", "TrimBox", "ArtBox")
+
+
+def get_page_boxes(pdf_bytes: bytes, page_idx: int = 0) -> dict[str, tuple[float, float, float, float]]:
+    """Return PDF page geometry boxes (x0, y0, x1, y1) for page_idx."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        if len(doc) == 0:
+            raise ValueError("The PDF document contains no pages.")
+        page = doc[max(0, min(int(page_idx), len(doc) - 1))]
+        return {
+            "MediaBox": tuple(float(v) for v in page.mediabox),
+            "CropBox": tuple(float(v) for v in page.cropbox),
+            "BleedBox": tuple(float(v) for v in page.bleedbox),
+            "TrimBox": tuple(float(v) for v in page.trimbox),
+            "ArtBox": tuple(float(v) for v in page.artbox),
+        }
+    finally:
+        doc.close()
+
+
+def set_page_box(
+    pdf_bytes: bytes,
+    box_name: str,
+    rect: tuple[float, float, float, float],
+    page_indices: list[int] | None = None,
+) -> bytes:
+    """Update a named PDF page geometry box on selected pages."""
+    if box_name not in _PAGE_BOX_NAMES:
+        raise ValueError(f"Unsupported page box: {box_name!r}")
+    r = pymupdf.Rect(float(rect[0]), float(rect[1]), float(rect[2]), float(rect[3]))
+    if r.width < 10.0 or r.height < 10.0:
+        raise ValueError("Page box dimensions must be at least 10×10 pt.")
+    setter_name = f"set_{box_name.lower()}"
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        targets = (
+            [i for i in page_indices if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(doc)]
+            if page_indices is not None
+            else list(range(len(doc)))
+        )
+        for idx in targets:
+            getattr(doc[idx], setter_name)(r)
+        return doc.tobytes(deflate=True, garbage=3)
+    finally:
+        doc.close()

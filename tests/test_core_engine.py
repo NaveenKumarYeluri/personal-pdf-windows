@@ -1570,6 +1570,21 @@ def test_crop_pages_applies_margins_and_resets():
         d2.close()
 
 
+def test_get_and_set_page_boxes_roundtrip():
+    from app.core.document_ops import get_page_boxes, set_page_box
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    boxes = get_page_boxes(raw, 0)
+    assert set(boxes) == {"MediaBox", "CropBox", "BleedBox", "TrimBox", "ArtBox"}
+
+    updated = set_page_box(raw, "TrimBox", (10, 15, 500, 700), page_indices=[0])
+    boxes2 = get_page_boxes(updated, 0)
+    assert boxes2["TrimBox"] == (10.0, 15.0, 500.0, 700.0)
+    with pytest.raises(ValueError, match="Unsupported page box"):
+        set_page_box(raw, "InvalidBox", (0, 0, 100, 100))
+
+
 
 
 

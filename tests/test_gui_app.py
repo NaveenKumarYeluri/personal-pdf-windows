@@ -7607,6 +7607,21 @@ def test_crop_pages_dialog_scopes_and_reset(qtbot):
     assert dlg.reset_requested is True
 
 
+def test_page_boxes_dialog_loads_and_computes_size(qtbot):
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import PageBoxesDialog
+
+    dlg = PageBoxesDialog(create_sample_pdf_bytes(), current_page_zero=0)
+    qtbot.addWidget(dlg)
+    dlg.box_combo.setCurrentText("TrimBox")
+    dlg.x0_spin.setValue(10)
+    dlg.y0_spin.setValue(20)
+    dlg.x1_spin.setValue(410)
+    dlg.y1_spin.setValue(620)
+    assert dlg.lbl_dims.text() == "400 × 600 pt"
+    assert dlg.selected_box() == ("TrimBox", (10.0, 20.0, 410.0, 620.0))
+
+
 
 
 

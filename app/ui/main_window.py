@@ -57,6 +57,7 @@ from app.core.document_ops import (
     optimize_pdf,
     organize_pages,
     sanitize_pdf,
+    set_page_box,
     set_toc_entries,
     split_pdf_by_ranges,
     split_pdf_every_n,
@@ -84,6 +85,7 @@ from app.ui.dialogs import (
     OptimizeDialog,
     OrganizerDialog,
     OutlineEditorDialog,
+    PageBoxesDialog,
     PdfPrintDialog,
     ProtectDialog,
     SanitizeDialog,
@@ -3266,9 +3268,29 @@ class MainWindow(QMainWindow):
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
             ("Edit Bookmarks / Outline Tree...", "Outline", self.open_outline_editor_dialog),
             ("Crop Pages...", "Pages", self.open_crop_pages_dialog),
+            ("Page Boxes Inspector...", "Pages", self.open_page_boxes_dialog),
             ("Reopen Closed Tab", "Ctrl+Shift+T", self._reopen_last_closed_tab),
         ]
         return actions
+
+    def open_page_boxes_dialog(self) -> None:
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Page Boxes", "Please open a PDF document first.")
+            return
+        tab.commit_any_active_editor()
+        cur_bytes = tab.engine.build_final_pdf_bytes()
+        dlg = PageBoxesDialog(cur_bytes, tab.current_page, self)
+        if dlg.exec():
+            box_name, rect = dlg.selected_box()
+            targets = None if dlg.chk_all.isChecked() else [tab.current_page]
+            try:
+                new_bytes = set_page_box(cur_bytes, box_name, rect, page_indices=targets)
+            except ValueError as err:
+                QMessageBox.warning(self, "Page Boxes", str(err))
+                return
+            self._replace_tab_document(tab, new_bytes)
+            self.status_bar.showMessage(f"Updated {box_name}")
 
     def open_crop_pages_dialog(self) -> None:
         tab = self.current_tab()

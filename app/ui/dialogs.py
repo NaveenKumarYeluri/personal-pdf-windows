@@ -3125,3 +3125,68 @@ class CropPagesDialog(QDialog):
             QMessageBox.warning(self, "Invalid Page Range", str(err))
             return
         self.accept()
+
+
+class PageBoxesDialog(QDialog):
+    """Inspect and edit PDF page geometry boxes (Media/Crop/Bleed/Trim/Art)."""
+
+    def __init__(self, pdf_bytes: bytes, current_page_zero: int = 0, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Page Boxes Inspector & Editor")
+        self.resize(420, 280)
+        from app.core.document_ops import get_page_boxes
+
+        self._boxes = get_page_boxes(pdf_bytes, current_page_zero)
+        form = QFormLayout(self)
+
+        self.box_combo = QComboBox()
+        self.box_combo.addItems(["MediaBox", "CropBox", "BleedBox", "TrimBox", "ArtBox"])
+        self.box_combo.currentTextChanged.connect(self._load_box)
+        form.addRow("Box Type:", self.box_combo)
+
+        self.x0_spin = QSpinBox()
+        self.y0_spin = QSpinBox()
+        self.x1_spin = QSpinBox()
+        self.y1_spin = QSpinBox()
+        for sb in (self.x0_spin, self.y0_spin, self.x1_spin, self.y1_spin):
+            sb.setRange(-2000, 10000)
+            sb.setSuffix(" pt")
+        form.addRow("Left (x0):", self.x0_spin)
+        form.addRow("Top (y0):", self.y0_spin)
+        form.addRow("Right (x1):", self.x1_spin)
+        form.addRow("Bottom (y1):", self.y1_spin)
+
+        self.lbl_dims = QLabel()
+        self.lbl_dims.setStyleSheet("font-size: 11px; color: #64748b;")
+        for sb in (self.x0_spin, self.y0_spin, self.x1_spin, self.y1_spin):
+            sb.valueChanged.connect(self._update_dims)
+        form.addRow("Size:", self.lbl_dims)
+        self.chk_all = QCheckBox("Apply to all pages")
+        self.chk_all.setChecked(True)
+        form.addRow(self.chk_all)
+        form.addRow(_make_ok_cancel_buttons(self.accept, self.reject, "Apply Box"))
+        self._load_box(self.box_combo.currentText())
+
+    def _load_box(self, name: str) -> None:
+        x0, y0, x1, y1 = self._boxes.get(name, (0.0, 0.0, 595.0, 842.0))
+        self.x0_spin.setValue(int(round(x0)))
+        self.y0_spin.setValue(int(round(y0)))
+        self.x1_spin.setValue(int(round(x1)))
+        self.y1_spin.setValue(int(round(y1)))
+        self._update_dims()
+
+    def _update_dims(self) -> None:
+        w = max(0, self.x1_spin.value() - self.x0_spin.value())
+        h = max(0, self.y1_spin.value() - self.y0_spin.value())
+        self.lbl_dims.setText(f"{w} × {h} pt")
+
+    def selected_box(self) -> tuple[str, tuple[float, float, float, float]]:
+        return (
+            self.box_combo.currentText(),
+            (
+                float(self.x0_spin.value()),
+                float(self.y0_spin.value()),
+                float(self.x1_spin.value()),
+                float(self.y1_spin.value()),
+            ),
+        )
