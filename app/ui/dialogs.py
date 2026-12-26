@@ -2816,3 +2816,60 @@ class SanitizeDialog(QDialog):
             "strip_js": self.chk_js.isChecked(),
             "strip_annots": self.chk_annots.isChecked(),
         }
+
+
+class OptimizeDialog(QDialog):
+    """Optimize/compress PDF with image downsampling, deflate, and size preview."""
+
+    def __init__(self, pdf_bytes: bytes, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Optimize / Compress PDF")
+        self.resize(420, 240)
+        self._pdf_bytes = pdf_bytes
+        self.optimized_bytes: bytes | None = None
+        form = QFormLayout(self)
+
+        self.dpi_spin = QSpinBox()
+        self.dpi_spin.setRange(72, 300)
+        self.dpi_spin.setValue(150)
+        self.dpi_spin.setSuffix(" dpi")
+
+        self.quality_spin = QSpinBox()
+        self.quality_spin.setRange(30, 95)
+        self.quality_spin.setValue(75)
+        self.quality_spin.setSuffix("%")
+
+        self.gc_spin = QSpinBox()
+        self.gc_spin.setRange(0, 4)
+        self.gc_spin.setValue(4)
+
+        self.btn_preview = QPushButton("Estimate Size")
+        self.btn_preview.clicked.connect(self._run_optimize)
+
+        self.lbl_result = QLabel(f"Original size: {len(pdf_bytes):,} bytes")
+        self.lbl_result.setStyleSheet("font-size: 11px; color: #64748b;")
+        self.lbl_result.setWordWrap(True)
+
+        form.addRow("Target Image DPI:", self.dpi_spin)
+        form.addRow("JPEG Quality:", self.quality_spin)
+        form.addRow("Garbage Collection:", self.gc_spin)
+        form.addRow(self.btn_preview, self.lbl_result)
+        form.addRow(_make_ok_cancel_buttons(self._apply_and_accept, self.reject, "Optimize"))
+
+    def _run_optimize(self) -> None:
+        from app.core.document_ops import optimize_pdf
+
+        opt_bytes, orig_sz, opt_sz = optimize_pdf(
+            self._pdf_bytes,
+            image_dpi=self.dpi_spin.value(),
+            jpeg_quality=self.quality_spin.value(),
+            garbage=self.gc_spin.value(),
+        )
+        self.optimized_bytes = opt_bytes
+        pct = ((orig_sz - opt_sz) / orig_sz * 100.0) if orig_sz > 0 else 0.0
+        self.lbl_result.setText(f"{orig_sz:,} → {opt_sz:,} bytes ({pct:+.1f}% saved)")
+
+    def _apply_and_accept(self) -> None:
+        if self.optimized_bytes is None:
+            self._run_optimize()
+        self.accept()

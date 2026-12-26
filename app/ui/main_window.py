@@ -53,6 +53,7 @@ from app.core.document_ops import (
     flatten_form_fields,
     get_metadata,
     merge_pdfs,
+    optimize_pdf,
     organize_pages,
     sanitize_pdf,
     split_pdf_by_ranges,
@@ -77,6 +78,7 @@ from app.ui.dialogs import (
     FindReplaceDialog,
     MergeDialog,
     MetadataDialog,
+    OptimizeDialog,
     OrganizerDialog,
     PdfPrintDialog,
     ProtectDialog,
@@ -3257,9 +3259,24 @@ class MainWindow(QMainWindow):
             ("Document Properties...", "Metadata", self.open_metadata_dialog),
             ("Attachments...", "Document", self.open_attachments_dialog),
             ("Sanitize Document...", "Security", self.open_sanitize_dialog),
+            ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
             ("Reopen Closed Tab", "Ctrl+Shift+T", self._reopen_last_closed_tab),
         ]
         return actions
+
+    def open_optimize_dialog(self) -> None:
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Optimize PDF", "Please open a PDF document first.")
+            return
+        tab.commit_any_active_editor()
+        cur_bytes = tab.engine.build_final_pdf_bytes()
+        dlg = OptimizeDialog(cur_bytes, self)
+        if dlg.exec() and dlg.optimized_bytes is not None:
+            self._replace_tab_document(tab, dlg.optimized_bytes)
+            self.status_bar.showMessage(
+                f"Optimized PDF: {len(cur_bytes):,} → {len(dlg.optimized_bytes):,} bytes"
+            )
 
     def open_sanitize_dialog(self) -> None:
         tab = self.current_tab()

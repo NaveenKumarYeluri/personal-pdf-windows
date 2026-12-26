@@ -797,3 +797,33 @@ def sanitize_pdf(
         return out_bytes, removed
     finally:
         doc.close()
+
+
+def optimize_pdf(
+    pdf_bytes: bytes,
+    *,
+    image_dpi: int = 150,
+    jpeg_quality: int = 75,
+    garbage: int = 4,
+    deflate: bool = True,
+) -> tuple[bytes, int, int]:
+    """Compress PDF via optional image downsampling, stream deflate, and garbage collection."""
+    orig_size = len(pdf_bytes)
+    safe_dpi = max(72, min(600, int(image_dpi))) if not isinstance(image_dpi, bool) else 150
+    safe_q = max(20, min(100, int(jpeg_quality))) if not isinstance(jpeg_quality, bool) else 75
+    safe_gc = max(0, min(4, int(garbage))) if not isinstance(garbage, bool) else 4
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        if hasattr(doc, "rewrite_images"):
+            try:
+                doc.rewrite_images(
+                    dpi_threshold=safe_dpi,
+                    dpi_target=safe_dpi,
+                    quality=safe_q,
+                )
+            except Exception:
+                pass
+        opt_bytes = doc.tobytes(clean=True, garbage=safe_gc, deflate=bool(deflate))
+        return opt_bytes, orig_size, len(opt_bytes)
+    finally:
+        doc.close()

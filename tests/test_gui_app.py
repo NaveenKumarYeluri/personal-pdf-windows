@@ -7456,6 +7456,19 @@ def test_sanitize_dialog_defaults_and_options(qtbot):
     assert dlg.options()["strip_metadata"] is False
 
 
+def test_optimize_dialog_estimates_size(qtbot):
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import OptimizeDialog
+
+    raw = create_sample_pdf_bytes()
+    dlg = OptimizeDialog(raw)
+    qtbot.addWidget(dlg)
+    assert f"{len(raw):,}" in dlg.lbl_result.text()
+    dlg.btn_preview.click()
+    assert dlg.optimized_bytes is not None
+    assert "saved" in dlg.lbl_result.text()
+
+
 
 
 

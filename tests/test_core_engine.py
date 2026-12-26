@@ -1426,6 +1426,18 @@ def test_incremental_save_preserves_original_bytes_and_falls_back_on_redaction()
     assert len(rewritten) > 0
 
 
+def test_optimize_pdf_returns_valid_pdf_and_sizes():
+    from app.core.document_ops import optimize_pdf
+    from app.core.pdf_engine import PDFDocumentEngine, create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    opt, orig_sz, opt_sz = optimize_pdf(raw, image_dpi=120, jpeg_quality=70, garbage=4)
+    assert orig_sz == len(raw)
+    assert opt_sz == len(opt) and opt_sz > 0
+    eng = PDFDocumentEngine(opt)
+    assert eng.page_count == 2
+
+
 
 
 
