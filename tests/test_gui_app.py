@@ -7702,6 +7702,15 @@ def test_crop_pages_dialog_guards_invalid_page_args(qtbot):
     assert dlg._current_page_zero == 0
 
 
+def test_page_boxes_dialog_guards_invalid_page_index(qtbot):
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import PageBoxesDialog
+
+    dlg = PageBoxesDialog(create_sample_pdf_bytes(), current_page_zero=True)  # type: ignore[arg-type]
+    qtbot.addWidget(dlg)
+    assert dlg.selected_box()[0] == "MediaBox"
+
+
 
 
 

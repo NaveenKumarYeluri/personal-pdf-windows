@@ -3161,7 +3161,8 @@ class PageBoxesDialog(QDialog):
         self.resize(420, 280)
         from app.core.document_ops import get_page_boxes
 
-        self._boxes = get_page_boxes(pdf_bytes, current_page_zero)
+        safe_cur = 0 if isinstance(current_page_zero, bool) or not isinstance(current_page_zero, int) else current_page_zero
+        self._boxes = get_page_boxes(pdf_bytes, safe_cur)
         form = QFormLayout(self)
 
         self.box_combo = QComboBox()
