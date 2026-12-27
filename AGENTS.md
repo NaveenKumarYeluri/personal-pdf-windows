@@ -10,6 +10,7 @@ Desktop PDF viewer/editor built with **Python 3.13 + PySide6 (Qt 6) + PyMuPDF**.
 
 ## Module Map
 - `app/main.py` — entry point launching `MainWindow`.
+- `app/cli.py` — headless CLI (`python -m app.cli`, zero Qt dependency).
 - `app/core/models.py` — dataclasses (`TextBlock`, `TextEditOp`, `InkStroke`, `ShapeItem`, `TextMarkup`, `StickyNote`, `FloatingTextBox`, `StampItem`, etc.).
 - `app/core/pdf_engine.py` — `PDFDocumentEngine`: preview/export docs, caching, text extraction/edit/reflow, search, snapshots, TOC.
 - `app/core/document_ops.py` — split (`parse_page_ranges`, `split_pdf_by_ranges`, `split_pdf_every_n`), merge, organize (`PageOp`), watermark, Bates OCG, metadata, AES-256 encrypt, flatten forms, image/text export, `write_bytes_atomic`.
@@ -22,7 +23,7 @@ Desktop PDF viewer/editor built with **Python 3.13 + PySide6 (Qt 6) + PyMuPDF**.
 - `app/ui/sidebar.py` — `SidebarPanel` (`Pages`, `Outline`, `Notes`, `Layers` tabs with count badges, live filters, tooltips, shortcuts, context menus).
 - `app/ui/floating_bar.py` — `FloatingFormatBar` rich-text toolbar for active editors.
 - `app/ui/text_editor.py` — `InPlaceTextEditor`.
-- `app/ui/dialogs.py` — `OrganizerDialog`, `SignatureDialog`, `WatermarkDialog`, `StampPropertiesDialog`, `OverlayTransformDialog`, `BatesDialog`, `SplitDialog`, `MergeDialog`, `ProtectDialog`, `MetadataDialog`, `StickyNoteDialog`, `WordFlowDialog`, `PdfPrintDialog`, `FindReplaceDialog`, `CommandPaletteDialog`, `AttachmentsDialog`, `SanitizeDialog`, `OptimizeDialog`, `OutlineEditorDialog`, `CropPagesDialog`, `PageBoxesDialog`, `ResizePagesDialog`, `FormFieldPropertiesDialog`.
+- `app/ui/dialogs.py` — `OrganizerDialog`, `SignatureDialog`, `WatermarkDialog`, `StampPropertiesDialog`, `OverlayTransformDialog`, `BatesDialog`, `SplitDialog`, `MergeDialog`, `ProtectDialog`, `MetadataDialog`, `StickyNoteDialog`, `WordFlowDialog`, `PdfPrintDialog`, `FindReplaceDialog`, `CommandPaletteDialog`, `AttachmentsDialog`, `SanitizeDialog`, `OptimizeDialog`, `OutlineEditorDialog`, `CropPagesDialog`, `PageBoxesDialog`, `ResizePagesDialog`, `FormFieldPropertiesDialog`, `AddFormFieldDialog`.
 - `app/ui/icons.py` — cached HiDPI SVG icons (`make_icon`) and eraser cursor.
 - `app/ui/theme.py` — light/dark QSS stylesheet builder.
 - `tests/test_core_engine.py` — engine, document ops, ligatures, signature tests.

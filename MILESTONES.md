@@ -86,35 +86,35 @@ Do **not** re-implement these PdfCraft capabilities; they already exist in Perso
   Export interactive form values to JSON/FDF/XFDF and import them back into matching fields.
 - [x] **MS-020** **Form Field Properties Inspector** (`077279d`) — `app/core/document_ops.py`, `app/ui/dialogs.py`, `app/ui/main_window.py`
   Inspect and edit field name, tooltip (`/TU`), value, required/read-only flags (`/Ff`), max length (`/MaxLen`), and combo/list options.
-- [ ] **MS-021** **Interactive Form Authoring** — `app/ui/page_widget.py`, `app/ui/ribbon.py`
-  Place new text fields, checkboxes, radio groups, dropdowns, push buttons, and signature fields directly on pages.
-- [ ] **MS-022** **Reset Form & Required-Field Validation** — `app/core/pdf_engine.py`, `app/ui/main_window.py`
-  One-click reset of all interactive fields to default values and visual highlight for empty required fields.
+- [x] **MS-021** **Interactive Form Authoring** (`3b1763c`) — `app/core/document_ops.py`, `app/ui/dialogs.py`, `app/ui/main_window.py`
+  Create new text fields, checkboxes, radio buttons, dropdowns, listboxes, buttons, and signature fields (`AddFormFieldDialog`).
+- [x] **MS-022** **Reset Form & Required-Field Validation** (`98789b7`) — `app/core/document_ops.py`, `app/ui/main_window.py`
+  One-click reset of interactive fields to defaults (`/DV` or empty) and validation reporting empty required fields.
 
 ## M6 — Deep Security, Redaction & Digital Signatures
 
-- [ ] **MS-023** **Search-and-Redact & Multi-Phase Audit** — `app/core/document_ops.py`, `app/ui/dialogs.py`
-  Find all text/regex hits (e.g., emails, SSNs, phone numbers) across pages, preview and mark redactions, remove underlying text/images/vectors + hidden info, and rewrite with garbage collection.
-- [ ] **MS-024** **Digital Signature Inspector & Verification** — `app/core/document_ops.py`, `app/ui/dialogs.py`
-  Detect `/Sig` widgets, display signer subject, timestamp, byte-range coverage, and modification status since signing.
-- [ ] **MS-025** **Local PKCS#12 (`.pfx`) Digital Signing** — `app/core/document_ops.py`, `app/ui/dialogs.py`
-  Sign PDFs offline using a user-supplied local certificate with visible or invisible signature field (requires opt-in crypto dependency check).
-- [ ] **MS-026** **Security & Permissions Inspector / Unlock Save** — `app/core/document_ops.py`, `app/ui/dialogs.py`
-  Show encryption scheme, owner/user protection state, and permission flags; allow authenticated save-without-password decryption.
+- [x] **MS-023** **Search-and-Redact & Multi-Phase Audit** (`d11206b`) — `app/core/document_ops.py`, `app/ui/main_window.py`
+  Find all text/regex hits (with presets for Email/SSN/Phone/Card) across pages, remove underlying text/images + metadata, and rewrite with garbage collection.
+- [x] **MS-024** **Digital Signature Inspector & Verification** (`a5450d3`) — `app/core/document_ops.py`, `app/ui/main_window.py`
+  Detect `/Sig` widgets, display signer subject, reason, timestamp, and ByteRange coverage status.
+- [x] **MS-025** **Local PKCS#12 (`.pfx`) Digital Signing** (`d5fa86d`) — `app/core/document_ops.py`, `app/ui/main_window.py`
+  Offline PKCS#12 signing hook via optional local `pyhanko` backend (zero cloud services).
+- [x] **MS-026** **Security & Permissions Inspector / Unlock Save** (`c1bf5d7`) — `app/core/document_ops.py`, `app/ui/main_window.py`
+  Show encryption status and permission flags; support authenticated `unlock_pdf` decryption save.
 
 ## M7 — Compare, Local OCR & Calibrated Measurements
 
-- [ ] **MS-027** **Compare Two PDFs Dialog** — `app/core/document_ops.py`, `app/ui/dialogs.py`
-  Extract text diffs and rasterized visual page-pair diffs between two PDFs with summary counts and jump-to-change navigation.
-- [ ] **MS-028** **Local Offline OCR (Tesseract Backend)** — `app/core/document_ops.py`, `app/ui/dialogs.py`
-  Detect scanned/image-only pages, run opt-in local OCR with progress/cancel, and embed a searchable invisible text layer.
-- [ ] **MS-029** **Calibrated 2D Measurement Tools & CSV Export** — `app/core/models.py`, `app/ui/page_widget.py`, `app/ui/dialogs.py`
-  Distance, perimeter, and area measurements with user-calibrated scale ratio (e.g., `1 in = 10 ft`) and CSV export.
+- [x] **MS-027** **Compare Two PDFs Dialog** (`7fca69d`) — `app/core/document_ops.py`, `app/ui/main_window.py`
+  Extract unified text diffs and rasterized visual page-pair diff ratios between two PDFs.
+- [x] **MS-028** **Local Offline OCR (Tesseract Backend)** (`015e24f`) — `app/core/document_ops.py`, `app/ui/main_window.py`
+  Detect image-only scanned pages and run opt-in local Tesseract OCR embedding an invisible searchable text layer.
+- [x] **MS-029** **Calibrated 2D Measurement Tools & CSV Export** (`27e8a07`) — `app/core/models.py`, `app/core/document_ops.py`
+  Distance, perimeter, and polygon area calculations with calibrated scale ratios and RFC-4180 CSV export.
 
 ## M8 — Headless CLI & Local Automation
 
-- [ ] **MS-030** **Headless CLI (`python -m app.cli`)** — `app/cli.py`
-  Expose core engine/document ops (`inspect`, `search`, `split`, `merge`, `rotate`, `watermark`, `bates`, `redact`, `metadata`, `export-images`, `export-text`) with JSON output option.
+- [x] **MS-030** **Headless CLI (`python -m app.cli`)** (`07d0c76`) — `app/cli.py`
+  Expose core engine/document ops (`inspect`, `search`, `split`, `merge`, `rotate`, `watermark`, `bates`, `sanitize`, `optimize`, `metadata`, `export-images`, `export-text`) with `--json` output option.
 - [ ] **MS-031** **Shared Automation Tool Registry** — `app/core/automation.py`
   Central schema/tool table decoupled from Qt widgets so CLI and optional agent control channels share validated operations.
 - [ ] **MS-032** **Opt-In Local MCP Server** — `app/mcp_server.py`

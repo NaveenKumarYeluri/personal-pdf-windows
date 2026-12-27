@@ -6,8 +6,8 @@ Living tracker of fixed/open bugs and added/planned features so future sessions 
 
 ## Open Bugs
 
-- [ ] **BUG-053** `app/core/pdf_engine.py` (`build_final_pdf_bytes`): Persist `StickyNote.status` and `StickyNote.replies` into PDF annotation metadata/IRT replies on export so threads survive full reopen/save cycles.
-- [ ] **BUG-054** `app/core/document_ops.py` (`set_page_box`): Guard `rect` against non-finite (`NaN`/`inf`) or `bool` coordinates before constructing `pymupdf.Rect`.
+- [ ] **BUG-063** `app/core/document_ops.py` (`add_form_field`): Guard `rect` coordinates against `bool`, wrong length, and non-finite floats before constructing `pymupdf.Rect`.
+- [ ] **BUG-064** `app/core/document_ops.py` (`inspect_security`): Inspect raw `/P` entry from the encryption dictionary when authenticated with the owner password so user-level copy/print restrictions remain visible.
 
 ## Planned Features
 
@@ -19,6 +19,16 @@ Minor polish items kept for reference:
 
 ## Fixed Bugs (Recent Commits)
 
+- `dd3e828` — `fix(pages): guard invalid current_page_zero in PageBoxesDialog.__init__ [BUG-062]`
+- `447735a` — `fix(pages): guard invalid page args in CropPagesDialog.__init__ [BUG-061]`
+- `18c4203` — `fix(forms): escape CR/LF newlines in FDF strings [BUG-060]`
+- `56abee1` — `fix(pages): guard non-numeric dimensions in resize_pages [BUG-059]`
+- `5f0fbf0` — `fix(print): reject non-string mode in impose_pages [BUG-058]`
+- `39900bb` — `fix(pages): guard invalid page_idx in get_page_boxes [BUG-057]`
+- `ba39b33` — `fix(forms): guard non-bytes data in import_form_data [BUG-056]`
+- `4c9a0d6` — `fix(forms): guard page_idx and max_len in update_form_field_properties [BUG-055]`
+- `53883e1` — `fix(pages): guard invalid rect coords in set_page_box [BUG-054]`
+- `aa70755` — `fix(notes): persist StickyNote status and replies on save/reopen [BUG-053]`
 - `790c8fb` — `fix(metadata): guard non-dict meta in update_metadata [BUG-052]`
 - `2ad24dc` — `fix(bates): ignore non-dict config in BatesDialog.__init__ [BUG-050]`
 - `b80ebcd` — `fix(bates): guard non-dict input in normalize_bates_config [BUG-051]`
@@ -96,6 +106,16 @@ Minor polish items kept for reference:
 
 ## Added Features (Recent Commits)
 
+- `07d0c76` — `feat(cli): add headless CLI (python -m app.cli) [MS-030]`
+- `27e8a07` — `feat(measure): add calibrated 2D measurements and CSV export [MS-029]`
+- `015e24f` — `feat(ocr): add scanned-page detection and local Tesseract OCR helper [MS-028]`
+- `7fca69d` — `feat(compare): add Compare Two PDFs helper and action [MS-027]`
+- `c1bf5d7` — `feat(security): add Security & Permissions inspector and unlock save [MS-026]`
+- `d5fa86d` — `feat(signatures): add local PKCS#12 signing hook [MS-025]`
+- `a5450d3` — `feat(signatures): add Digital Signature Inspector helper and action [MS-024]`
+- `d11206b` — `feat(redact): add search-and-redact regex/text audit helper [MS-023]`
+- `98789b7` — `feat(forms): add Reset Form and required-field validation [MS-022]`
+- `3b1763c` — `feat(forms): add interactive form field creation helper and dialog [MS-021]`
 - `077279d` — `feat(forms): add Form Field Properties inspector dialog [MS-020]`
 - `c109aec` — `feat(forms): add JSON/FDF/XFDF form data import and export [MS-019]`
 - `4e5ee13` — `feat(print): add 2-up, 4-up, and booklet imposition in PdfPrintDialog [MS-018]`
