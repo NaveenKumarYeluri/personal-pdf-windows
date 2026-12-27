@@ -1998,6 +1998,28 @@ def test_calibrated_measurements_and_csv_export():
     assert "1,area,Room,200.0000,ft^2" in csv_text
 
 
+def test_cli_inspect_search_metadata_and_sanitize(tmp_path, capsys):
+    import json
+    from app.cli import main as cli_main
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    pdf_path = tmp_path / "sample.pdf"
+    pdf_path.write_bytes(create_sample_pdf_bytes())
+
+    assert cli_main(["inspect", str(pdf_path), "--json"]) == 0
+    info = json.loads(capsys.readouterr().out)
+    assert info["metadata"]["pageCount"] == 2
+
+    out_pdf = tmp_path / "meta.pdf"
+    assert cli_main(["metadata", str(pdf_path), "--title", "CLI Title", "-o", str(out_pdf), "--json"]) == 0
+    meta = json.loads(capsys.readouterr().out)
+    assert meta["title"] == "CLI Title"
+
+    san_pdf = tmp_path / "san.pdf"
+    assert cli_main(["sanitize", str(out_pdf), str(san_pdf)]) == 0
+    assert san_pdf.exists() and san_pdf.stat().st_size > 0
+
+
 
 
 
