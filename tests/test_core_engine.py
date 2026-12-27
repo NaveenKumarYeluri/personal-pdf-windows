@@ -1787,6 +1787,15 @@ def test_resize_pages_guards_non_numeric_dimensions():
             resize_pages(raw, bad, 500)  # type: ignore[arg-type]
 
 
+def test_fdf_escapes_and_unescapes_multiline_values():
+    from app.core.document_ops import _escape_pdf_str, _unescape_pdf_str
+
+    raw = "Line 1\nLine (2)\r\nPath\\File"
+    esc = _escape_pdf_str(raw)
+    assert "\n" not in esc and "\r" not in esc
+    assert _unescape_pdf_str(esc) == raw
+
+
 
 
 

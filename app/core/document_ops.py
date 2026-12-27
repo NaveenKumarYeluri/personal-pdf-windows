@@ -1086,7 +1086,21 @@ def impose_pages(pdf_bytes: bytes, mode: str = "none") -> bytes:
 
 
 def _escape_pdf_str(value: str) -> str:
-    return value.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+    return (
+        value.replace("\\", "\\\\")
+        .replace("(", "\\(")
+        .replace(")", "\\)")
+        .replace("\r", "\\r")
+        .replace("\n", "\\n")
+    )
+
+
+def _unescape_pdf_str(value: str) -> str:
+    return re.sub(
+        r"\\([\\()rn])",
+        lambda m: {"r": "\r", "n": "\n"}.get(m.group(1), m.group(1)),
+        value,
+    )
 
 
 def export_form_data(pdf_bytes: bytes, fmt: str = "json") -> bytes:
@@ -1153,8 +1167,8 @@ def import_form_data(pdf_bytes: bytes, data: bytes, fmt: str = "json") -> tuple[
     else:  # FDF
         txt = data.decode("latin-1", errors="replace")
         for m in re.finditer(r"/T\s*\(((?:\\.|[^\\)])*)\)\s*/V\s*\(((?:\\.|[^\\)])*)\)", txt):
-            key = re.sub(r"\\([\\()])", r"\1", m.group(1))
-            val = re.sub(r"\\([\\()])", r"\1", m.group(2))
+            key = _unescape_pdf_str(m.group(1))
+            val = _unescape_pdf_str(m.group(2))
             values[key] = val
 
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
