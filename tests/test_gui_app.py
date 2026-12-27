@@ -7693,6 +7693,15 @@ def test_form_field_properties_dialog_edits_widget(qtbot):
     assert info["tooltip"] == "City name" and info["required"] is True
 
 
+def test_crop_pages_dialog_guards_invalid_page_args(qtbot):
+    from app.ui.dialogs import CropPagesDialog
+
+    dlg = CropPagesDialog(total_pages=True, current_page_zero="bad")  # type: ignore[arg-type]
+    qtbot.addWidget(dlg)
+    assert dlg._total_pages == 1
+    assert dlg._current_page_zero == 0
+
+
 
 
 

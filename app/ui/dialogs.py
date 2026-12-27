@@ -3093,8 +3093,10 @@ class CropPagesDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Crop Pages")
         self.resize(400, 270)
-        self._total_pages = max(1, total_pages)
-        self._current_page_zero = max(0, min(self._total_pages - 1, current_page_zero))
+        safe_total = 1 if isinstance(total_pages, bool) or not isinstance(total_pages, int) else max(1, total_pages)
+        safe_cur = 0 if isinstance(current_page_zero, bool) or not isinstance(current_page_zero, int) else current_page_zero
+        self._total_pages = safe_total
+        self._current_page_zero = max(0, min(self._total_pages - 1, safe_cur))
         self.reset_requested = False
         form = QFormLayout(self)
 
