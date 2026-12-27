@@ -47,6 +47,7 @@ from PySide6.QtWidgets import (
 
 from app.core.document_ops import (
     PageOp,
+    add_form_field,
     crop_pages,
     encrypt_pdf_aes256,
     export_form_data,
@@ -78,6 +79,7 @@ from app.core.pdf_engine import (
     plan_word_flow_edits,
 )
 from app.ui.dialogs import (
+    AddFormFieldDialog,
     AttachmentsDialog,
     BatesDialog,
     CommandPaletteDialog,
@@ -3267,6 +3269,7 @@ class MainWindow(QMainWindow):
             ("Export Form Data (JSON/FDF/XFDF)...", "Forms", self.export_form_data_dialog),
             ("Import Form Data (JSON/FDF/XFDF)...", "Forms", self.import_form_data_dialog),
             ("Form Field Properties...", "Forms", self.open_form_properties_dialog),
+            ("Add Form Field...", "Forms", self.open_add_form_field_dialog),
             ("Encrypt / Protect PDF...", "Protect", lambda: self._on_tool_action("open_protect", {})),
             ("Export Current Page as PNG...", "Export", lambda: self._on_tool_action("export_png", {})),
             ("Export All Text...", "Export", lambda: self._on_tool_action("export_text", {})),
@@ -3281,6 +3284,27 @@ class MainWindow(QMainWindow):
             ("Reopen Closed Tab", "Ctrl+Shift+T", self._reopen_last_closed_tab),
         ]
         return actions
+
+    def open_add_form_field_dialog(self) -> None:
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Add Form Field", "Please open a PDF document first.")
+            return
+        dlg = AddFormFieldDialog(tab.current_page, self)
+        if dlg.exec():
+            sp = dlg.spec()
+            cur_bytes = tab.engine.build_final_pdf_bytes()
+            new_bytes = add_form_field(
+                cur_bytes,
+                sp["page_idx"],
+                sp["field_type"],
+                sp["field_name"],
+                sp["rect"],
+                value=sp["value"],
+                choices=sp["choices"],
+            )
+            self._replace_tab_document(tab, new_bytes)
+            self.status_bar.showMessage(f"Added {sp['field_type']} field '{sp['field_name']}'")
 
     def open_form_properties_dialog(self) -> None:
         tab = self.current_tab()

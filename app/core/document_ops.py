@@ -1269,3 +1269,52 @@ def update_form_field_properties(
         return doc.tobytes(deflate=True, garbage=3) if changed else pdf_bytes
     finally:
         doc.close()
+
+
+_FORM_FIELD_TYPE_MAP: dict[str, int] = {
+    "text": pymupdf.PDF_WIDGET_TYPE_TEXT,
+    "checkbox": pymupdf.PDF_WIDGET_TYPE_CHECKBOX,
+    "radio": pymupdf.PDF_WIDGET_TYPE_RADIOBUTTON,
+    "dropdown": pymupdf.PDF_WIDGET_TYPE_COMBOBOX,
+    "listbox": pymupdf.PDF_WIDGET_TYPE_LISTBOX,
+    "button": pymupdf.PDF_WIDGET_TYPE_BUTTON,
+    "signature": pymupdf.PDF_WIDGET_TYPE_SIGNATURE,
+}
+
+
+def add_form_field(
+    pdf_bytes: bytes,
+    page_idx: int,
+    field_type: str,
+    field_name: str,
+    rect: tuple[float, float, float, float],
+    *,
+    value: str = "",
+    choices: list[str] | None = None,
+) -> bytes:
+    """Create a new interactive PDF form widget on page_idx."""
+    ft_key = (field_type or "").strip().lower() if isinstance(field_type, str) else ""
+    if ft_key not in _FORM_FIELD_TYPE_MAP:
+        raise ValueError(f"Unsupported form field type: {field_type!r}")
+    clean_name = field_name.strip() if isinstance(field_name, str) else ""
+    if not clean_name:
+        raise ValueError("Form field name cannot be empty.")
+    safe_idx = 0 if isinstance(page_idx, bool) or not isinstance(page_idx, int) else page_idx
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        if not (0 <= safe_idx < len(doc)):
+            raise ValueError(f"Page index {safe_idx} out of range.")
+        w = pymupdf.Widget()
+        w.field_type = _FORM_FIELD_TYPE_MAP[ft_key]
+        w.field_name = clean_name
+        w.rect = pymupdf.Rect(float(rect[0]), float(rect[1]), float(rect[2]), float(rect[3]))
+        if ft_key == "checkbox":
+            w.field_value = value in ("Yes", "true", "True", "1", "On")
+        elif value:
+            w.field_value = str(value)
+        if ft_key in ("dropdown", "listbox") and choices:
+            w.choice_values = [str(c) for c in choices]
+        doc[safe_idx].add_widget(w)
+        return doc.tobytes(deflate=True, garbage=3)
+    finally:
+        doc.close()

@@ -3343,3 +3343,66 @@ class FormFieldPropertiesDialog(QDialog):
                 choices=raw_choices if raw_choices else None,
             )
         self.accept()
+
+
+class AddFormFieldDialog(QDialog):
+    """Create a new interactive form field (text, checkbox, radio, dropdown, listbox, button, signature)."""
+
+    def __init__(self, current_page_zero: int = 0, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Add Form Field")
+        self.resize(400, 300)
+        self._page_idx = max(0, current_page_zero)
+        form = QFormLayout(self)
+
+        self.type_combo = QComboBox()
+        self.type_combo.addItems(["text", "checkbox", "radio", "dropdown", "listbox", "button", "signature"])
+        self.name_input = QLineEdit()
+        self.name_input.setPlaceholderText("e.g. FullName")
+        self.value_input = QLineEdit()
+        self.choices_input = QLineEdit()
+        self.choices_input.setPlaceholderText("Option A, Option B, Option C")
+
+        self.x_spin = QSpinBox()
+        self.y_spin = QSpinBox()
+        self.w_spin = QSpinBox()
+        self.h_spin = QSpinBox()
+        for sb, val in ((self.x_spin, 60), (self.y_spin, 80), (self.w_spin, 180), (self.h_spin, 26)):
+            sb.setRange(0, 5000)
+            sb.setValue(val)
+            sb.setSuffix(" pt")
+        pos_row = QHBoxLayout()
+        pos_row.addWidget(QLabel("X:"))
+        pos_row.addWidget(self.x_spin)
+        pos_row.addWidget(QLabel("Y:"))
+        pos_row.addWidget(self.y_spin)
+        dim_row = QHBoxLayout()
+        dim_row.addWidget(QLabel("W:"))
+        dim_row.addWidget(self.w_spin)
+        dim_row.addWidget(QLabel("H:"))
+        dim_row.addWidget(self.h_spin)
+
+        form.addRow("Field Type:", self.type_combo)
+        form.addRow("Field Name:", self.name_input)
+        form.addRow("Initial Value:", self.value_input)
+        form.addRow("Choices:", self.choices_input)
+        form.addRow("Position:", pos_row)
+        form.addRow("Size:", dim_row)
+        form.addRow(_make_ok_cancel_buttons(self._validate_and_accept, self.reject, "Add Field"))
+
+    def _validate_and_accept(self) -> None:
+        if not self.name_input.text().strip():
+            QMessageBox.warning(self, "Add Form Field", "Please enter a field name.")
+            return
+        self.accept()
+
+    def spec(self) -> dict:
+        x, y, w, h = self.x_spin.value(), self.y_spin.value(), max(12, self.w_spin.value()), max(12, self.h_spin.value())
+        return {
+            "page_idx": self._page_idx,
+            "field_type": self.type_combo.currentText(),
+            "field_name": self.name_input.text().strip(),
+            "rect": (float(x), float(y), float(x + w), float(y + h)),
+            "value": self.value_input.text(),
+            "choices": [c.strip() for c in self.choices_input.text().split(",") if c.strip()] or None,
+        }

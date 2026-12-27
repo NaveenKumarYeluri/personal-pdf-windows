@@ -1796,6 +1796,19 @@ def test_fdf_escapes_and_unescapes_multiline_values():
     assert _unescape_pdf_str(esc) == raw
 
 
+def test_add_form_field_creates_multiple_widget_types():
+    from app.core.document_ops import add_form_field, get_form_field_details
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    raw = add_form_field(raw, 0, "text", "UserName", (50, 50, 200, 75), value="Ada")
+    raw = add_form_field(raw, 0, "checkbox", "Agree", (50, 90, 70, 110), value="Yes")
+    raw = add_form_field(raw, 0, "dropdown", "Role", (50, 120, 200, 145), choices=["Admin", "User"])
+    raw = add_form_field(raw, 0, "signature", "Sig1", (50, 160, 220, 210))
+    names = {f["name"] for f in get_form_field_details(raw)}
+    assert names == {"UserName", "Agree", "Role", "Sig1"}
+
+
 
 
 
