@@ -1757,6 +1757,16 @@ def test_import_form_data_guards_non_bytes():
             import_form_data(raw, bad, fmt="json")  # type: ignore[arg-type]
 
 
+def test_get_page_boxes_guards_invalid_page_idx():
+    from app.core.document_ops import get_page_boxes
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    base = get_page_boxes(raw, 0)
+    for bad in (True, False, "0", None):
+        assert get_page_boxes(raw, bad) == base  # type: ignore[arg-type]
+
+
 
 
 

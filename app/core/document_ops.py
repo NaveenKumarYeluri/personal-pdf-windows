@@ -917,11 +917,12 @@ _PAGE_BOX_NAMES: tuple[str, ...] = ("MediaBox", "CropBox", "BleedBox", "TrimBox"
 
 def get_page_boxes(pdf_bytes: bytes, page_idx: int = 0) -> dict[str, tuple[float, float, float, float]]:
     """Return PDF page geometry boxes (x0, y0, x1, y1) for page_idx."""
+    safe_idx = 0 if isinstance(page_idx, bool) or not isinstance(page_idx, int) else page_idx
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     try:
         if len(doc) == 0:
             raise ValueError("The PDF document contains no pages.")
-        page = doc[max(0, min(int(page_idx), len(doc) - 1))]
+        page = doc[max(0, min(safe_idx, len(doc) - 1))]
         return {
             "MediaBox": tuple(float(v) for v in page.mediabox),
             "CropBox": tuple(float(v) for v in page.cropbox),
