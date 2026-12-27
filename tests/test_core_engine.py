@@ -1899,6 +1899,28 @@ def test_sign_pdf_pkcs12_validates_inputs_and_optional_backend():
             sign_pdf_pkcs12(raw, b"dummy", "pw")
 
 
+def test_inspect_security_and_unlock_pdf_roundtrip():
+    from app.core.document_ops import encrypt_pdf_aes256, inspect_security, unlock_pdf
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    assert inspect_security(raw)["is_encrypted"] is False
+
+    enc = encrypt_pdf_aes256(raw, "s3cr3t", allow_print=True, allow_copy=False)
+    info_locked = inspect_security(enc)
+    assert info_locked["is_encrypted"] is True and info_locked["needs_pass"] is True
+
+    info_auth = inspect_security(enc, password="s3cr3t")
+    assert info_auth["needs_pass"] is False
+    assert info_auth["is_encrypted"] is True
+    assert info_auth["allow_print"] is True
+
+    with pytest.raises(ValueError, match="Incorrect password"):
+        unlock_pdf(enc, "wrong")
+    unlocked = unlock_pdf(enc, "s3cr3t")
+    assert inspect_security(unlocked)["is_encrypted"] is False
+
+
 
 
 

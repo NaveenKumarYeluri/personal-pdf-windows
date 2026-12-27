@@ -58,6 +58,7 @@ from app.core.document_ops import (
     get_metadata,
     import_form_data,
     inspect_digital_signatures,
+    inspect_security,
     is_pkcs12_signing_available,
     merge_pdfs,
     optimize_pdf,
@@ -3287,6 +3288,7 @@ class MainWindow(QMainWindow):
             ("Search & Redact...", "Security", self.open_search_redact_dialog),
             ("Inspect Digital Signatures", "Security", self.open_signatures_inspector),
             ("Sign with PKCS#12 Certificate (.pfx)...", "Security", self.open_sign_pkcs12_dialog),
+            ("Security & Permissions Inspector", "Security", self.open_security_inspector),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
             ("Edit Bookmarks / Outline Tree...", "Outline", self.open_outline_editor_dialog),
             ("Crop Pages...", "Pages", self.open_crop_pages_dialog),
@@ -3483,6 +3485,21 @@ class MainWindow(QMainWindow):
             self.status_bar.showMessage(
                 f"Optimized PDF: {len(cur_bytes):,} → {len(dlg.optimized_bytes):,} bytes"
             )
+
+    def open_security_inspector(self) -> None:
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Security & Permissions", "Please open a PDF document first.")
+            return
+        info = inspect_security(tab.engine.build_final_pdf_bytes())
+        lines = [
+            f"Encrypted: {'Yes' if info['is_encrypted'] else 'No'}",
+            f"Allow Printing: {'Yes' if info['allow_print'] else 'No'}",
+            f"Allow Copying: {'Yes' if info['allow_copy'] else 'No'}",
+            f"Allow Modifying: {'Yes' if info['allow_modify'] else 'No'}",
+            f"Allow Annotating: {'Yes' if info['allow_annotate'] else 'No'}",
+        ]
+        QMessageBox.information(self, "Security & Permissions", "\n".join(lines))
 
     def open_sign_pkcs12_dialog(self) -> None:
         tab = self.current_tab()
