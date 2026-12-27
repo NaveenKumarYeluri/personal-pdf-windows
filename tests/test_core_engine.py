@@ -1921,6 +1921,31 @@ def test_inspect_security_and_unlock_pdf_roundtrip():
     assert inspect_security(unlocked)["is_encrypted"] is False
 
 
+def test_compare_pdfs_detects_identical_and_modified_pages():
+    import pymupdf
+    from app.core.document_ops import compare_pdfs
+
+    d1 = pymupdf.open()
+    d2 = pymupdf.open()
+    try:
+        d1.new_page().insert_text((50, 60), "Alpha version")
+        d1.new_page().insert_text((50, 60), "Unchanged page")
+        d2.new_page().insert_text((50, 60), "Beta version")
+        d2.new_page().insert_text((50, 60), "Unchanged page")
+        b1, b2 = d1.tobytes(), d2.tobytes()
+    finally:
+        d2.close()
+        d1.close()
+
+    assert compare_pdfs(b1, b1)["changed_pages"] == []
+    rep = compare_pdfs(b1, b2)
+    assert rep["changed_pages"] == [0]
+    assert rep["page_diffs"][0]["text_changed"] is True
+    assert rep["page_diffs"][0]["visual_diff_ratio"] > 0.0
+    assert "-Alpha version" in rep["page_diffs"][0]["text_diff"]
+    assert "+Beta version" in rep["page_diffs"][0]["text_diff"]
+
+
 
 
 

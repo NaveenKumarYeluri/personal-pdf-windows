@@ -1549,3 +1549,61 @@ def unlock_pdf(pdf_bytes: bytes, password: str) -> bytes:
         return doc.tobytes(encryption=pymupdf.PDF_ENCRYPT_NONE, deflate=True, garbage=3)
     finally:
         doc.close()
+
+
+def compare_pdfs(pdf_a: bytes, pdf_b: bytes, *, dpi: int = 72) -> dict:
+    """Compare two PDFs page-by-page using text unified diffs and raster pixel-diff ratios."""
+    import difflib
+    import numpy as np
+
+    safe_dpi = max(36, min(150, _safe_bates_int(dpi, 72)))
+    doc_a = pymupdf.open(stream=pdf_a, filetype="pdf")
+    doc_b = pymupdf.open(stream=pdf_b, filetype="pdf")
+    try:
+        pages_a, pages_b = len(doc_a), len(doc_b)
+        max_p = max(pages_a, pages_b)
+        page_diffs: list[dict] = []
+        changed_pages: list[int] = []
+        for idx in range(max_p):
+            ta = _extract_page_clean_text(doc_a[idx]) if idx < pages_a else ""
+            tb = _extract_page_clean_text(doc_b[idx]) if idx < pages_b else ""
+            text_changed = ta != tb
+            diff_lines = list(
+                difflib.unified_diff(
+                    ta.splitlines(),
+                    tb.splitlines(),
+                    fromfile=f"A:p{idx + 1}",
+                    tofile=f"B:p{idx + 1}",
+                    lineterm="",
+                )
+            )
+            if idx < pages_a and idx < pages_b:
+                pa = doc_a[idx].get_pixmap(dpi=safe_dpi, alpha=False)
+                pb = doc_b[idx].get_pixmap(dpi=safe_dpi, alpha=False)
+                if pa.width == pb.width and pa.height == pb.height:
+                    aa = np.frombuffer(pa.samples, dtype=np.uint8)
+                    ab = np.frombuffer(pb.samples, dtype=np.uint8)
+                    vis_ratio = float(np.mean(aa != ab))
+                else:
+                    vis_ratio = 1.0
+            else:
+                vis_ratio = 1.0
+            if text_changed or vis_ratio > 0.0:
+                changed_pages.append(idx)
+            page_diffs.append(
+                {
+                    "page_idx": idx,
+                    "text_changed": text_changed,
+                    "visual_diff_ratio": round(vis_ratio, 6),
+                    "text_diff": "\n".join(diff_lines),
+                }
+            )
+        return {
+            "pages_a": pages_a,
+            "pages_b": pages_b,
+            "changed_pages": changed_pages,
+            "page_diffs": page_diffs,
+        }
+    finally:
+        doc_b.close()
+        doc_a.close()

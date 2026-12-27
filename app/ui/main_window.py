@@ -48,6 +48,7 @@ from PySide6.QtWidgets import (
 from app.core.document_ops import (
     PageOp,
     add_form_field,
+    compare_pdfs,
     crop_pages,
     encrypt_pdf_aes256,
     export_form_data,
@@ -3289,6 +3290,7 @@ class MainWindow(QMainWindow):
             ("Inspect Digital Signatures", "Security", self.open_signatures_inspector),
             ("Sign with PKCS#12 Certificate (.pfx)...", "Security", self.open_sign_pkcs12_dialog),
             ("Security & Permissions Inspector", "Security", self.open_security_inspector),
+            ("Compare with Another PDF...", "Compare", self.open_compare_pdfs_dialog),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
             ("Edit Bookmarks / Outline Tree...", "Outline", self.open_outline_editor_dialog),
             ("Crop Pages...", "Pages", self.open_crop_pages_dialog),
@@ -3485,6 +3487,28 @@ class MainWindow(QMainWindow):
             self.status_bar.showMessage(
                 f"Optimized PDF: {len(cur_bytes):,} → {len(dlg.optimized_bytes):,} bytes"
             )
+
+    def open_compare_pdfs_dialog(self) -> None:
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Compare PDFs", "Please open a PDF document first.")
+            return
+        other_path, _ = QFileDialog.getOpenFileName(self, "Select PDF to Compare Against", "", "PDF Files (*.pdf)")
+        if not other_path:
+            return
+        with open(other_path, "rb") as f:
+            other_bytes = f.read()
+        report = compare_pdfs(tab.engine.build_final_pdf_bytes(), other_bytes)
+        if not report["changed_pages"]:
+            QMessageBox.information(self, "Compare PDFs", "No text or visual differences detected.")
+            return
+        chg = ", ".join(str(i + 1) for i in report["changed_pages"])
+        QMessageBox.information(
+            self,
+            "Compare PDFs",
+            f"Pages A: {report['pages_a']} • Pages B: {report['pages_b']}\n"
+            f"Changed page(s): {chg}",
+        )
 
     def open_security_inspector(self) -> None:
         tab = self.current_tab()
