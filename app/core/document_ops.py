@@ -1370,3 +1370,55 @@ def find_missing_required_fields(pdf_bytes: bytes) -> list[dict]:
         return missing
     finally:
         doc.close()
+
+
+REDACTION_PATTERN_PRESETS: dict[str, str] = {
+    "Email": r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}",
+    "US SSN": r"\b\d{3}-\d{2}-\d{4}\b",
+    "Phone": r"\b(?:\+?\d{1,3}[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b",
+    "Credit Card": r"\b(?:\d{4}[-\s]?){3}\d{4}\b",
+}
+
+
+def search_and_redact_pdf(
+    pdf_bytes: bytes,
+    pattern: str,
+    *,
+    is_regex: bool = False,
+    case_sensitive: bool = False,
+    strip_metadata: bool = True,
+) -> tuple[bytes, int]:
+    """Find all matching text/regex hits across all pages, redact permanently, and GC-rewrite."""
+    if not isinstance(pattern, str) or not pattern:
+        raise ValueError("Redaction search pattern cannot be empty.")
+    flags = 0 if case_sensitive else re.IGNORECASE
+    compiled = re.compile(pattern if is_regex else re.escape(pattern), flags)
+
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        hits = 0
+        for page in doc:
+            page_hits = 0
+            if not is_regex:
+                quads = page.search_for(pattern, flags=pymupdf.TEXT_PRESERVE_WHITESPACE)
+                for r in quads or []:
+                    if not case_sensitive or pattern in page.get_text("text", clip=r):
+                        page.add_redact_annot(r, fill=(0, 0, 0))
+                        page_hits += 1
+            else:
+                for w in page.get_text("words") or []:
+                    if compiled.search(str(w[4])):
+                        page.add_redact_annot(pymupdf.Rect(w[:4]), fill=(0, 0, 0))
+                        page_hits += 1
+            if page_hits:
+                page.apply_redactions(images=getattr(pymupdf, "PDF_REDACT_IMAGE_REMOVE", 2))
+                hits += page_hits
+        if hits and strip_metadata:
+            doc.set_metadata({})
+            try:
+                doc.del_xml_metadata()
+            except Exception:
+                pass
+        return (doc.tobytes(clean=True, garbage=4, deflate=True) if hits else pdf_bytes), hits
+    finally:
+        doc.close()

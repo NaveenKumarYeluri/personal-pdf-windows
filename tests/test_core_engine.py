@@ -1831,6 +1831,29 @@ def test_reset_form_fields_and_find_missing_required():
     assert len(missing) == 1 and missing[0]["name"] == "ReqField"
 
 
+def test_search_and_redact_pdf_removes_plain_and_regex_matches():
+    import pymupdf
+    from app.core.document_ops import REDACTION_PATTERN_PRESETS, search_and_redact_pdf
+
+    d = pymupdf.open()
+    try:
+        p = d.new_page()
+        p.insert_text((50, 60), "Contact secret@example.com or keep public info")
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    out, hits = search_and_redact_pdf(raw, REDACTION_PATTERN_PRESETS["Email"], is_regex=True)
+    assert hits == 1
+    d2 = pymupdf.open(stream=out, filetype="pdf")
+    try:
+        txt = d2[0].get_text("text")
+        assert "secret@example.com" not in txt
+        assert "public" in txt
+    finally:
+        d2.close()
+
+
 
 
 

@@ -63,6 +63,7 @@ from app.core.document_ops import (
     reset_form_fields,
     resize_pages,
     sanitize_pdf,
+    search_and_redact_pdf,
     set_page_box,
     set_toc_entries,
     split_pdf_by_ranges,
@@ -3280,6 +3281,7 @@ class MainWindow(QMainWindow):
             ("Document Properties...", "Metadata", self.open_metadata_dialog),
             ("Attachments...", "Document", self.open_attachments_dialog),
             ("Sanitize Document...", "Security", self.open_sanitize_dialog),
+            ("Search & Redact...", "Security", self.open_search_redact_dialog),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
             ("Edit Bookmarks / Outline Tree...", "Outline", self.open_outline_editor_dialog),
             ("Crop Pages...", "Pages", self.open_crop_pages_dialog),
@@ -3476,6 +3478,31 @@ class MainWindow(QMainWindow):
             self.status_bar.showMessage(
                 f"Optimized PDF: {len(cur_bytes):,} → {len(dlg.optimized_bytes):,} bytes"
             )
+
+    def open_search_redact_dialog(self) -> None:
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Search & Redact", "Please open a PDF document first.")
+            return
+        query, ok = QInputDialog.getText(
+            self, "Search & Redact", "Text or regex pattern to permanently redact:"
+        )
+        if not ok or not query.strip():
+            return
+        is_regex = QMessageBox.question(
+            self, "Search & Redact", "Treat pattern as a regular expression (regex)?"
+        ) == QMessageBox.Yes
+        cur_bytes = tab.engine.build_final_pdf_bytes()
+        try:
+            new_bytes, hits = search_and_redact_pdf(cur_bytes, query.strip(), is_regex=is_regex)
+        except (ValueError, re.error) as err:
+            QMessageBox.warning(self, "Search & Redact", f"Invalid pattern:\n{err}")
+            return
+        if hits == 0:
+            self.status_bar.showMessage("No matching text found to redact")
+            return
+        self._replace_tab_document(tab, new_bytes)
+        self.status_bar.showMessage(f"Permanently redacted {hits} match(es)")
 
     def open_sanitize_dialog(self) -> None:
         tab = self.current_tab()
