@@ -1777,6 +1777,16 @@ def test_impose_pages_rejects_non_string_mode():
             impose_pages(raw, bad)  # type: ignore[arg-type]
 
 
+def test_resize_pages_guards_non_numeric_dimensions():
+    from app.core.document_ops import resize_pages
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    for bad in (None, "wide", float("nan"), 10):
+        with pytest.raises(ValueError, match="Target page dimensions"):
+            resize_pages(raw, bad, 500)  # type: ignore[arg-type]
+
+
 
 
 

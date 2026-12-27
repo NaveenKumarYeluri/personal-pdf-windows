@@ -991,7 +991,10 @@ def resize_pages(
     """Scale selected PDF pages to fit target_width × target_height (pt) preserving aspect ratio."""
     if isinstance(target_width, bool) or isinstance(target_height, bool):
         raise ValueError("Target page dimensions must be positive numbers.")
-    tw, th = float(target_width), float(target_height)
+    try:
+        tw, th = float(target_width), float(target_height)
+    except (TypeError, ValueError) as err:
+        raise ValueError("Target page dimensions must be finite and at least 36×36 pt.") from err
     if not (math.isfinite(tw) and math.isfinite(th) and tw >= 36.0 and th >= 36.0):
         raise ValueError("Target page dimensions must be finite and at least 36×36 pt.")
     src = pymupdf.open(stream=pdf_bytes, filetype="pdf")
