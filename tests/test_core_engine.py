@@ -1972,6 +1972,32 @@ def test_detect_image_only_pages_and_ocr_guard():
             ocr_pdf_tesseract(raw)
 
 
+def test_calibrated_measurements_and_csv_export():
+    from app.core.document_ops import (
+        export_measurements_csv,
+        measure_distance,
+        measure_polygon_area,
+        measure_polyline_perimeter,
+    )
+    from app.core.models import MeasurementItem
+
+    scale = 10.0 / 72.0  # 1 in (72 pt) = 10 ft
+    assert abs(measure_distance((0, 0), (72, 0), scale) - 10.0) < 1e-6
+    rect = [(0, 0), (72, 0), (72, 144), (0, 144)]
+    assert abs(measure_polyline_perimeter(rect, scale, closed=True) - 60.0) < 1e-6
+    assert abs(measure_polygon_area(rect, scale) - 200.0) < 1e-6
+
+    csv_text = export_measurements_csv(
+        [
+            MeasurementItem(page_idx=0, kind="distance", points=[(0, 0), (72, 0)], scale_units_per_pt=scale, unit="ft", label="Wall"),
+            MeasurementItem(page_idx=0, kind="area", points=rect, scale_units_per_pt=scale, unit="ft", label="Room"),
+        ]
+    )
+    assert "page,kind,label,value,unit" in csv_text
+    assert "1,distance,Wall,10.0000,ft" in csv_text
+    assert "1,area,Room,200.0000,ft^2" in csv_text
+
+
 
 
 

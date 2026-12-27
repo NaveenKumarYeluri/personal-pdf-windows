@@ -202,3 +202,16 @@ class SearchHit:
     page_idx: int
     rect: tuple[float, float, float, float]
     snippet: str = ""
+
+
+@dataclass
+class MeasurementItem:
+    """Calibrated 2D measurement annotation (distance, perimeter, or area)."""
+
+    page_idx: int
+    kind: str  # "distance", "perimeter", or "area"
+    points: list[tuple[float, float]]
+    scale_units_per_pt: float = 1.0 / 72.0  # default: inches (1 in = 72 pt)
+    unit: str = "in"
+    label: str = ""
+    item_id: str = field(default_factory=_new_id)

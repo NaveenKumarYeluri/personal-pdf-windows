@@ -1668,3 +1668,72 @@ def ocr_pdf_tesseract(
         return (doc.tobytes(deflate=True, garbage=3) if processed else pdf_bytes), processed
     finally:
         doc.close()
+
+
+def measure_distance(
+    p0: tuple[float, float],
+    p1: tuple[float, float],
+    scale_units_per_pt: float = 1.0 / 72.0,
+) -> float:
+    """Return calibrated Euclidean distance between two PDF-point coordinates."""
+    dist_pt = math.hypot(float(p1[0]) - float(p0[0]), float(p1[1]) - float(p0[1]))
+    return dist_pt * float(scale_units_per_pt)
+
+
+def measure_polyline_perimeter(
+    points: list[tuple[float, float]],
+    scale_units_per_pt: float = 1.0 / 72.0,
+    *,
+    closed: bool = False,
+) -> float:
+    """Return calibrated length/perimeter of a polyline (optionally closing last->first)."""
+    if len(points) < 2:
+        return 0.0
+    total = sum(measure_distance(points[i], points[i + 1], scale_units_per_pt) for i in range(len(points) - 1))
+    if closed and len(points) >= 3:
+        total += measure_distance(points[-1], points[0], scale_units_per_pt)
+    return total
+
+
+def measure_polygon_area(
+    points: list[tuple[float, float]],
+    scale_units_per_pt: float = 1.0 / 72.0,
+) -> float:
+    """Return calibrated polygon area (square units) using the shoelace formula."""
+    if len(points) < 3:
+        return 0.0
+    s = 0.0
+    n = len(points)
+    for i in range(n):
+        x0, y0 = float(points[i][0]), float(points[i][1])
+        x1, y1 = float(points[(i + 1) % n][0]), float(points[(i + 1) % n][1])
+        s += x0 * y1 - x1 * y0
+    area_pt2 = abs(s) * 0.5
+    sc = float(scale_units_per_pt)
+    return area_pt2 * sc * sc
+
+
+def export_measurements_csv(items: list) -> str:
+    """Serialize MeasurementItem records to RFC-4180 CSV text."""
+    import csv
+    import io
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["page", "kind", "label", "value", "unit"])
+    for it in items:
+        sc = float(getattr(it, "scale_units_per_pt", 1.0 / 72.0))
+        pts = list(getattr(it, "points", []) or [])
+        kind = str(getattr(it, "kind", "distance"))
+        unit = str(getattr(it, "unit", "in"))
+        if kind == "area":
+            val = measure_polygon_area(pts, sc)
+            u_str = f"{unit}^2"
+        elif kind == "perimeter":
+            val = measure_polyline_perimeter(pts, sc, closed=True)
+            u_str = unit
+        else:
+            val = measure_distance(pts[0], pts[1], sc) if len(pts) >= 2 else 0.0
+            u_str = unit
+        writer.writerow([int(getattr(it, "page_idx", 0)) + 1, kind, str(getattr(it, "label", "")), f"{val:.4f}", u_str])
+    return buf.getvalue()
