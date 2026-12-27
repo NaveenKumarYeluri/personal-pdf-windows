@@ -1809,6 +1809,28 @@ def test_add_form_field_creates_multiple_widget_types():
     assert names == {"UserName", "Agree", "Role", "Sig1"}
 
 
+def test_reset_form_fields_and_find_missing_required():
+    from app.core.document_ops import (
+        add_form_field,
+        find_missing_required_fields,
+        get_form_field_details,
+        reset_form_fields,
+        update_form_field_properties,
+    )
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    raw = add_form_field(raw, 0, "text", "ReqField", (50, 50, 200, 75), value="Filled")
+    raw = update_form_field_properties(raw, 0, "ReqField", required=True)
+    assert find_missing_required_fields(raw) == []
+
+    cleared, cnt = reset_form_fields(raw)
+    assert cnt == 1
+    assert get_form_field_details(cleared)[0]["value"] == ""
+    missing = find_missing_required_fields(cleared)
+    assert len(missing) == 1 and missing[0]["name"] == "ReqField"
+
+
 
 
 

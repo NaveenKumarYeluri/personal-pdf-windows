@@ -53,12 +53,14 @@ from app.core.document_ops import (
     export_form_data,
     export_page_image,
     extract_clean_text,
+    find_missing_required_fields,
     flatten_form_fields,
     get_metadata,
     import_form_data,
     merge_pdfs,
     optimize_pdf,
     organize_pages,
+    reset_form_fields,
     resize_pages,
     sanitize_pdf,
     set_page_box,
@@ -3270,6 +3272,8 @@ class MainWindow(QMainWindow):
             ("Import Form Data (JSON/FDF/XFDF)...", "Forms", self.import_form_data_dialog),
             ("Form Field Properties...", "Forms", self.open_form_properties_dialog),
             ("Add Form Field...", "Forms", self.open_add_form_field_dialog),
+            ("Reset Form Fields", "Forms", self.reset_current_form),
+            ("Validate Required Form Fields", "Forms", self.validate_current_form),
             ("Encrypt / Protect PDF...", "Protect", lambda: self._on_tool_action("open_protect", {})),
             ("Export Current Page as PNG...", "Export", lambda: self._on_tool_action("export_png", {})),
             ("Export All Text...", "Export", lambda: self._on_tool_action("export_text", {})),
@@ -3284,6 +3288,30 @@ class MainWindow(QMainWindow):
             ("Reopen Closed Tab", "Ctrl+Shift+T", self._reopen_last_closed_tab),
         ]
         return actions
+
+    def reset_current_form(self) -> None:
+        tab = self.current_tab()
+        if not tab:
+            return
+        cur_bytes = tab.engine.build_final_pdf_bytes()
+        new_bytes, cnt = reset_form_fields(cur_bytes)
+        if cnt == 0:
+            self.status_bar.showMessage("No form fields to reset")
+            return
+        self._replace_tab_document(tab, new_bytes)
+        self.status_bar.showMessage(f"Reset {cnt} form field(s)")
+
+    def validate_current_form(self) -> None:
+        tab = self.current_tab()
+        if not tab:
+            return
+        missing = find_missing_required_fields(tab.engine.build_final_pdf_bytes())
+        if not missing:
+            QMessageBox.information(self, "Form Validation", "All required form fields are completed.")
+            return
+        names = "\n".join(f"• {m['name']} (page {m['page_idx'] + 1})" for m in missing)
+        QMessageBox.warning(self, "Missing Required Fields", f"Empty required field(s):\n{names}")
+        self.go_to_page(missing[0]["page_idx"])
 
     def open_add_form_field_dialog(self) -> None:
         tab = self.current_tab()

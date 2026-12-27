@@ -1318,3 +1318,55 @@ def add_form_field(
         return doc.tobytes(deflate=True, garbage=3)
     finally:
         doc.close()
+
+
+def reset_form_fields(pdf_bytes: bytes) -> tuple[bytes, int]:
+    """Reset interactive PDF form fields to their /DV default value (or empty/unchecked)."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        reset_count = 0
+        for page in doc:
+            for w in page.widgets() or []:
+                dv_kind, dv_val = doc.xref_get_key(w.xref, "DV")
+                default_val = dv_val if dv_kind == "string" else None
+                if w.field_type == pymupdf.PDF_WIDGET_TYPE_CHECKBOX:
+                    w.field_value = default_val in ("Yes", "On")
+                elif w.field_type == pymupdf.PDF_WIDGET_TYPE_BUTTON:
+                    continue
+                else:
+                    target_val = "" if default_val is None else str(default_val)
+                    w.field_value = target_val
+                w.update()
+                if w.field_type != pymupdf.PDF_WIDGET_TYPE_CHECKBOX:
+                    target_val = "" if default_val is None else str(default_val)
+                    doc.xref_set_key(w.xref, "V", _pdf_ascii_string_literal(target_val))
+                reset_count += 1
+        return (doc.tobytes(deflate=True, garbage=3) if reset_count else pdf_bytes), reset_count
+    finally:
+        doc.close()
+
+
+def find_missing_required_fields(pdf_bytes: bytes) -> list[dict]:
+    """Return list of required form fields ({page_idx, name, rect}) whose current value is empty."""
+    req_flag = getattr(pymupdf, "PDF_FIELD_IS_REQUIRED", 2)
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        missing: list[dict] = []
+        for pno, page in enumerate(doc):
+            for w in page.widgets() or []:
+                flags = int(getattr(w, "field_flags", 0) or 0)
+                if not (flags & req_flag):
+                    continue
+                val = w.field_value
+                is_empty = (val is None) or (isinstance(val, str) and not val.strip()) or (val is False) or (str(val) == "Off")
+                if is_empty:
+                    missing.append(
+                        {
+                            "page_idx": pno,
+                            "name": str(w.field_name or ""),
+                            "rect": tuple(float(v) for v in w.rect),
+                        }
+                    )
+        return missing
+    finally:
+        doc.close()
