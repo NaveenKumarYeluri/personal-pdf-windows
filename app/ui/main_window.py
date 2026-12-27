@@ -50,6 +50,7 @@ from app.core.document_ops import (
     add_form_field,
     compare_pdfs,
     crop_pages,
+    detect_image_only_pages,
     encrypt_pdf_aes256,
     export_form_data,
     export_page_image,
@@ -61,7 +62,9 @@ from app.core.document_ops import (
     inspect_digital_signatures,
     inspect_security,
     is_pkcs12_signing_available,
+    is_tesseract_available,
     merge_pdfs,
+    ocr_pdf_tesseract,
     optimize_pdf,
     organize_pages,
     reset_form_fields,
@@ -3291,6 +3294,7 @@ class MainWindow(QMainWindow):
             ("Sign with PKCS#12 Certificate (.pfx)...", "Security", self.open_sign_pkcs12_dialog),
             ("Security & Permissions Inspector", "Security", self.open_security_inspector),
             ("Compare with Another PDF...", "Compare", self.open_compare_pdfs_dialog),
+            ("Run Local OCR (Tesseract)", "OCR", self.run_local_ocr),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
             ("Edit Bookmarks / Outline Tree...", "Outline", self.open_outline_editor_dialog),
             ("Crop Pages...", "Pages", self.open_crop_pages_dialog),
@@ -3487,6 +3491,31 @@ class MainWindow(QMainWindow):
             self.status_bar.showMessage(
                 f"Optimized PDF: {len(cur_bytes):,} → {len(dlg.optimized_bytes):,} bytes"
             )
+
+    def run_local_ocr(self) -> None:
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Local OCR", "Please open a PDF document first.")
+            return
+        cur_bytes = tab.engine.build_final_pdf_bytes()
+        scanned = detect_image_only_pages(cur_bytes)
+        if not scanned:
+            QMessageBox.information(self, "Local OCR", "No image-only scanned pages detected.")
+            return
+        if not is_tesseract_available():
+            QMessageBox.information(
+                self,
+                "Local OCR",
+                f"Detected {len(scanned)} scanned page(s), but Tesseract OCR was not found on PATH.",
+            )
+            return
+        try:
+            new_bytes, cnt = ocr_pdf_tesseract(cur_bytes, page_indices=scanned)
+        except Exception as err:
+            QMessageBox.critical(self, "Local OCR", f"OCR failed:\n{err}")
+            return
+        self._replace_tab_document(tab, new_bytes)
+        self.status_bar.showMessage(f"OCR completed on {cnt} page(s)")
 
     def open_compare_pdfs_dialog(self) -> None:
         tab = self.current_tab()

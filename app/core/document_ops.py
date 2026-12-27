@@ -1607,3 +1607,64 @@ def compare_pdfs(pdf_a: bytes, pdf_b: bytes, *, dpi: int = 72) -> dict:
     finally:
         doc_b.close()
         doc_a.close()
+
+
+def detect_image_only_pages(pdf_bytes: bytes) -> list[int]:
+    """Return 0-based indices of pages that contain images (or no selectable text)."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        scanned: list[int] = []
+        for idx, page in enumerate(doc):
+            has_text = bool(page.get_text("text").strip())
+            has_images = bool(page.get_images(full=False))
+            if not has_text and has_images:
+                scanned.append(idx)
+        return scanned
+    finally:
+        doc.close()
+
+
+def is_tesseract_available() -> bool:
+    """Return True if a local Tesseract OCR binary is available on PATH."""
+    import shutil
+
+    return shutil.which("tesseract") is not None
+
+
+def ocr_pdf_tesseract(
+    pdf_bytes: bytes,
+    *,
+    page_indices: list[int] | None = None,
+    lang: str = "eng",
+    dpi: int = 200,
+) -> tuple[bytes, int]:
+    """Run local offline Tesseract OCR on scanned pages and embed searchable text layer."""
+    if not is_tesseract_available():
+        raise RuntimeError(
+            "Local OCR requires Tesseract installed on PATH (https://github.com/tesseract-ocr/tesseract)."
+        )
+    safe_dpi = max(100, min(400, _safe_bates_int(dpi, 200)))
+    safe_lang = lang.strip() if isinstance(lang, str) and lang.strip() else "eng"
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        targets = (
+            [i for i in page_indices if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(doc)]
+            if page_indices is not None
+            else detect_image_only_pages(pdf_bytes)
+        )
+        processed = 0
+        for idx in targets:
+            page = doc[idx]
+            tp = page.get_textpage_ocr(language=safe_lang, dpi=safe_dpi, full=True)
+            txt = tp.extractText().strip()
+            if txt:
+                page.insert_text(
+                    pymupdf.Point(10, 10),
+                    txt,
+                    fontsize=1,
+                    render_mode=3,  # invisible searchable text layer
+                )
+            processed += 1
+        return (doc.tobytes(deflate=True, garbage=3) if processed else pdf_bytes), processed
+    finally:
+        doc.close()

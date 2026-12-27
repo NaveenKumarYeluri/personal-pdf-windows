@@ -1946,6 +1946,32 @@ def test_compare_pdfs_detects_identical_and_modified_pages():
     assert "+Beta version" in rep["page_diffs"][0]["text_diff"]
 
 
+def test_detect_image_only_pages_and_ocr_guard():
+    import io
+    import pymupdf
+    from PIL import Image
+    from app.core.document_ops import (
+        detect_image_only_pages,
+        is_tesseract_available,
+        ocr_pdf_tesseract,
+    )
+
+    img_buf = io.BytesIO()
+    Image.new("RGB", (64, 64), (255, 255, 255)).save(img_buf, format="PNG")
+    d = pymupdf.open()
+    try:
+        d.new_page().insert_text((50, 50), "Selectable text")
+        d.new_page().insert_image(pymupdf.Rect(10, 10, 110, 110), stream=img_buf.getvalue())
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    assert detect_image_only_pages(raw) == [1]
+    if not is_tesseract_available():
+        with pytest.raises(RuntimeError, match="Tesseract"):
+            ocr_pdf_tesseract(raw)
+
+
 
 
 
