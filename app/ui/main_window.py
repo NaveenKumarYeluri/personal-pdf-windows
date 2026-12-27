@@ -57,6 +57,7 @@ from app.core.document_ops import (
     flatten_form_fields,
     get_metadata,
     import_form_data,
+    inspect_digital_signatures,
     merge_pdfs,
     optimize_pdf,
     organize_pages,
@@ -3282,6 +3283,7 @@ class MainWindow(QMainWindow):
             ("Attachments...", "Document", self.open_attachments_dialog),
             ("Sanitize Document...", "Security", self.open_sanitize_dialog),
             ("Search & Redact...", "Security", self.open_search_redact_dialog),
+            ("Inspect Digital Signatures", "Security", self.open_signatures_inspector),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
             ("Edit Bookmarks / Outline Tree...", "Outline", self.open_outline_editor_dialog),
             ("Crop Pages...", "Pages", self.open_crop_pages_dialog),
@@ -3478,6 +3480,22 @@ class MainWindow(QMainWindow):
             self.status_bar.showMessage(
                 f"Optimized PDF: {len(cur_bytes):,} → {len(dlg.optimized_bytes):,} bytes"
             )
+
+    def open_signatures_inspector(self) -> None:
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Digital Signatures", "Please open a PDF document first.")
+            return
+        sigs = inspect_digital_signatures(tab.engine.build_final_pdf_bytes())
+        if not sigs:
+            QMessageBox.information(self, "Digital Signatures", "No digital signature fields found in this document.")
+            return
+        lines = []
+        for s in sigs:
+            st = "Signed" if s["signed"] else "Unsigned"
+            cov = " (covers full file)" if s["covers_full_file"] else ""
+            lines.append(f"• {s['field_name']} (p.{s['page_idx'] + 1}): {st}{cov} {s['signer']} {s['date']}".strip())
+        QMessageBox.information(self, "Digital Signatures", "\n".join(lines))
 
     def open_search_redact_dialog(self) -> None:
         tab = self.current_tab()

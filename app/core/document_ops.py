@@ -1422,3 +1422,46 @@ def search_and_redact_pdf(
         return (doc.tobytes(clean=True, garbage=4, deflate=True) if hits else pdf_bytes), hits
     finally:
         doc.close()
+
+
+def inspect_digital_signatures(pdf_bytes: bytes) -> list[dict]:
+    """Detect PDF /Sig widgets and report signer name, reason, date, and ByteRange coverage."""
+    file_len = len(pdf_bytes)
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        sigs: list[dict] = []
+        for pno, page in enumerate(doc):
+            for w in page.widgets() or []:
+                if w.field_type != pymupdf.PDF_WIDGET_TYPE_SIGNATURE:
+                    continue
+                entry: dict = {
+                    "page_idx": pno,
+                    "field_name": str(w.field_name or ""),
+                    "signed": False,
+                    "signer": "",
+                    "reason": "",
+                    "date": "",
+                    "byte_range": None,
+                    "covers_full_file": False,
+                }
+                try:
+                    vk, vv = doc.xref_get_key(w.xref, "V")
+                    if vk == "xref" and vv:
+                        sig_xref = int(vv.split()[0])
+                        entry["signed"] = True
+                        for sk, out_k in (("Name", "signer"), ("Reason", "reason"), ("M", "date")):
+                            tk, tv = doc.xref_get_key(sig_xref, sk)
+                            if tk == "string" and tv:
+                                entry[out_k] = str(tv)
+                        bk, bv = doc.xref_get_key(sig_xref, "ByteRange")
+                        if bk == "array" and bv:
+                            nums = [int(n) for n in re.findall(r"-?\d+", bv)]
+                            if len(nums) == 4:
+                                entry["byte_range"] = nums
+                                entry["covers_full_file"] = (nums[2] + nums[3]) == file_len
+                except Exception:
+                    pass
+                sigs.append(entry)
+        return sigs
+    finally:
+        doc.close()

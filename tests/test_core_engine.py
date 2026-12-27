@@ -1854,6 +1854,37 @@ def test_search_and_redact_pdf_removes_plain_and_regex_matches():
         d2.close()
 
 
+def test_inspect_digital_signatures_detects_unsigned_and_signed_fields():
+    import pymupdf
+    from app.core.document_ops import add_form_field, inspect_digital_signatures
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = add_form_field(create_sample_pdf_bytes(), 0, "signature", "ApprovalSig", (40, 40, 200, 90))
+    sigs = inspect_digital_signatures(raw)
+    assert len(sigs) == 1
+    assert sigs[0]["field_name"] == "ApprovalSig"
+    assert sigs[0]["signed"] is False
+
+    d = pymupdf.open(stream=raw, filetype="pdf")
+    try:
+        w = next(d[0].widgets())
+        sig_xref = d.get_new_xref()
+        d.update_object(
+            sig_xref,
+            "<</Type/Sig/Filter/Adobe.PPKLite/Name(Ada Lovelace)/Reason(Approved)/M(D:20261227)/ByteRange[0 10 20 30]>>",
+        )
+        d.xref_set_key(w.xref, "V", f"{sig_xref} 0 R")
+        signed_bytes = d.tobytes()
+    finally:
+        d.close()
+
+    sigs2 = inspect_digital_signatures(signed_bytes)
+    assert sigs2[0]["signed"] is True
+    assert sigs2[0]["signer"] == "Ada Lovelace"
+    assert sigs2[0]["reason"] == "Approved"
+    assert sigs2[0]["byte_range"] == [0, 10, 20, 30]
+
+
 
 
 
