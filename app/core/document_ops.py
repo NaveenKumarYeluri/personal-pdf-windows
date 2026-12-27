@@ -1465,3 +1465,52 @@ def inspect_digital_signatures(pdf_bytes: bytes) -> list[dict]:
         return sigs
     finally:
         doc.close()
+
+
+def is_pkcs12_signing_available() -> bool:
+    """Return True if optional local PKCS#12 signing backend (pyhanko) is installed."""
+    import importlib.util
+
+    return importlib.util.find_spec("pyhanko") is not None
+
+
+def sign_pdf_pkcs12(
+    pdf_bytes: bytes,
+    pfx_bytes: bytes,
+    password: str,
+    *,
+    field_name: str = "Signature1",
+    reason: str = "",
+) -> bytes:
+    """Sign pdf_bytes offline using a local PKCS#12 (.pfx/.p12) certificate via optional pyhanko."""
+    if not isinstance(pfx_bytes, (bytes, bytearray)) or not pfx_bytes:
+        raise ValueError("PKCS#12 certificate bytes cannot be empty.")
+    if not isinstance(password, str):
+        raise ValueError("Certificate password must be a string.")
+    if not is_pkcs12_signing_available():
+        raise RuntimeError(
+            "Local PKCS#12 signing requires optional package 'pyhanko' (pip install pyhanko)."
+        )
+    import io
+
+    from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
+    from pyhanko.sign import signers
+
+    with tempfile.NamedTemporaryFile(suffix=".pfx", delete=False) as tf:
+        tf.write(bytes(pfx_bytes))
+        pfx_path = tf.name
+    try:
+        signer = signers.SimpleSigner.load_pkcs12(
+            pfx_file=pfx_path,
+            passphrase=password.encode("utf-8"),
+        )
+        writer = IncrementalPdfFileWriter(io.BytesIO(pdf_bytes))
+        meta = signers.PdfSignatureMetadata(field_name=field_name or "Signature1", reason=reason or None)
+        out = signers.sign_pdf(writer, meta, signer=signer)
+        return out.getvalue()
+    finally:
+        try:
+            if os.path.exists(pfx_path):
+                os.remove(pfx_path)
+        except OSError:
+            pass

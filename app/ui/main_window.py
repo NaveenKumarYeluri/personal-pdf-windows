@@ -58,6 +58,7 @@ from app.core.document_ops import (
     get_metadata,
     import_form_data,
     inspect_digital_signatures,
+    is_pkcs12_signing_available,
     merge_pdfs,
     optimize_pdf,
     organize_pages,
@@ -67,6 +68,7 @@ from app.core.document_ops import (
     search_and_redact_pdf,
     set_page_box,
     set_toc_entries,
+    sign_pdf_pkcs12,
     split_pdf_by_ranges,
     split_pdf_every_n,
     update_metadata,
@@ -3284,6 +3286,7 @@ class MainWindow(QMainWindow):
             ("Sanitize Document...", "Security", self.open_sanitize_dialog),
             ("Search & Redact...", "Security", self.open_search_redact_dialog),
             ("Inspect Digital Signatures", "Security", self.open_signatures_inspector),
+            ("Sign with PKCS#12 Certificate (.pfx)...", "Security", self.open_sign_pkcs12_dialog),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
             ("Edit Bookmarks / Outline Tree...", "Outline", self.open_outline_editor_dialog),
             ("Crop Pages...", "Pages", self.open_crop_pages_dialog),
@@ -3480,6 +3483,36 @@ class MainWindow(QMainWindow):
             self.status_bar.showMessage(
                 f"Optimized PDF: {len(cur_bytes):,} → {len(dlg.optimized_bytes):,} bytes"
             )
+
+    def open_sign_pkcs12_dialog(self) -> None:
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Sign PDF", "Please open a PDF document first.")
+            return
+        if not is_pkcs12_signing_available():
+            QMessageBox.information(
+                self,
+                "Sign PDF (PKCS#12)",
+                "Local PKCS#12 signing requires optional package 'pyhanko'.\nInstall it locally with: pip install pyhanko",
+            )
+            return
+        pfx_path, _ = QFileDialog.getOpenFileName(
+            self, "Select PKCS#12 Certificate", "", "Certificates (*.pfx *.p12)"
+        )
+        if not pfx_path:
+            return
+        pw, ok = QInputDialog.getText(self, "Certificate Password", "Enter password:", echo=QLineEdit_Password())
+        if not ok:
+            return
+        with open(pfx_path, "rb") as f:
+            pfx_bytes = f.read()
+        try:
+            signed = sign_pdf_pkcs12(tab.engine.build_final_pdf_bytes(), pfx_bytes, pw)
+        except Exception as err:
+            QMessageBox.critical(self, "Sign PDF", f"Could not sign document:\n{err}")
+            return
+        self._replace_tab_document(tab, signed)
+        self.status_bar.showMessage("Signed PDF with local PKCS#12 certificate")
 
     def open_signatures_inspector(self) -> None:
         tab = self.current_tab()
