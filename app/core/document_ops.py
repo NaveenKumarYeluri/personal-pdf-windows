@@ -1021,7 +1021,9 @@ def resize_pages(
 
 def impose_pages(pdf_bytes: bytes, mode: str = "none") -> bytes:
     """Arrange PDF pages into 2-up, 4-up, or folded booklet imposition sheets."""
-    norm = (mode or "none").strip().lower() if isinstance(mode, str) else "none"
+    if not isinstance(mode, str):
+        raise ValueError(f"Unsupported imposition mode: {mode!r}. Use 'none', '2up', '4up', or 'booklet'.")
+    norm = mode.strip().lower()
     if norm in ("none", "1up", ""):
         return pdf_bytes
     if norm not in ("2up", "4up", "booklet"):

@@ -1767,6 +1767,16 @@ def test_get_page_boxes_guards_invalid_page_idx():
         assert get_page_boxes(raw, bad) == base  # type: ignore[arg-type]
 
 
+def test_impose_pages_rejects_non_string_mode():
+    from app.core.document_ops import impose_pages
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    for bad in (None, 123, ["2up"]):
+        with pytest.raises(ValueError, match="Unsupported imposition mode"):
+            impose_pages(raw, bad)  # type: ignore[arg-type]
+
+
 
 
 
