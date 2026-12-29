@@ -1859,7 +1859,9 @@ def export_measurements_csv(items: list) -> str:
         else:
             val = measure_distance(pts[0], pts[1], sc) if len(pts) >= 2 else 0.0
             u_str = unit
-        writer.writerow([int(getattr(it, "page_idx", 0)) + 1, kind, str(getattr(it, "label", "")), f"{val:.4f}", u_str])
+        raw_pidx = getattr(it, "page_idx", 0)
+        safe_pidx = 0 if isinstance(raw_pidx, bool) or not isinstance(raw_pidx, int) else max(0, raw_pidx)
+        writer.writerow([safe_pidx + 1, kind, str(getattr(it, "label", "")), f"{val:.4f}", u_str])
     return buf.getvalue()
 
 
@@ -1958,12 +1960,18 @@ def extract_embedded_images(pdf_bytes: bytes, *, as_png: bool = False) -> list[t
                     continue
                 seen.add(xref)
                 if as_png:
-                    pix = pymupdf.Pixmap(doc, xref)
-                    if pix.n - pix.alpha > 3:
-                        pix = pymupdf.Pixmap(pymupdf.csRGB, pix)
-                    results.append((f"image_{idx:03d}.png", pix.tobytes("png")))
+                    try:
+                        pix = pymupdf.Pixmap(doc, xref)
+                        if pix.n - pix.alpha > 3:
+                            pix = pymupdf.Pixmap(pymupdf.csRGB, pix)
+                        results.append((f"image_{idx:03d}.png", pix.tobytes("png")))
+                    except Exception:
+                        continue
                 else:
-                    img_d = doc.extract_image(xref)
+                    try:
+                        img_d = doc.extract_image(xref)
+                    except Exception:
+                        continue
                     if not img_d or not img_d.get("image"):
                         continue
                     ext = str(img_d.get("ext") or "bin").lower()
@@ -2120,7 +2128,7 @@ def export_annotations_summary(pdf_bytes: bytes, *, fmt: str = "json") -> str | 
         lines = ["# Annotations Summary", ""]
         for rec in records:
             author = f" ({rec['author']})" if rec["author"] else ""
-            body = rec["content"].replace("\r\n", "\n").replace("\n", " ") or "(no text)"
+            body = re.sub(r"\s+", " ", rec["content"]).strip() or "(no text)"
             lines.append(f"- **Page {rec['page']} — {rec['type']}{author}:** {body}")
         return "\n".join(lines) + "\n"
     buf = io.StringIO()
@@ -2139,8 +2147,14 @@ def export_toc_json(pdf_bytes: bytes) -> str:
     try:
         entries = []
         for item in doc.get_toc(simple=True) or []:
-            if len(item) >= 3:
-                entries.append({"level": int(item[0]), "title": str(item[1] or ""), "page": int(item[2])})
+            if not isinstance(item, (list, tuple)) or len(item) < 3:
+                continue
+            try:
+                lvl = int(item[0])
+                pg = int(item[2])
+            except (TypeError, ValueError):
+                continue
+            entries.append({"level": max(1, lvl), "title": str(item[1] or ""), "page": max(1, pg)})
         return json.dumps(entries, indent=2)
     finally:
         doc.close()
@@ -2151,14 +2165,20 @@ def export_toc_markdown(pdf_bytes: bytes) -> str:
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     try:
         toc = doc.get_toc(simple=True) or []
-        if not toc:
-            return "# Bookmarks\n\nNo bookmarks found.\n"
         lines = ["# Bookmarks", ""]
         for item in toc:
-            if len(item) >= 3:
+            if not isinstance(item, (list, tuple)) or len(item) < 3:
+                continue
+            try:
                 lvl = max(1, int(item[0]))
-                indent = "  " * (lvl - 1)
-                lines.append(f"{indent}- {item[1]} (p.{int(item[2])})")
+                pg = max(1, int(item[2]))
+            except (TypeError, ValueError):
+                continue
+            title = re.sub(r"\s+", " ", str(item[1] or "")).strip()
+            indent = "  " * (lvl - 1)
+            lines.append(f"{indent}- {title} (p.{pg})")
+        if len(lines) == 2:
+            return "# Bookmarks\n\nNo bookmarks found.\n"
         return "\n".join(lines) + "\n"
     finally:
         doc.close()
@@ -2174,14 +2194,22 @@ def import_toc_json(pdf_bytes: bytes, json_text: str) -> bytes:
     if not isinstance(data, list):
         raise ValueError("TOC JSON must be a list of {level, title, page} objects.")
     entries: list[list] = []
+    prev_lvl = 0
     for item in data:
         if not isinstance(item, dict):
             continue
-        lvl = item.get("level", 1)
-        page = item.get("page", 1)
-        if isinstance(lvl, bool) or isinstance(page, bool):
+        raw_lvl = item.get("level", 1)
+        raw_page = item.get("page", 1)
+        if isinstance(raw_lvl, bool) or isinstance(raw_page, bool):
             continue
-        entries.append([max(1, int(lvl)), str(item.get("title") or ""), max(1, int(page))])
+        try:
+            lvl = max(1, int(raw_lvl))
+            page = max(1, int(raw_page))
+        except (TypeError, ValueError):
+            continue
+        safe_lvl = 1 if prev_lvl == 0 else min(lvl, prev_lvl + 1)
+        entries.append([safe_lvl, str(item.get("title") or ""), page])
+        prev_lvl = safe_lvl
     return set_toc_entries(pdf_bytes, entries)
 
 
@@ -2262,9 +2290,9 @@ def list_redaction_hits(
             if not is_regex:
                 quads = page.search_for(pattern, flags=pymupdf.TEXT_PRESERVE_WHITESPACE)
                 for r in quads or []:
-                    snippet = page.get_text("text", clip=r).strip()
-                    if not case_sensitive or pattern in page.get_text("text", clip=r):
-                        hits.append({"page_idx": pno, "rect": tuple(float(v) for v in r), "text": snippet})
+                    raw_snip = page.get_text("text", clip=r)
+                    if not case_sensitive or pattern in raw_snip:
+                        hits.append({"page_idx": pno, "rect": tuple(float(v) for v in r), "text": raw_snip.strip()})
             else:
                 words_by_line: dict[tuple[int, int], list[tuple]] = {}
                 for w in page.get_text("words") or []:
