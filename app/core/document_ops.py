@@ -2018,19 +2018,38 @@ def add_link(
     target_page_idx: int | None = None,
 ) -> bytes:
     """Add an external URI or internal GoTo link annotation to page_idx."""
-    if not uri and target_page_idx is None:
+    has_uri = uri is not None
+    if has_uri and target_page_idx is not None:
+        raise ValueError("Specify either 'uri' or 'target_page_idx', not both.")
+    if not has_uri and target_page_idx is None:
         raise ValueError("Specify either 'uri' or 'target_page_idx'.")
+    clean_uri = ""
+    if has_uri:
+        if not isinstance(uri, str) or not uri.strip():
+            raise ValueError("Link uri must be a non-empty string.")
+        clean_uri = uri.strip()
     if not isinstance(rect, (tuple, list)) or len(rect) != 4:
         raise ValueError("Link rect must contain 4 finite numbers.")
-    coords = [float(v) for v in rect]
-    if any(isinstance(v, bool) for v in rect) or any(not math.isfinite(c) for c in coords):
-        raise ValueError("Link rect must contain 4 finite numbers.")
+    coords: list[float] = []
+    for v in rect:
+        if isinstance(v, bool):
+            raise ValueError("Link rect must contain 4 finite numbers.")
+        try:
+            fv = float(v)
+        except (TypeError, ValueError) as err:
+            raise ValueError("Link rect must contain 4 finite numbers.") from err
+        if not math.isfinite(fv):
+            raise ValueError("Link rect must contain 4 finite numbers.")
+        coords.append(fv)
+    l_rect = pymupdf.Rect(coords[0], coords[1], coords[2], coords[3])
+    if l_rect.width <= 0.0 or l_rect.height <= 0.0:
+        raise ValueError("Link rect must have positive width and height.")
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     try:
         if isinstance(page_idx, bool) or not isinstance(page_idx, int) or not (0 <= page_idx < len(doc)):
             raise ValueError(f"Page index {page_idx!r} out of range.")
-        if uri:
-            lk = {"kind": pymupdf.LINK_URI, "from": pymupdf.Rect(*coords), "uri": str(uri)}
+        if has_uri:
+            lk = {"kind": pymupdf.LINK_URI, "from": l_rect, "uri": clean_uri}
         else:
             if (
                 isinstance(target_page_idx, bool)
@@ -2038,7 +2057,7 @@ def add_link(
                 or not (0 <= target_page_idx < len(doc))
             ):
                 raise ValueError(f"Target page index {target_page_idx!r} out of range.")
-            lk = {"kind": pymupdf.LINK_GOTO, "from": pymupdf.Rect(*coords), "page": target_page_idx, "to": pymupdf.Point(0, 0)}
+            lk = {"kind": pymupdf.LINK_GOTO, "from": l_rect, "page": target_page_idx, "to": pymupdf.Point(0, 0)}
         doc[page_idx].insert_link(lk)
         return doc.tobytes(deflate=True, garbage=3)
     finally:
