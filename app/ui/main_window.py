@@ -98,6 +98,7 @@ from app.ui.dialogs import (
     CropPagesDialog,
     FindReplaceDialog,
     FormFieldPropertiesDialog,
+    MeasurementsDialog,
     MergeDialog,
     MetadataDialog,
     OptimizeDialog,
@@ -3299,6 +3300,7 @@ class MainWindow(QMainWindow):
             ("Security & Permissions Inspector", "Security", self.open_security_inspector),
             ("Compare with Another PDF...", "Compare", self.open_compare_pdfs_dialog),
             ("Run Local OCR (Tesseract)", "OCR", self.run_local_ocr),
+            ("Calibrated Measurements...", "Tools", self.open_measurements_dialog),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
             ("Edit Bookmarks / Outline Tree...", "Outline", self.open_outline_editor_dialog),
             ("Crop Pages...", "Pages", self.open_crop_pages_dialog),
@@ -3495,6 +3497,10 @@ class MainWindow(QMainWindow):
             self.status_bar.showMessage(
                 f"Optimized PDF: {len(cur_bytes):,} → {len(dlg.optimized_bytes):,} bytes"
             )
+
+    def open_measurements_dialog(self) -> None:
+        dlg = MeasurementsDialog(parent=self)
+        dlg.exec()
 
     def run_local_ocr(self) -> None:
         tab = self.current_tab()

@@ -3666,3 +3666,89 @@ class SignaturesDialog(QDialog):
         if it is not None and it.flags() != Qt.NoItemFlags:
             self.jump_page_idx = int(it.data(Qt.UserRole))
         self.accept()
+
+
+class MeasurementsDialog(QDialog):
+    """Manage calibrated 2D measurements and export them as CSV."""
+
+    _SCALE_PRESETS: tuple[tuple[str, float, str], ...] = (
+        ("1 in = 1 in (72 pt/in)", 1.0 / 72.0, "in"),
+        ("1 in = 10 ft", 10.0 / 72.0, "ft"),
+        ("1 in = 1 m", 1.0 / 72.0, "m"),
+        ("1 pt = 1 pt", 1.0, "pt"),
+    )
+
+    def __init__(self, items: list | None = None, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Calibrated Measurements")
+        self.resize(520, 320)
+        self.items: list = list(items or [])
+        root = QVBoxLayout(self)
+
+        top = QHBoxLayout()
+        self.scale_combo = QComboBox()
+        for label, _sc, _unit in self._SCALE_PRESETS:
+            self.scale_combo.addItem(label)
+        self.btn_remove = QPushButton("Remove Selected")
+        self.btn_remove.clicked.connect(self._remove_selected)
+        self.btn_export = QPushButton("Export CSV...")
+        self.btn_export.clicked.connect(self._export_csv)
+        top.addWidget(QLabel("Scale:"))
+        top.addWidget(self.scale_combo, stretch=1)
+        top.addWidget(self.btn_remove)
+        top.addWidget(self.btn_export)
+        root.addLayout(top)
+
+        self.meas_list = QListWidget()
+        root.addWidget(self.meas_list, stretch=1)
+        self.lbl_count = QLabel()
+        self.lbl_count.setStyleSheet("font-size: 11px; color: #64748b;")
+        root.addWidget(self.lbl_count)
+        root.addWidget(_make_ok_cancel_buttons(self.accept, self.reject, "Close"))
+        self._refresh()
+
+    def current_scale(self) -> tuple[float, str]:
+        idx = max(0, min(len(self._SCALE_PRESETS) - 1, self.scale_combo.currentIndex()))
+        _lbl, sc, unit = self._SCALE_PRESETS[idx]
+        return sc, unit
+
+    def _refresh(self) -> None:
+        from app.core.document_ops import measure_distance, measure_polygon_area, measure_polyline_perimeter
+
+        self.meas_list.clear()
+        for it in self.items:
+            sc = float(getattr(it, "scale_units_per_pt", 1.0 / 72.0))
+            pts = list(getattr(it, "points", []) or [])
+            kind = str(getattr(it, "kind", "distance"))
+            unit = str(getattr(it, "unit", "in"))
+            if kind == "area":
+                val = measure_polygon_area(pts, sc)
+                u_str = f"{unit}²"
+            elif kind == "perimeter":
+                val = measure_polyline_perimeter(pts, sc, closed=True)
+                u_str = unit
+            else:
+                val = measure_distance(pts[0], pts[1], sc) if len(pts) >= 2 else 0.0
+                u_str = unit
+            lbl = str(getattr(it, "label", "") or kind.title())
+            self.meas_list.addItem(f"p.{int(getattr(it, 'page_idx', 0)) + 1} • {lbl}: {val:.2f} {u_str}")
+        self.lbl_count.setText(f"{len(self.items)} measurement(s)")
+        self.btn_remove.setEnabled(bool(self.items))
+
+    def _remove_selected(self) -> None:
+        row = self.meas_list.currentRow()
+        if 0 <= row < len(self.items):
+            self.items.pop(row)
+            self._refresh()
+
+    def csv_text(self) -> str:
+        from app.core.document_ops import export_measurements_csv
+
+        return export_measurements_csv(self.items)
+
+    def _export_csv(self) -> None:
+        path, _ = QFileDialog.getSaveFileName(self, "Export Measurements CSV", "measurements.csv", "CSV Files (*.csv)")
+        if not path:
+            return
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            f.write(self.csv_text())

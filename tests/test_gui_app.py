@@ -7784,6 +7784,28 @@ def test_signatures_dialog_lists_fields_and_jumps(qtbot):
     assert dlg.jump_page_idx == 1
 
 
+def test_measurements_dialog_lists_removes_and_exports_csv(qtbot):
+    from app.core.models import MeasurementItem
+    from app.ui.dialogs import MeasurementsDialog
+
+    item = MeasurementItem(
+        page_idx=0,
+        kind="distance",
+        points=[(0, 0), (72, 0)],
+        scale_units_per_pt=10.0 / 72.0,
+        unit="ft",
+        label="Span",
+    )
+    dlg = MeasurementsDialog([item])
+    qtbot.addWidget(dlg)
+    assert dlg.lbl_count.text() == "1 measurement(s)"
+    assert "Span: 10.00 ft" in dlg.meas_list.item(0).text()
+    assert "1,distance,Span,10.0000,ft" in dlg.csv_text()
+    dlg.meas_list.setCurrentRow(0)
+    dlg.btn_remove.click()
+    assert dlg.lbl_count.text() == "0 measurement(s)"
+
+
 
 
 
