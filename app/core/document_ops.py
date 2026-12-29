@@ -1542,6 +1542,19 @@ def inspect_security(pdf_bytes: bytes, password: str | None = None) -> dict:
             if doc.authenticate(password):
                 needs_pw = False
         perms = int(doc.permissions or 0)
+        if is_enc:
+            try:
+                ek, ev = doc.xref_get_key(-1, "Encrypt")
+                if ek == "xref" and ev:
+                    pk, pv = doc.xref_get_key(int(ev.split()[0]), "P")
+                    if pk == "int":
+                        perms = int(pv)
+                elif ek == "dict" and ev:
+                    pm = re.search(r"/P\s+(-?\d+)", ev)
+                    if pm:
+                        perms = int(pm.group(1))
+            except Exception:
+                pass
         return {
             "is_encrypted": is_enc,
             "needs_pass": needs_pw,

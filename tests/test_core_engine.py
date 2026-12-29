@@ -1914,6 +1914,7 @@ def test_inspect_security_and_unlock_pdf_roundtrip():
     assert info_auth["needs_pass"] is False
     assert info_auth["is_encrypted"] is True
     assert info_auth["allow_print"] is True
+    assert info_auth["allow_copy"] is False
 
     with pytest.raises(ValueError, match="Incorrect password"):
         unlock_pdf(enc, "wrong")
