@@ -473,4 +473,12 @@ def execute_tool(name: str, arguments: dict | None = None) -> dict:
         if props.get(req, {}).get("type") == "string":
             if not isinstance(args[req], str) or not args[req].strip():
                 raise ValueError(f"Argument '{req}' for tool '{name}' must be a non-empty string.")
+    for key, val in args.items():
+        if val is None or key not in props:
+            continue
+        expected = props[key].get("type")
+        if expected == "boolean" and not isinstance(val, bool):
+            raise ValueError(f"Argument '{key}' for tool '{name}' must be a boolean.")
+        if expected == "integer" and (isinstance(val, bool) or not isinstance(val, int)):
+            raise ValueError(f"Argument '{key}' for tool '{name}' must be an integer.")
     return spec.handler(args)
