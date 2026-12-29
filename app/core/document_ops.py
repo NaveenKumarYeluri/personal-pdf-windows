@@ -2575,3 +2575,54 @@ def compute_document_stats(pdf_bytes: bytes) -> dict:
         "fonts": len(fonts),
         "images": len(images),
     }
+
+
+def stamp_pages_text(
+    pdf_bytes: bytes,
+    text: str,
+    *,
+    position: str = "top-right",
+    font_size: float = 10.0,
+    color_hex: str = "#334155",
+    page_indices: list[int] | None = None,
+    margin: float = 24.0,
+) -> bytes:
+    """Stamp text labels at a page corner/margin position on selected pages."""
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("Stamp text cannot be empty.")
+    pos_key = (position or "top-right").strip().lower() if isinstance(position, str) else ""
+    valid_positions = ("top-left", "top-right", "bottom-left", "bottom-right")
+    if pos_key not in valid_positions:
+        raise ValueError(f"Unsupported stamp position: {position!r}. Use {', '.join(valid_positions)}.")
+    if isinstance(font_size, bool) or not isinstance(font_size, (int, float)) or not math.isfinite(float(font_size)) or float(font_size) <= 0:
+        raise ValueError("Stamp font_size must be a positive finite number.")
+    if isinstance(margin, bool) or not isinstance(margin, (int, float)) or not math.isfinite(float(margin)) or float(margin) < 0:
+        raise ValueError("Stamp margin must be a non-negative finite number.")
+    rgb = _hex_to_rgb01(color_hex)
+    fs = float(font_size)
+    m = float(margin)
+    clean_text = text.strip()
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        targets = (
+            [i for i in page_indices if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(doc)]
+            if page_indices is not None
+            else list(range(len(doc)))
+        )
+        for idx in targets:
+            page = doc[idx]
+            r = page.rect
+            rendered = clean_text.replace("{page}", str(idx + 1)).replace("{total}", str(len(doc)))
+            tw = pymupdf.get_text_length(rendered, fontname="helv", fontsize=fs)
+            if pos_key == "top-left":
+                x, y = m, m + fs
+            elif pos_key == "top-right":
+                x, y = max(m, r.width - m - tw), m + fs
+            elif pos_key == "bottom-left":
+                x, y = m, max(fs, r.height - m)
+            else:  # bottom-right
+                x, y = max(m, r.width - m - tw), max(fs, r.height - m)
+            page.insert_text(pymupdf.Point(x, y), rendered, fontsize=fs, fontname="helv", color=rgb)
+        return doc.tobytes(deflate=True, garbage=3)
+    finally:
+        doc.close()

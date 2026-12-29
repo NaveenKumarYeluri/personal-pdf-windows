@@ -2773,3 +2773,20 @@ def test_compute_document_stats_counts_text_and_resources():
     assert st["annotations"] == 1
     assert st["fonts"] >= 1
     assert st["reading_time_minutes"] > 0
+
+
+def test_stamp_pages_text_positions_and_tokens():
+    import pymupdf
+    from app.core.document_ops import stamp_pages_text
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    out = stamp_pages_text(raw, "DRAFT {page}/{total}", position="bottom-right", page_indices=[0])
+    d = pymupdf.open(stream=out, filetype="pdf")
+    try:
+        assert "DRAFT 1/2" in d[0].get_text("text")
+        assert "DRAFT 2/2" not in d[1].get_text("text")
+    finally:
+        d.close()
+    with pytest.raises(ValueError, match="Unsupported stamp position"):
+        stamp_pages_text(raw, "X", position="middle")
