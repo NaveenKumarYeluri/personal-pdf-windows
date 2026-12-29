@@ -2717,3 +2717,38 @@ def test_interleave_pdfs_normal_and_reverse_even():
         assert [p.get_text("text").strip() for p in d] == ["P1", "P2", "P3", "P4"]
     finally:
         d.close()
+
+
+def test_detect_and_remove_blank_pages_preserves_single_page():
+    import pymupdf
+    from app.core.document_ops import detect_blank_pages, remove_blank_pages
+
+    d = pymupdf.open()
+    try:
+        d.new_page().insert_text((50, 60), "Content Page")
+        d.new_page()  # blank
+        d.new_page().insert_text((50, 60), "Last Page")
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    assert detect_blank_pages(raw) == [1]
+    cleaned, removed = remove_blank_pages(raw)
+    assert removed == 1
+    assert detect_blank_pages(cleaned) == []
+
+    # Single-page invariant: all-blank 2-page PDF keeps 1 page
+    d2 = pymupdf.open()
+    try:
+        d2.new_page()
+        d2.new_page()
+        all_blank = d2.tobytes()
+    finally:
+        d2.close()
+    kept, rem2 = remove_blank_pages(all_blank)
+    assert rem2 == 1
+    d3 = pymupdf.open(stream=kept, filetype="pdf")
+    try:
+        assert len(d3) == 1
+    finally:
+        d3.close()

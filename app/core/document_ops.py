@@ -2493,3 +2493,52 @@ def interleave_pdfs(
         out.close()
         doc_b.close()
         doc_a.close()
+
+
+def detect_blank_pages(pdf_bytes: bytes, *, ink_threshold: float = 0.002) -> list[int]:
+    """Return 0-based indices of pages with no selectable text and negligible non-white pixels."""
+    import numpy as np
+
+    if isinstance(ink_threshold, bool) or not isinstance(ink_threshold, (int, float)) or not math.isfinite(float(ink_threshold)):
+        raise ValueError("ink_threshold must be a finite number in [0, 1].")
+    thr = max(0.0, min(1.0, float(ink_threshold)))
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        blanks: list[int] = []
+        for idx, page in enumerate(doc):
+            if page.get_text("text").strip():
+                continue
+            pix = page.get_pixmap(dpi=36, colorspace=pymupdf.csGRAY, alpha=False)
+            arr = np.frombuffer(pix.samples, dtype=np.uint8)
+            if arr.size == 0:
+                blanks.append(idx)
+                continue
+            ink_ratio = float(np.mean(arr < 245))
+            if ink_ratio <= thr:
+                blanks.append(idx)
+        return blanks
+    finally:
+        doc.close()
+
+
+def remove_blank_pages(pdf_bytes: bytes, *, ink_threshold: float = 0.002) -> tuple[bytes, int]:
+    """Remove detected blank pages while preserving at least one page (single-page invariant)."""
+    blanks = detect_blank_pages(pdf_bytes, ink_threshold=ink_threshold)
+    if not blanks:
+        return pdf_bytes, 0
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        total = len(doc)
+        if total <= 1:
+            return pdf_bytes, 0
+        blank_set = set(blanks)
+        if len(blank_set) >= total:
+            # Never delete the last remaining page
+            blank_set.discard(min(blank_set))
+        keep_ops = [PageOp(original_index=i) for i in range(total) if i not in blank_set]
+        removed = total - len(keep_ops)
+    finally:
+        doc.close()
+    if removed == 0:
+        return pdf_bytes, 0
+    return organize_pages(pdf_bytes, keep_ops), removed
