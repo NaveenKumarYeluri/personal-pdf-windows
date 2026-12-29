@@ -7770,6 +7770,20 @@ def test_security_dialog_displays_and_unlocks_pdf(qtbot):
     assert inspect_security(dlg.unlocked_bytes)["is_encrypted"] is False
 
 
+def test_signatures_dialog_lists_fields_and_jumps(qtbot):
+    from app.core.document_ops import add_form_field
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import SignaturesDialog
+
+    raw = add_form_field(create_sample_pdf_bytes(), 1, "signature", "ManagerSig", (40, 40, 200, 90))
+    dlg = SignaturesDialog(raw)
+    qtbot.addWidget(dlg)
+    assert dlg.lbl_count.text() == "1 signature field(s)"
+    assert "ManagerSig" in dlg.sig_list.item(0).text()
+    dlg._on_jump()
+    assert dlg.jump_page_idx == 1
+
+
 
 
 

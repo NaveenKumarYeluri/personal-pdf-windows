@@ -3624,3 +3624,45 @@ class SecurityDialog(QDialog):
         self.lbl_enc.setText("No (unlocked)")
         self.btn_unlock.setEnabled(False)
         self.pw_input.setEnabled(False)
+
+
+class SignaturesDialog(QDialog):
+    """Inspect all digital signature (/Sig) fields with details and jump-to-page navigation."""
+
+    def __init__(self, pdf_bytes: bytes, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Digital Signatures")
+        self.resize(540, 320)
+        from app.core.document_ops import inspect_digital_signatures
+
+        self._sigs = inspect_digital_signatures(pdf_bytes)
+        self.jump_page_idx: int | None = None
+        root = QVBoxLayout(self)
+
+        self.sig_list = QListWidget()
+        for s in self._sigs:
+            state = "Signed" if s["signed"] else "Unsigned"
+            cov = " • Full file covered" if s["covers_full_file"] else ""
+            signer = f" • {s['signer']}" if s["signer"] else ""
+            reason = f" • {s['reason']}" if s["reason"] else ""
+            it = QListWidgetItem(f"{s['field_name']} (p.{s['page_idx'] + 1}) — {state}{signer}{reason}{cov}")
+            it.setData(Qt.UserRole, s["page_idx"])
+            self.sig_list.addItem(it)
+        if not self._sigs:
+            empty = QListWidgetItem("No digital signature fields found")
+            empty.setFlags(Qt.NoItemFlags)
+            self.sig_list.addItem(empty)
+        else:
+            self.sig_list.setCurrentRow(0)
+        root.addWidget(self.sig_list, stretch=1)
+
+        self.lbl_count = QLabel(f"{len(self._sigs)} signature field(s)")
+        self.lbl_count.setStyleSheet("font-size: 11px; color: #64748b;")
+        root.addWidget(self.lbl_count)
+        root.addWidget(_make_ok_cancel_buttons(self._on_jump, self.reject, "Jump to Page"))
+
+    def _on_jump(self) -> None:
+        it = self.sig_list.currentItem()
+        if it is not None and it.flags() != Qt.NoItemFlags:
+            self.jump_page_idx = int(it.data(Qt.UserRole))
+        self.accept()

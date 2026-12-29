@@ -111,6 +111,7 @@ from app.ui.dialogs import (
     SearchRedactDialog,
     SecurityDialog,
     SignatureDialog,
+    SignaturesDialog,
     SplitDialog,
     WatermarkDialog,
     WordFlowDialog,
@@ -3574,16 +3575,9 @@ class MainWindow(QMainWindow):
         if not tab:
             QMessageBox.information(self, "Digital Signatures", "Please open a PDF document first.")
             return
-        sigs = inspect_digital_signatures(tab.engine.build_final_pdf_bytes())
-        if not sigs:
-            QMessageBox.information(self, "Digital Signatures", "No digital signature fields found in this document.")
-            return
-        lines = []
-        for s in sigs:
-            st = "Signed" if s["signed"] else "Unsigned"
-            cov = " (covers full file)" if s["covers_full_file"] else ""
-            lines.append(f"• {s['field_name']} (p.{s['page_idx'] + 1}): {st}{cov} {s['signer']} {s['date']}".strip())
-        QMessageBox.information(self, "Digital Signatures", "\n".join(lines))
+        dlg = SignaturesDialog(tab.engine.build_final_pdf_bytes(), self)
+        if dlg.exec() and dlg.jump_page_idx is not None:
+            self.go_to_page(dlg.jump_page_idx)
 
     def open_search_redact_dialog(self) -> None:
         tab = self.current_tab()
