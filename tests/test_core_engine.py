@@ -2084,6 +2084,17 @@ def test_compare_pdfs_guards_non_bytes_and_closes_on_error():
         compare_pdfs(raw, b"not-a-pdf")
 
 
+def test_ocr_pdf_tesseract_reuses_open_doc(monkeypatch):
+    from app.core import document_ops
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    monkeypatch.setattr(document_ops, "is_tesseract_available", lambda: True)
+    called_detect: list[int] = []
+    monkeypatch.setattr(document_ops, "detect_image_only_pages", lambda _b: (called_detect.append(1), [])[1])
+    out, cnt = document_ops.ocr_pdf_tesseract(create_sample_pdf_bytes())
+    assert cnt == 0 and len(out) > 0 and called_detect == []
+
+
 
 
 

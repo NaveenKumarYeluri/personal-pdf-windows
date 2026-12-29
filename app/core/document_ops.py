@@ -1707,7 +1707,11 @@ def ocr_pdf_tesseract(
         targets = (
             [i for i in page_indices if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(doc)]
             if page_indices is not None
-            else detect_image_only_pages(pdf_bytes)
+            else [
+                idx
+                for idx, page in enumerate(doc)
+                if not page.get_text("text").strip() and bool(page.get_images(full=False))
+            ]
         )
         processed = 0
         for idx in targets:
