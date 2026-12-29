@@ -7754,6 +7754,22 @@ def test_compare_dialog_displays_diffs_and_jump_page(qtbot):
     assert dlg.jump_page_idx == 0
 
 
+def test_security_dialog_displays_and_unlocks_pdf(qtbot):
+    from app.core.document_ops import encrypt_pdf_aes256, inspect_security
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import SecurityDialog
+
+    enc = encrypt_pdf_aes256(create_sample_pdf_bytes(), "openme", allow_print=True, allow_copy=False)
+    dlg = SecurityDialog(enc)
+    qtbot.addWidget(dlg)
+    assert dlg.lbl_enc.text() == "Yes"
+    assert dlg.btn_unlock.isEnabled()
+    dlg.pw_input.setText("openme")
+    dlg.btn_unlock.click()
+    assert dlg.unlocked_bytes is not None
+    assert inspect_security(dlg.unlocked_bytes)["is_encrypted"] is False
+
+
 
 
 

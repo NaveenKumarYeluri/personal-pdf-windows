@@ -3575,3 +3575,52 @@ class CompareDialog(QDialog):
         if it is not None:
             self.jump_page_idx = int(it.data(Qt.UserRole))
         self.accept()
+
+
+class SecurityDialog(QDialog):
+    """Display PDF encryption/permission flags and support password-authenticated unlock."""
+
+    def __init__(self, pdf_bytes: bytes, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Security & Permissions")
+        self.resize(420, 260)
+        from app.core.document_ops import inspect_security
+
+        self._pdf_bytes = pdf_bytes
+        self.unlocked_bytes: bytes | None = None
+        info = inspect_security(pdf_bytes)
+        form = QFormLayout(self)
+
+        self.lbl_enc = QLabel("Yes" if info["is_encrypted"] else "No")
+        self.lbl_print = QLabel("Allowed" if info["allow_print"] else "Restricted")
+        self.lbl_copy = QLabel("Allowed" if info["allow_copy"] else "Restricted")
+        self.lbl_modify = QLabel("Allowed" if info["allow_modify"] else "Restricted")
+        self.lbl_annot = QLabel("Allowed" if info["allow_annotate"] else "Restricted")
+        form.addRow("Encrypted:", self.lbl_enc)
+        form.addRow("Printing:", self.lbl_print)
+        form.addRow("Copying Text/Images:", self.lbl_copy)
+        form.addRow("Modifying Document:", self.lbl_modify)
+        form.addRow("Annotations:", self.lbl_annot)
+
+        self.pw_input = QLineEdit()
+        self.pw_input.setEchoMode(QLineEdit.Password)
+        self.pw_input.setPlaceholderText("Password to decrypt...")
+        self.btn_unlock = QPushButton("Unlock PDF")
+        self.btn_unlock.setEnabled(bool(info["is_encrypted"]))
+        self.pw_input.setEnabled(bool(info["is_encrypted"]))
+        self.btn_unlock.clicked.connect(self._on_unlock)
+        form.addRow("Unlock Password:", self.pw_input)
+        form.addRow(self.btn_unlock)
+        form.addRow(_make_ok_cancel_buttons(self.accept, self.reject, "Close"))
+
+    def _on_unlock(self) -> None:
+        from app.core.document_ops import unlock_pdf
+
+        try:
+            self.unlocked_bytes = unlock_pdf(self._pdf_bytes, self.pw_input.text())
+        except ValueError as err:
+            QMessageBox.warning(self, "Unlock PDF", str(err))
+            return
+        self.lbl_enc.setText("No (unlocked)")
+        self.btn_unlock.setEnabled(False)
+        self.pw_input.setEnabled(False)

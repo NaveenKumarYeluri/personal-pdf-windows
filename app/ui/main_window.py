@@ -109,6 +109,7 @@ from app.ui.dialogs import (
     ResizePagesDialog,
     SanitizeDialog,
     SearchRedactDialog,
+    SecurityDialog,
     SignatureDialog,
     SplitDialog,
     WatermarkDialog,
@@ -3533,15 +3534,10 @@ class MainWindow(QMainWindow):
         if not tab:
             QMessageBox.information(self, "Security & Permissions", "Please open a PDF document first.")
             return
-        info = inspect_security(tab.engine.build_final_pdf_bytes())
-        lines = [
-            f"Encrypted: {'Yes' if info['is_encrypted'] else 'No'}",
-            f"Allow Printing: {'Yes' if info['allow_print'] else 'No'}",
-            f"Allow Copying: {'Yes' if info['allow_copy'] else 'No'}",
-            f"Allow Modifying: {'Yes' if info['allow_modify'] else 'No'}",
-            f"Allow Annotating: {'Yes' if info['allow_annotate'] else 'No'}",
-        ]
-        QMessageBox.information(self, "Security & Permissions", "\n".join(lines))
+        dlg = SecurityDialog(tab.engine.build_final_pdf_bytes(), self)
+        if dlg.exec() and dlg.unlocked_bytes is not None:
+            self._replace_tab_document(tab, dlg.unlocked_bytes)
+            self.status_bar.showMessage("Unlocked PDF encryption")
 
     def open_sign_pkcs12_dialog(self) -> None:
         tab = self.current_tab()
