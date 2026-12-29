@@ -1,0 +1,248 @@
+"""Shared headless automation tool registry (zero Qt dependency) for CLI and local MCP."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable
+
+from app.core.document_ops import (
+    compare_pdfs,
+    detect_image_only_pages,
+    extract_clean_text,
+    get_metadata,
+    inspect_digital_signatures,
+    inspect_security,
+    list_attachments,
+    optimize_pdf,
+    sanitize_pdf,
+    search_and_redact_pdf,
+    write_bytes_atomic,
+)
+from app.core.pdf_engine import PDFDocumentEngine
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    """Declarative metadata + callable handler for one local automation tool."""
+
+    name: str
+    description: str
+    input_schema: dict
+    handler: Callable[[dict], dict]
+
+
+def _read_pdf(path: str) -> bytes:
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def _tool_inspect(args: dict) -> dict:
+    raw = _read_pdf(str(args["pdf"]))
+    return {
+        "path": str(args["pdf"]),
+        "metadata": get_metadata(raw),
+        "security": inspect_security(raw),
+        "attachments": len(list_attachments(raw)),
+        "signatures": len(inspect_digital_signatures(raw)),
+        "image_only_pages": detect_image_only_pages(raw),
+    }
+
+
+def _tool_search(args: dict) -> dict:
+    eng = PDFDocumentEngine(_read_pdf(str(args["pdf"])))
+    hits = eng.search_text(str(args["query"]), case_sensitive=bool(args.get("case_sensitive", False)))
+    return {"count": len(hits), "hits": [{"page": h.page_idx + 1, "rect": list(h.rect)} for h in hits]}
+
+
+def _tool_export_text(args: dict) -> dict:
+    return {"text": extract_clean_text(_read_pdf(str(args["pdf"])))}
+
+
+def _tool_security(args: dict) -> dict:
+    return inspect_security(_read_pdf(str(args["pdf"])), password=args.get("password"))
+
+
+def _tool_signatures(args: dict) -> dict:
+    return {"signatures": inspect_digital_signatures(_read_pdf(str(args["pdf"])))}
+
+
+def _tool_compare(args: dict) -> dict:
+    return compare_pdfs(_read_pdf(str(args["pdf_a"])), _read_pdf(str(args["pdf_b"])))
+
+
+def _tool_sanitize(args: dict) -> dict:
+    out, removed = sanitize_pdf(_read_pdf(str(args["pdf"])))
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "removed": removed, "bytes": len(out)}
+
+
+def _tool_optimize(args: dict) -> dict:
+    out, orig_sz, opt_sz = optimize_pdf(
+        _read_pdf(str(args["pdf"])),
+        image_dpi=int(args.get("dpi", 150)),
+        jpeg_quality=int(args.get("quality", 75)),
+    )
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "orig_bytes": orig_sz, "opt_bytes": opt_sz}
+
+
+def _tool_redact(args: dict) -> dict:
+    out, hits = search_and_redact_pdf(
+        _read_pdf(str(args["pdf"])),
+        str(args["pattern"]),
+        is_regex=bool(args.get("is_regex", False)),
+        case_sensitive=bool(args.get("case_sensitive", False)),
+    )
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "hits": hits}
+
+
+def _tool_ocr_detect(args: dict) -> dict:
+    pages = detect_image_only_pages(_read_pdf(str(args["pdf"])))
+    return {"image_only_pages": [p + 1 for p in pages], "count": len(pages)}
+
+
+TOOL_REGISTRY: dict[str, ToolSpec] = {
+    spec.name: spec
+    for spec in (
+        ToolSpec(
+            name="pdf_inspect",
+            description="Inspect PDF metadata, page count, security, attachments, signatures, and scanned pages.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_inspect,
+        ),
+        ToolSpec(
+            name="pdf_search",
+            description="Search for text matches inside a PDF document.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "pdf": {"type": "string"},
+                    "query": {"type": "string"},
+                    "case_sensitive": {"type": "boolean"},
+                },
+                "required": ["pdf", "query"],
+            },
+            handler=_tool_search,
+        ),
+        ToolSpec(
+            name="pdf_export_text",
+            description="Extract healed plain text in visual reading order.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_export_text,
+        ),
+        ToolSpec(
+            name="pdf_security",
+            description="Inspect encryption state and permission flags.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}, "password": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_security,
+        ),
+        ToolSpec(
+            name="pdf_signatures",
+            description="Inspect digital signature fields and ByteRange coverage.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_signatures,
+        ),
+        ToolSpec(
+            name="pdf_compare",
+            description="Compare two PDF files by text diff and visual pixel difference.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf_a": {"type": "string"}, "pdf_b": {"type": "string"}},
+                "required": ["pdf_a", "pdf_b"],
+            },
+            handler=_tool_compare,
+        ),
+        ToolSpec(
+            name="pdf_sanitize",
+            description="Strip metadata, attachments, and JavaScript actions with GC rewrite.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}, "out_pdf": {"type": "string"}},
+                "required": ["pdf", "out_pdf"],
+            },
+            handler=_tool_sanitize,
+        ),
+        ToolSpec(
+            name="pdf_optimize",
+            description="Compress a PDF via image downsampling, deflate, and GC.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "pdf": {"type": "string"},
+                    "out_pdf": {"type": "string"},
+                    "dpi": {"type": "integer"},
+                    "quality": {"type": "integer"},
+                },
+                "required": ["pdf", "out_pdf"],
+            },
+            handler=_tool_optimize,
+        ),
+        ToolSpec(
+            name="pdf_redact",
+            description="Permanently redact text or regex matches across all pages.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "pdf": {"type": "string"},
+                    "out_pdf": {"type": "string"},
+                    "pattern": {"type": "string"},
+                    "is_regex": {"type": "boolean"},
+                    "case_sensitive": {"type": "boolean"},
+                },
+                "required": ["pdf", "out_pdf", "pattern"],
+            },
+            handler=_tool_redact,
+        ),
+        ToolSpec(
+            name="pdf_ocr_detect",
+            description="List 1-based page numbers containing only images (no selectable text).",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_ocr_detect,
+        ),
+    )
+}
+
+
+def list_tools() -> list[dict]:
+    """Return MCP-compatible tool schema descriptors."""
+    return [
+        {
+            "name": spec.name,
+            "description": spec.description,
+            "inputSchema": spec.input_schema,
+        }
+        for spec in TOOL_REGISTRY.values()
+    ]
+
+
+def execute_tool(name: str, arguments: dict | None = None) -> dict:
+    """Validate required arguments and execute a registered automation tool."""
+    if not isinstance(name, str) or name not in TOOL_REGISTRY:
+        raise KeyError(f"Unknown automation tool: {name!r}")
+    spec = TOOL_REGISTRY[name]
+    args = arguments if isinstance(arguments, dict) else {}
+    for req in spec.input_schema.get("required", []):
+        if req not in args or args[req] is None:
+            raise ValueError(f"Missing required argument '{req}' for tool '{name}'.")
+    return spec.handler(args)

@@ -2168,6 +2168,25 @@ def test_inspect_digital_signatures_handles_inline_dict():
     assert info["byte_range"] == [0, 5, 10, 15]
 
 
+def test_automation_tool_registry_lists_and_executes(tmp_path):
+    from app.core.automation import execute_tool, list_tools
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    pdf_path = tmp_path / "doc.pdf"
+    pdf_path.write_bytes(create_sample_pdf_bytes())
+
+    names = {t["name"] for t in list_tools()}
+    assert {"pdf_inspect", "pdf_search", "pdf_export_text", "pdf_sanitize", "pdf_redact"} <= names
+
+    res = execute_tool("pdf_inspect", {"pdf": str(pdf_path)})
+    assert res["metadata"]["pageCount"] == 2
+
+    with pytest.raises(KeyError, match="Unknown automation tool"):
+        execute_tool("nonexistent", {})
+    with pytest.raises(ValueError, match="Missing required argument"):
+        execute_tool("pdf_inspect", {})
+
+
 
 
 
