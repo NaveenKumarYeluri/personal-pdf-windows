@@ -2746,3 +2746,21 @@ def duplicate_pdf_pages(pdf_bytes: bytes, page_indices: list[int], *, copies: in
             for _ in range(copies):
                 ops.append(PageOp(original_index=i))
     return organize_pages(pdf_bytes, ops)
+
+
+def insert_blank_pages(pdf_bytes: bytes, position: int = 0, *, count: int = 1) -> bytes:
+    """Insert `count` blank pages at 0-based `position` matching neighbor page size."""
+    if isinstance(position, bool) or not isinstance(position, int) or position < 0:
+        raise ValueError("position must be a non-negative integer.")
+    if isinstance(count, bool) or not isinstance(count, int) or count < 1 or count > 50:
+        raise ValueError("count must be an integer between 1 and 50.")
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        total = len(doc)
+    finally:
+        doc.close()
+    pos = min(position, total)
+    ops = [PageOp(original_index=i) for i in range(pos)]
+    ops.extend(PageOp(original_index=None) for _ in range(count))
+    ops.extend(PageOp(original_index=i) for i in range(pos, total))
+    return organize_pages(pdf_bytes, ops)

@@ -3063,3 +3063,19 @@ def test_duplicate_pdf_pages_in_place():
         assert [p.get_text("text").strip() for p in d2] == ["A", "A", "A", "B"]
     finally:
         d2.close()
+
+
+def test_insert_blank_pages_at_position():
+    import pymupdf
+    from app.core.document_ops import detect_blank_pages, insert_blank_pages
+
+    d = pymupdf.open()
+    try:
+        d.new_page().insert_text((50, 60), "One")
+        d.new_page().insert_text((50, 60), "Two")
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    with_blanks = insert_blank_pages(raw, position=1, count=2)
+    assert detect_blank_pages(with_blanks) == [1, 2]
