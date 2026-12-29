@@ -2463,3 +2463,28 @@ def test_list_add_and_remove_links():
 
     after = remove_link(with_goto, 0, 0)
     assert len(list_links(after)) == len(links) - 1
+
+
+def test_export_annotations_summary_formats():
+    import json
+    import pymupdf
+    from app.core.document_ops import export_annotations_summary
+
+    d = pymupdf.open()
+    try:
+        p = d.new_page()
+        a = p.add_text_annot((50, 60), "Review this clause")
+        a.set_info(title="Alice")
+        a.update()
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    rows = json.loads(str(export_annotations_summary(raw, fmt="json")))
+    assert len(rows) == 1 and rows[0]["author"] == "Alice" and rows[0]["content"] == "Review this clause"
+    md = str(export_annotations_summary(raw, fmt="markdown"))
+    assert "Page 1" in md and "Review this clause" in md
+    csv_txt = str(export_annotations_summary(raw, fmt="csv"))
+    assert "page,type,author,subject,content" in csv_txt and "Alice" in csv_txt
+    with pytest.raises(ValueError, match="Unsupported annotations summary format"):
+        export_annotations_summary(raw, fmt="xml")

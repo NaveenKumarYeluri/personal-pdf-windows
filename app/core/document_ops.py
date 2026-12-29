@@ -2059,3 +2059,54 @@ def remove_link(pdf_bytes: bytes, page_idx: int, link_index: int) -> bytes:
         return doc.tobytes(deflate=True, garbage=3)
     finally:
         doc.close()
+
+
+def export_annotations_summary(pdf_bytes: bytes, *, fmt: str = "json") -> str | list[dict]:
+    """Summarize all PDF annotations as structured dicts, JSON, Markdown, or RFC-4180 CSV."""
+    import csv
+    import io
+    import json
+
+    fmt_key = (fmt or "json").strip().lower() if isinstance(fmt, str) else "json"
+    if fmt_key not in ("list", "json", "markdown", "md", "csv"):
+        raise ValueError(f"Unsupported annotations summary format: {fmt!r}")
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        records: list[dict] = []
+        for pno, page in enumerate(doc):
+            for annot in page.annots() or []:
+                info = annot.info or {}
+                atype = annot.type[1] if annot.type and len(annot.type) > 1 else "Unknown"
+                r = annot.rect
+                records.append(
+                    {
+                        "page": pno + 1,
+                        "type": str(atype),
+                        "author": str(info.get("title") or ""),
+                        "content": str(info.get("content") or ""),
+                        "subject": str(info.get("subject") or ""),
+                        "rect": [round(float(v), 2) for v in (r.x0, r.y0, r.x1, r.y1)],
+                    }
+                )
+    finally:
+        doc.close()
+
+    if fmt_key == "list":
+        return records
+    if fmt_key == "json":
+        return json.dumps(records, indent=2)
+    if fmt_key in ("markdown", "md"):
+        if not records:
+            return "# Annotations Summary\n\nNo annotations found.\n"
+        lines = ["# Annotations Summary", ""]
+        for rec in records:
+            author = f" ({rec['author']})" if rec["author"] else ""
+            body = rec["content"].replace("\r\n", "\n").replace("\n", " ") or "(no text)"
+            lines.append(f"- **Page {rec['page']} — {rec['type']}{author}:** {body}")
+        return "\n".join(lines) + "\n"
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["page", "type", "author", "subject", "content"])
+    for rec in records:
+        writer.writerow([rec["page"], rec["type"], rec["author"], rec["subject"], rec["content"]])
+    return buf.getvalue()
