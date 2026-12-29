@@ -4159,3 +4159,65 @@ class InterleaveDialog(QDialog):
             QMessageBox.warning(self, "Interleave PDFs", f"Could not interleave PDFs:\n{err}")
             return
         self.accept()
+
+
+class PageLabelsDialog(QDialog):
+    """Configure PDF /PageLabels rules (start page, numbering style, prefix, first number) with preview."""
+
+    def __init__(self, pdf_bytes: bytes, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Page Labels Editor")
+        self.resize(440, 290)
+        from app.core.document_ops import get_page_labels
+
+        self._pdf_bytes = pdf_bytes
+        self._current_labels = get_page_labels(pdf_bytes)
+        self._total = max(1, len(self._current_labels))
+        self.modified_bytes: bytes | None = None
+        form = QFormLayout(self)
+
+        self.lbl_current = QLabel(", ".join(self._current_labels[:10]) + ("…" if len(self._current_labels) > 10 else ""))
+        self.lbl_current.setWordWrap(True)
+        self.start_spin = QSpinBox()
+        self.start_spin.setRange(1, self._total)
+        self.style_combo = QComboBox()
+        self.style_combo.addItem("Decimal (1, 2, 3)", "D")
+        self.style_combo.addItem("Lower Roman (i, ii, iii)", "r")
+        self.style_combo.addItem("Upper Roman (I, II, III)", "R")
+        self.style_combo.addItem("Lower Alpha (a, b, c)", "a")
+        self.style_combo.addItem("Upper Alpha (A, B, C)", "A")
+        self.style_combo.addItem("Prefix Only", "")
+        self.prefix_input = QLineEdit()
+        self.prefix_input.setPlaceholderText("Optional prefix (e.g. A-)")
+        self.first_spin = QSpinBox()
+        self.first_spin.setRange(1, 9999)
+        self.first_spin.setValue(1)
+
+        form.addRow("Current Labels:", self.lbl_current)
+        form.addRow("Apply From Page:", self.start_spin)
+        form.addRow("Style:", self.style_combo)
+        form.addRow("Prefix:", self.prefix_input)
+        form.addRow("Starting Number:", self.first_spin)
+        form.addRow(_make_ok_cancel_buttons(self._apply_labels, self.reject, "Apply Labels"))
+
+    def _apply_labels(self) -> None:
+        from app.core.document_ops import set_page_labels
+
+        start_idx = self.start_spin.value() - 1
+        rules: list[dict] = []
+        if start_idx > 0:
+            rules.append({"startpage": 0, "style": "D", "prefix": "", "firstpagenum": 1})
+        rules.append(
+            {
+                "startpage": start_idx,
+                "style": str(self.style_combo.currentData() if self.style_combo.currentData() is not None else "D"),
+                "prefix": self.prefix_input.text(),
+                "firstpagenum": self.first_spin.value(),
+            }
+        )
+        try:
+            self.modified_bytes = set_page_labels(self._pdf_bytes, rules)
+        except ValueError as err:
+            QMessageBox.warning(self, "Page Labels", str(err))
+            return
+        self.accept()

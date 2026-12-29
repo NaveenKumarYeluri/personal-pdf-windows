@@ -8046,3 +8046,17 @@ def test_measurements_dialog_handles_invalid_item_without_crashing(qtbot):
     assert dlg.meas_list.count() == 1
     assert "p.1" in dlg.meas_list.item(0).text()
     assert "invalid measurement" in dlg.meas_list.item(0).text()
+
+
+def test_page_labels_dialog_applies_rules(qtbot):
+    from app.core.document_ops import get_page_labels
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import PageLabelsDialog
+
+    dlg = PageLabelsDialog(create_sample_pdf_bytes())
+    qtbot.addWidget(dlg)
+    dlg.style_combo.setCurrentIndex(1)  # lower roman
+    dlg.prefix_input.setText("P-")
+    dlg._apply_labels()
+    assert dlg.modified_bytes is not None
+    assert get_page_labels(dlg.modified_bytes) == ["P-i", "P-ii"]

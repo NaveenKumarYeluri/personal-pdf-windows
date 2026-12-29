@@ -105,6 +105,7 @@ from app.ui.dialogs import (
     OrganizerDialog,
     OutlineEditorDialog,
     PageBoxesDialog,
+    PageLabelsDialog,
     PdfPrintDialog,
     PreflightDialog,
     ProtectDialog,
@@ -3305,6 +3306,7 @@ class MainWindow(QMainWindow):
             ("Annotations Summary Export...", "Review", self.open_annotations_summary_dialog),
             ("Document Preflight & Statistics...", "Document", self.open_preflight_dialog),
             ("Interleave Odd/Even PDFs...", "Pages", self.open_interleave_dialog),
+            ("Page Labels Editor...", "Pages", self.open_page_labels_dialog),
             ("Burst PDF to Single Pages...", "Split", self.open_burst_pdf_dialog),
             ("Run Local OCR (Tesseract)", "OCR", self.run_local_ocr),
             ("Calibrated Measurements...", "Tools", self.open_measurements_dialog),
@@ -3560,6 +3562,16 @@ class MainWindow(QMainWindow):
         if dlg.exec() == InterleaveDialog.Accepted and dlg.merged_bytes:
             self.open_pdf_bytes(dlg.merged_bytes, "interleaved.pdf")
             self.status_bar.showMessage("Opened interleaved PDF")
+
+    def open_page_labels_dialog(self) -> None:
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Page Labels", "Please open a PDF document first.")
+            return
+        dlg = PageLabelsDialog(tab.engine.build_final_pdf_bytes(), parent=self)
+        if dlg.exec() == PageLabelsDialog.Accepted and dlg.modified_bytes:
+            self._replace_tab_document(tab, dlg.modified_bytes)
+            self.status_bar.showMessage("Updated PDF page labels")
 
     def open_burst_pdf_dialog(self) -> None:
         from app.core.document_ops import burst_pdf_pages
