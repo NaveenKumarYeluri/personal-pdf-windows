@@ -2488,3 +2488,23 @@ def test_export_annotations_summary_formats():
     assert "page,type,author,subject,content" in csv_txt and "Alice" in csv_txt
     with pytest.raises(ValueError, match="Unsupported annotations summary format"):
         export_annotations_summary(raw, fmt="xml")
+
+
+def test_export_and_import_toc_json_and_markdown():
+    import json
+    from app.core.document_ops import export_toc_json, export_toc_markdown, import_toc_json
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    payload = json.dumps(
+        [
+            {"level": 1, "title": "Chapter 1", "page": 1},
+            {"level": 2, "title": "Section 1.1", "page": 2},
+        ]
+    )
+    updated = import_toc_json(raw, payload)
+    exported = json.loads(export_toc_json(updated))
+    assert len(exported) == 2
+    assert exported[0]["title"] == "Chapter 1" and exported[1]["level"] == 2
+    md = export_toc_markdown(updated)
+    assert "- Chapter 1 (p.1)" in md and "  - Section 1.1 (p.2)" in md

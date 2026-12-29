@@ -2110,3 +2110,57 @@ def export_annotations_summary(pdf_bytes: bytes, *, fmt: str = "json") -> str | 
     for rec in records:
         writer.writerow([rec["page"], rec["type"], rec["author"], rec["subject"], rec["content"]])
     return buf.getvalue()
+
+
+def export_toc_json(pdf_bytes: bytes) -> str:
+    """Export document outline/bookmarks as formatted JSON array of {level, title, page}."""
+    import json
+
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        entries = []
+        for item in doc.get_toc(simple=True) or []:
+            if len(item) >= 3:
+                entries.append({"level": int(item[0]), "title": str(item[1] or ""), "page": int(item[2])})
+        return json.dumps(entries, indent=2)
+    finally:
+        doc.close()
+
+
+def export_toc_markdown(pdf_bytes: bytes) -> str:
+    """Export document outline/bookmarks as indented Markdown list."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        toc = doc.get_toc(simple=True) or []
+        if not toc:
+            return "# Bookmarks\n\nNo bookmarks found.\n"
+        lines = ["# Bookmarks", ""]
+        for item in toc:
+            if len(item) >= 3:
+                lvl = max(1, int(item[0]))
+                indent = "  " * (lvl - 1)
+                lines.append(f"{indent}- {item[1]} (p.{int(item[2])})")
+        return "\n".join(lines) + "\n"
+    finally:
+        doc.close()
+
+
+def import_toc_json(pdf_bytes: bytes, json_text: str) -> bytes:
+    """Import outline/bookmarks from JSON array of {level, title, page} into pdf_bytes."""
+    import json
+
+    if not isinstance(json_text, str) or not json_text.strip():
+        raise ValueError("TOC JSON text cannot be empty.")
+    data = json.loads(json_text)
+    if not isinstance(data, list):
+        raise ValueError("TOC JSON must be a list of {level, title, page} objects.")
+    entries: list[list] = []
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        lvl = item.get("level", 1)
+        page = item.get("page", 1)
+        if isinstance(lvl, bool) or isinstance(page, bool):
+            continue
+        entries.append([max(1, int(lvl)), str(item.get("title") or ""), max(1, int(page))])
+    return set_toc_entries(pdf_bytes, entries)
