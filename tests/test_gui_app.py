@@ -7732,6 +7732,28 @@ def test_search_redact_dialog_presets_and_preview(qtbot):
     assert dlg.redacted_hits == 1 and dlg.redacted_bytes is not None
 
 
+def test_compare_dialog_displays_diffs_and_jump_page(qtbot):
+    import pymupdf
+    from app.ui.dialogs import CompareDialog
+
+    d1, d2 = pymupdf.open(), pymupdf.open()
+    try:
+        d1.new_page().insert_text((40, 60), "Old line")
+        d2.new_page().insert_text((40, 60), "New line")
+        b1, b2 = d1.tobytes(), d2.tobytes()
+    finally:
+        d2.close()
+        d1.close()
+
+    dlg = CompareDialog(b1, b2)
+    qtbot.addWidget(dlg)
+    assert "1 changed" in dlg.lbl_summary.text()
+    assert "-Old line" in dlg.diff_view.toPlainText()
+    assert "+New line" in dlg.diff_view.toPlainText()
+    dlg._on_jump()
+    assert dlg.jump_page_idx == 0
+
+
 
 
 

@@ -94,6 +94,7 @@ from app.ui.dialogs import (
     AttachmentsDialog,
     BatesDialog,
     CommandPaletteDialog,
+    CompareDialog,
     CropPagesDialog,
     FindReplaceDialog,
     FormFieldPropertiesDialog,
@@ -3523,22 +3524,9 @@ class MainWindow(QMainWindow):
         if not tab:
             QMessageBox.information(self, "Compare PDFs", "Please open a PDF document first.")
             return
-        other_path, _ = QFileDialog.getOpenFileName(self, "Select PDF to Compare Against", "", "PDF Files (*.pdf)")
-        if not other_path:
-            return
-        with open(other_path, "rb") as f:
-            other_bytes = f.read()
-        report = compare_pdfs(tab.engine.build_final_pdf_bytes(), other_bytes)
-        if not report["changed_pages"]:
-            QMessageBox.information(self, "Compare PDFs", "No text or visual differences detected.")
-            return
-        chg = ", ".join(str(i + 1) for i in report["changed_pages"])
-        QMessageBox.information(
-            self,
-            "Compare PDFs",
-            f"Pages A: {report['pages_a']} • Pages B: {report['pages_b']}\n"
-            f"Changed page(s): {chg}",
-        )
+        dlg = CompareDialog(tab.engine.build_final_pdf_bytes(), parent=self)
+        if dlg.exec() and dlg.jump_page_idx is not None:
+            self.go_to_page(dlg.jump_page_idx)
 
     def open_security_inspector(self) -> None:
         tab = self.current_tab()

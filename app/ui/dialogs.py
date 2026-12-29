@@ -3497,3 +3497,81 @@ class SearchRedactDialog(QDialog):
         self.redacted_bytes = out
         self.redacted_hits = hits
         self.accept()
+
+
+class CompareDialog(QDialog):
+    """Compare active PDF against another PDF with per-page visual diff % and unified text diff."""
+
+    def __init__(self, pdf_a_bytes: bytes, pdf_b_bytes: bytes | None = None, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Compare Two PDFs")
+        self.resize(640, 440)
+        self._pdf_a = pdf_a_bytes
+        self._report: dict | None = None
+        self.jump_page_idx: int | None = None
+
+        root = QVBoxLayout(self)
+        top = QHBoxLayout()
+        self.btn_pick = QPushButton("Choose Comparison PDF...")
+        self.btn_pick.clicked.connect(self._pick_and_compare)
+        self.lbl_summary = QLabel("Select a PDF file to compare.")
+        top.addWidget(self.btn_pick)
+        top.addWidget(self.lbl_summary, stretch=1)
+        root.addLayout(top)
+
+        self.page_list = QListWidget()
+        self.page_list.setMaximumHeight(130)
+        self.page_list.currentRowChanged.connect(self._show_diff_for_row)
+        root.addWidget(self.page_list)
+
+        self.diff_view = QTextEdit()
+        self.diff_view.setReadOnly(True)
+        root.addWidget(self.diff_view, stretch=1)
+
+        btns = _make_ok_cancel_buttons(self._on_jump, self.reject, "Jump to Page")
+        root.addWidget(btns)
+
+        if pdf_b_bytes is not None:
+            self.load_comparison(pdf_b_bytes)
+
+    def _pick_and_compare(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Select PDF to Compare Against", "", "PDF Files (*.pdf)")
+        if not path:
+            return
+        try:
+            with open(path, "rb") as f:
+                raw = f.read()
+            self.load_comparison(raw)
+        except Exception as err:
+            QMessageBox.warning(self, "Compare PDFs", f"Could not compare PDF:\n{err}")
+
+    def load_comparison(self, pdf_b_bytes: bytes) -> None:
+        from app.core.document_ops import compare_pdfs
+
+        self._report = compare_pdfs(self._pdf_a, pdf_b_bytes)
+        self.page_list.clear()
+        chg = self._report["changed_pages"]
+        self.lbl_summary.setText(
+            f"Pages A: {self._report['pages_a']} • B: {self._report['pages_b']} • {len(chg)} changed"
+        )
+        for pd in self._report["page_diffs"]:
+            pct = pd["visual_diff_ratio"] * 100.0
+            tag = "Changed" if (pd["text_changed"] or pd["visual_diff_ratio"] > 0) else "Identical"
+            it = QListWidgetItem(f"Page {pd['page_idx'] + 1} — {tag} ({pct:.2f}% pixel diff)")
+            it.setData(Qt.UserRole, pd["page_idx"])
+            self.page_list.addItem(it)
+        if self.page_list.count() > 0:
+            self.page_list.setCurrentRow(chg[0] if chg else 0)
+
+    def _show_diff_for_row(self, row: int) -> None:
+        if self._report is None or not (0 <= row < len(self._report["page_diffs"])):
+            self.diff_view.clear()
+            return
+        txt = self._report["page_diffs"][row]["text_diff"]
+        self.diff_view.setPlainText(txt or "(No text difference on this page)")
+
+    def _on_jump(self) -> None:
+        it = self.page_list.currentItem()
+        if it is not None:
+            self.jump_page_idx = int(it.data(Qt.UserRole))
+        self.accept()
