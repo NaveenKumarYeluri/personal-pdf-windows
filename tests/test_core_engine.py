@@ -2353,3 +2353,50 @@ def test_inspect_digital_signatures_rejects_overlapping_or_nonzero_byterange():
             d.close()
         info = inspect_digital_signatures(signed)[0]
         assert info["covers_full_file"] is False
+
+
+def test_cli_compare_reports_one_based_pages(tmp_path, capsys):
+    import pymupdf
+    from app.cli import main as cli_main
+
+    pa = tmp_path / "a.pdf"
+    pb = tmp_path / "b.pdf"
+    da, db = pymupdf.open(), pymupdf.open()
+    try:
+        da.new_page().insert_text((50, 60), "alpha")
+        db.new_page().insert_text((50, 60), "beta")
+        pa.write_bytes(da.tobytes())
+        pb.write_bytes(db.tobytes())
+    finally:
+        da.close()
+        db.close()
+
+    assert cli_main(["compare", str(pa), str(pb)]) == 0
+    assert "Changed pages: [1]" in capsys.readouterr().out
+
+
+def test_find_missing_required_allows_literal_off_text():
+    from app.core.document_ops import (
+        add_form_field,
+        find_missing_required_fields,
+        update_form_field_properties,
+    )
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = add_form_field(create_sample_pdf_bytes(), 0, "text", "StatusText", (40, 40, 200, 65), value="Off")
+    raw = update_form_field_properties(raw, 0, "StatusText", required=True)
+    assert find_missing_required_fields(raw) == []
+
+
+def test_measurements_validate_point_coords_and_csv_scale():
+    from app.core.document_ops import export_measurements_csv, measure_distance, measure_polygon_area
+    from app.core.models import MeasurementItem
+
+    for bad_pt in (None, (0,), (True, 0), (float("nan"), 0), (float("inf"), 1), ("x", 2)):
+        with pytest.raises(ValueError, match="Measurement point"):
+            measure_distance(bad_pt, (10, 0))  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match="Measurement point"):
+            measure_polygon_area([bad_pt, (10, 0), (0, 10)])  # type: ignore[list-item]
+
+    with pytest.raises(ValueError, match="positive finite number"):
+        export_measurements_csv([MeasurementItem(page_idx=0, kind="distance", points=[(0, 0), (72, 0)], scale_units_per_pt=False)])  # type: ignore[arg-type]
