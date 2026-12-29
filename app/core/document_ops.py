@@ -2221,3 +2221,75 @@ def auto_generate_toc(
         return toc
     finally:
         doc.close()
+
+
+def list_redaction_hits(
+    pdf_bytes: bytes,
+    pattern: str,
+    *,
+    is_regex: bool = False,
+    case_sensitive: bool = False,
+) -> list[dict]:
+    """Dry-run matcher returning [{page_idx, rect, text}] hits without modifying pdf_bytes."""
+    if not isinstance(pattern, str) or not pattern:
+        raise ValueError("Redaction search pattern cannot be empty.")
+    flags = 0 if case_sensitive else re.IGNORECASE
+    compiled = re.compile(pattern if is_regex else re.escape(pattern), flags)
+
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        hits: list[dict] = []
+        for pno, page in enumerate(doc):
+            if not is_regex:
+                quads = page.search_for(pattern, flags=pymupdf.TEXT_PRESERVE_WHITESPACE)
+                for r in quads or []:
+                    snippet = page.get_text("text", clip=r).strip()
+                    if not case_sensitive or pattern in page.get_text("text", clip=r):
+                        hits.append({"page_idx": pno, "rect": tuple(float(v) for v in r), "text": snippet})
+            else:
+                words_by_line: dict[tuple[int, int], list[tuple]] = {}
+                for w in page.get_text("words") or []:
+                    words_by_line.setdefault((int(w[5]), int(w[6])), []).append(w)
+                for line_words in words_by_line.values():
+                    line_words.sort(key=lambda item: (int(item[7]), float(item[0])))
+                    parts: list[str] = []
+                    spans: list[tuple[int, int, tuple[float, float, float, float]]] = []
+                    pos = 0
+                    for lw in line_words:
+                        tok = str(lw[4])
+                        if pos:
+                            parts.append(" ")
+                            pos += 1
+                        parts.append(tok)
+                        spans.append((pos, pos + len(tok), (float(lw[0]), float(lw[1]), float(lw[2]), float(lw[3]))))
+                        pos += len(tok)
+                    line_str = "".join(parts)
+                    for m in compiled.finditer(line_str):
+                        m_start, m_end = m.span()
+                        hit_rects = [pymupdf.Rect(r) for s0, s1, r in spans if s1 > m_start and s0 < m_end]
+                        if hit_rects:
+                            union = hit_rects[0]
+                            for hr in hit_rects[1:]:
+                                union |= hr
+                            hits.append(
+                                {
+                                    "page_idx": pno,
+                                    "rect": tuple(float(v) for v in union),
+                                    "text": m.group(0),
+                                }
+                            )
+        return hits
+    finally:
+        doc.close()
+
+
+def remove_bates_numbering(pdf_bytes: bytes) -> tuple[bytes, bool]:
+    """Remove PersonalPDF Bates/header/footer numbering layer from pdf_bytes if present."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        removed_cfg = strip_bates_from_doc(doc)
+        if removed_cfg is None:
+            return pdf_bytes, False
+        return doc.tobytes(deflate=True, garbage=3), True
+    finally:
+        doc.close()

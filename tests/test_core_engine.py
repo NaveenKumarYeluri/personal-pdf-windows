@@ -2531,3 +2531,24 @@ def test_auto_generate_toc_detects_heading_hierarchy():
     assert [e[1] for e in toc] == ["Chapter One", "Section A", "Chapter Two"]
     assert [e[0] for e in toc] == [1, 2, 1]
     assert [e[2] for e in toc] == [1, 1, 2]
+
+
+def test_list_redaction_hits_and_remove_bates_numbering():
+    import pymupdf
+    from app.core.document_ops import apply_bates_numbering, list_redaction_hits, remove_bates_numbering
+
+    d = pymupdf.open()
+    try:
+        d.new_page().insert_text((50, 60), "Email alice@example.com and bob@test.org")
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    hits = list_redaction_hits(raw, r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", is_regex=True)
+    assert len(hits) == 2 and {h["text"] for h in hits} == {"alice@example.com", "bob@test.org"}
+
+    stamped = apply_bates_numbering(raw, prefix="EX-", start_number=1, fmt="{num}")
+    stripped, did_remove = remove_bates_numbering(stamped)
+    assert did_remove is True and len(stripped) > 0
+    _same, did_remove_again = remove_bates_numbering(stripped)
+    assert did_remove_again is False

@@ -3462,24 +3462,23 @@ class SearchRedactDialog(QDialog):
 
     def _preview_matches(self) -> None:
         import re
-        from app.core.document_ops import search_and_redact_pdf
+        from app.core.document_ops import list_redaction_hits
 
         pat = self.pattern_input.text()
         if not pat:
             self.lbl_preview.setText("Enter a pattern first.")
             return
         try:
-            _out, hits = search_and_redact_pdf(
+            hits = list_redaction_hits(
                 self._pdf_bytes,
                 pat,
                 is_regex=self.chk_regex.isChecked(),
                 case_sensitive=self.chk_case.isChecked(),
-                strip_metadata=False,
             )
         except (ValueError, re.error) as err:
             self.lbl_preview.setText(f"Invalid pattern: {err}")
             return
-        self.lbl_preview.setText(f"{hits} match(es) found")
+        self.lbl_preview.setText(f"{len(hits)} match(es) found")
 
     def _apply_and_accept(self) -> None:
         import re
