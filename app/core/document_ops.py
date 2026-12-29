@@ -2727,3 +2727,22 @@ def extract_pdf_pages(pdf_bytes: bytes, page_indices: list[int]) -> bytes:
             raise ValueError(f"Page index {idx!r} out of range (0..{total - 1}).")
         ops.append(PageOp(original_index=idx))
     return organize_pages(pdf_bytes, ops)
+
+
+def duplicate_pdf_pages(pdf_bytes: bytes, page_indices: list[int], *, copies: int = 1) -> bytes:
+    """Duplicate selected 0-based page indices in-place by `copies` extra copies."""
+    if isinstance(copies, bool) or not isinstance(copies, int) or copies < 1 or copies > 50:
+        raise ValueError("copies must be an integer between 1 and 50.")
+    dup_set = {i for i in page_indices if not isinstance(i, bool) and isinstance(i, int)}
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        total = len(doc)
+    finally:
+        doc.close()
+    ops: list[PageOp] = []
+    for i in range(total):
+        ops.append(PageOp(original_index=i))
+        if i in dup_set:
+            for _ in range(copies):
+                ops.append(PageOp(original_index=i))
+    return organize_pages(pdf_bytes, ops)

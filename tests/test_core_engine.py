@@ -3043,3 +3043,23 @@ def test_extract_pdf_pages_subset_and_validation():
         extract_pdf_pages(raw, [99])
     with pytest.raises(ValueError, match="at least one"):
         extract_pdf_pages(raw, [])
+
+
+def test_duplicate_pdf_pages_in_place():
+    import pymupdf
+    from app.core.document_ops import duplicate_pdf_pages
+
+    d = pymupdf.open()
+    try:
+        for t in ("A", "B"):
+            d.new_page().insert_text((50, 60), t)
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    duped = duplicate_pdf_pages(raw, [0], copies=2)
+    d2 = pymupdf.open(stream=duped, filetype="pdf")
+    try:
+        assert [p.get_text("text").strip() for p in d2] == ["A", "A", "A", "B"]
+    finally:
+        d2.close()
