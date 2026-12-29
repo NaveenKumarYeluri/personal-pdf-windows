@@ -23,8 +23,14 @@ def handle_request(message: dict) -> dict | None:
     """Process one JSON-RPC 2.0 MCP request dict and return response dict (or None for notifications)."""
     if not isinstance(message, dict):
         return _err(None, -32600, "Invalid Request")
+    if "jsonrpc" in message and message.get("jsonrpc") != "2.0":
+        return _err(None, -32600, "Invalid Request: jsonrpc must be '2.0'")
     method = message.get("method")
     req_id = message.get("id")
+    if req_id is not None and (isinstance(req_id, bool) or not isinstance(req_id, (str, int, float))):
+        return _err(None, -32600, "Invalid Request: invalid id type")
+    if not isinstance(method, str) or not method:
+        return _err(req_id, -32600, "Invalid Request: method must be a non-empty string")
     params = message.get("params") if isinstance(message.get("params"), dict) else {}
 
     # Notifications have no id and produce no response
