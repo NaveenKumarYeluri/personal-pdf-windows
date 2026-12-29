@@ -2710,3 +2710,20 @@ def flatten_pdf_all(pdf_bytes: bytes) -> bytes:
         return doc.tobytes(deflate=True, garbage=3)
     finally:
         doc.close()
+
+
+def extract_pdf_pages(pdf_bytes: bytes, page_indices: list[int]) -> bytes:
+    """Extract specified 0-based page indices into a new PDF (preserving order and remapping TOC)."""
+    if not isinstance(page_indices, (list, tuple)) or not page_indices:
+        raise ValueError("Specify at least one page index to extract.")
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        total = len(doc)
+    finally:
+        doc.close()
+    ops: list[PageOp] = []
+    for idx in page_indices:
+        if isinstance(idx, bool) or not isinstance(idx, int) or not (0 <= idx < total):
+            raise ValueError(f"Page index {idx!r} out of range (0..{total - 1}).")
+        ops.append(PageOp(original_index=idx))
+    return organize_pages(pdf_bytes, ops)

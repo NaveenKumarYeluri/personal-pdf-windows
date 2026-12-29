@@ -3019,3 +3019,27 @@ def test_flatten_pdf_all_removes_annots_and_widgets():
         assert list(d2[0].widgets() or []) == []
     finally:
         d2.close()
+
+
+def test_extract_pdf_pages_subset_and_validation():
+    import pymupdf
+    from app.core.document_ops import extract_pdf_pages
+
+    d = pymupdf.open()
+    try:
+        for t in ("A", "B", "C", "D"):
+            d.new_page().insert_text((50, 60), t)
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    sub = extract_pdf_pages(raw, [3, 1])
+    d2 = pymupdf.open(stream=sub, filetype="pdf")
+    try:
+        assert [p.get_text("text").strip() for p in d2] == ["D", "B"]
+    finally:
+        d2.close()
+    with pytest.raises(ValueError, match="out of range"):
+        extract_pdf_pages(raw, [99])
+    with pytest.raises(ValueError, match="at least one"):
+        extract_pdf_pages(raw, [])
