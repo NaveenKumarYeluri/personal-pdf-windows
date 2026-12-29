@@ -1589,14 +1589,15 @@ def inspect_security(pdf_bytes: bytes, password: str | None = None) -> dict:
         doc.close()
 
 
-def unlock_pdf(pdf_bytes: bytes, password: str) -> bytes:
+def unlock_pdf(pdf_bytes: bytes, password: str = "") -> bytes:
     """Authenticate an encrypted PDF and return an unencrypted copy."""
-    if not isinstance(password, str):
-        raise ValueError("Password must be a string.")
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     try:
-        if doc.needs_pass and not doc.authenticate(password):
-            raise ValueError("Incorrect password.")
+        if doc.needs_pass:
+            if not isinstance(password, str):
+                raise ValueError("Password must be a string.")
+            if not doc.authenticate(password):
+                raise ValueError("Incorrect password.")
         return doc.tobytes(encryption=pymupdf.PDF_ENCRYPT_NONE, deflate=True, garbage=3)
     finally:
         doc.close()

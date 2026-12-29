@@ -2117,6 +2117,15 @@ def test_reset_form_fields_preserves_signature_widgets():
     assert inspect_digital_signatures(after)[0]["signed"] is True
 
 
+def test_unlock_pdf_allows_unencrypted_with_none_password():
+    from app.core.document_ops import inspect_security, unlock_pdf
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    out = unlock_pdf(raw, None)  # type: ignore[arg-type]
+    assert inspect_security(out)["is_encrypted"] is False
+
+
 
 
 
