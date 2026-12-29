@@ -2833,3 +2833,122 @@ def test_m11_automation_and_cli_subcommands(tmp_path, capsys):
     assert isinstance(json.loads(capsys.readouterr().out), list)
     assert cli_main(["interleave", str(pdf_a), str(pdf_a), str(interleaved), "--reverse-even"]) == 0
     assert interleaved.exists() and interleaved.stat().st_size > 0
+
+
+def test_clean_pdf_stem_strips_path_traversal():
+    from app.core.document_ops import burst_pdf_pages
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    parts = burst_pdf_pages(create_sample_pdf_bytes(), r"..\..\dir\evil.pdf")
+    assert [n for n, _b in parts] == ["evil_001.pdf", "evil_002.pdf"]
+
+
+def test_preflight_detects_compact_js_action():
+    import pymupdf
+    from app.core.document_ops import run_pdf_preflight
+
+    d = pymupdf.open()
+    try:
+        d.new_page()
+        js_xref = d.get_new_xref()
+        d.update_object(js_xref, "<</S/JavaScript/JS(app.alert(1);)>>")
+        d.xref_set_key(d.pdf_catalog(), "OpenAction", f"{js_xref} 0 R")
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    by_id = {c["id"]: c for c in run_pdf_preflight(raw)["checks"]}
+    assert by_id["javascript"]["status"] == "warn"
+
+
+def test_set_page_labels_dedupes_and_checks_bounds():
+    import pymupdf
+    from app.core.document_ops import get_page_labels, set_page_labels
+
+    d = pymupdf.open()
+    try:
+        d.new_page()
+        d.new_page()
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    labeled = set_page_labels(
+        raw,
+        [
+            {"startpage": 0, "style": "r", "firstpagenum": 1},
+            {"startpage": 0, "style": "D", "prefix": "P-", "firstpagenum": 1},
+        ],
+    )
+    assert get_page_labels(labeled) == ["P-1", "P-2"]
+    with pytest.raises(ValueError, match="out of range"):
+        set_page_labels(raw, [{"startpage": 5, "style": "D"}])
+
+
+def test_detect_blank_pages_validates_threshold_and_keeps_annot_pages():
+    import pymupdf
+    from app.core.document_ops import detect_blank_pages, remove_blank_pages
+
+    d = pymupdf.open()
+    try:
+        d.new_page()  # truly blank
+        p2 = d.new_page()
+        p2.add_text_annot((50, 50), "Keep me")
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    assert detect_blank_pages(raw) == [0]
+    with pytest.raises(ValueError, match=r"\[0, 1\]"):
+        detect_blank_pages(raw, ink_threshold=1.5)
+    with pytest.raises(ValueError, match=r"\[0, 1\]"):
+        detect_blank_pages(raw, ink_threshold=-0.1)
+
+    d1 = pymupdf.open()
+    try:
+        d1.new_page()
+        single = d1.tobytes()
+    finally:
+        d1.close()
+    kept, removed = remove_blank_pages(single)
+    assert removed == 0 and kept == single
+
+
+def test_stamp_pages_text_respects_page_rotation():
+    import pymupdf
+    from app.core.document_ops import stamp_pages_text
+
+    d = pymupdf.open()
+    try:
+        p = d.new_page(width=400, height=600)
+        p.set_rotation(90)
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    stamped = stamp_pages_text(raw, "CORNER", position="top-right")
+    d2 = pymupdf.open(stream=stamped, filetype="pdf")
+    try:
+        hits = d2[0].search_for("CORNER")
+        assert len(hits) == 1
+        vis_rect = hits[0] * d2[0].rotation_matrix
+        # Visual rotated page is 600x400; top-right stamp sits near right edge
+        assert vis_rect.x1 > 450.0 and vis_rect.y0 < 80.0
+    finally:
+        d2.close()
+
+
+def test_automation_validates_optional_boolean_and_integer_types(tmp_path):
+    from app.core.automation import execute_tool
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    p = tmp_path / "b.pdf"
+    out = tmp_path / "o.pdf"
+    p.write_bytes(create_sample_pdf_bytes())
+
+    with pytest.raises(ValueError, match="must be a boolean"):
+        execute_tool("pdf_interleave", {"odd_pdf": str(p), "even_pdf": str(p), "out_pdf": str(out), "reverse_even": "false"})
+    with pytest.raises(ValueError, match="must be a boolean"):
+        execute_tool("pdf_search", {"pdf": str(p), "query": "a", "case_sensitive": "no"})
+    with pytest.raises(ValueError, match="must be an integer"):
+        execute_tool("pdf_optimize", {"pdf": str(p), "out_pdf": str(out), "dpi": "150"})
