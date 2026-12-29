@@ -2340,3 +2340,80 @@ def remove_bates_numbering(pdf_bytes: bytes) -> tuple[bytes, bool]:
         return doc.tobytes(deflate=True, garbage=3), True
     finally:
         doc.close()
+
+
+def run_pdf_preflight(pdf_bytes: bytes) -> dict:
+    """Run an offline document health/preflight audit returning structured pass/warn checks."""
+    meta = get_metadata(pdf_bytes)
+    sec = inspect_security(pdf_bytes)
+    fonts = audit_pdf_fonts(pdf_bytes)
+    images = list_embedded_images(pdf_bytes)
+    scanned = detect_image_only_pages(pdf_bytes)
+    unembedded = [f["name"] for f in fonts if not f["embedded"]]
+    large_images = [im for im in images if im["width"] >= 2000 or im["height"] >= 2000 or im["bytes"] >= 1_500_000]
+
+    has_js = False
+    has_toc = False
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        has_toc = bool(doc.get_toc(simple=True))
+        for xref in range(1, doc.xref_length()):
+            try:
+                obj = doc.xref_object(xref, compressed=True) or ""
+                if "/JavaScript" in obj or "/JS " in obj or "/JS(" in obj:
+                    has_js = True
+                    break
+            except Exception:
+                continue
+    finally:
+        doc.close()
+
+    checks = [
+        {
+            "id": "encryption",
+            "status": "warn" if sec["is_encrypted"] else "pass",
+            "message": "Document is encrypted" if sec["is_encrypted"] else "No encryption restrictions",
+        },
+        {
+            "id": "fonts",
+            "status": "warn" if unembedded else "pass",
+            "message": (
+                f"{len(unembedded)} unembedded font(s)" if unembedded else f"All {len(fonts)} font(s) embedded"
+            ),
+        },
+        {
+            "id": "images",
+            "status": "warn" if large_images else "pass",
+            "message": (
+                f"{len(large_images)} oversized image(s)" if large_images else f"{len(images)} image(s) within bounds"
+            ),
+        },
+        {
+            "id": "metadata",
+            "status": "pass" if (meta.get("title") or "").strip() else "warn",
+            "message": "Title metadata set" if (meta.get("title") or "").strip() else "Missing document title metadata",
+        },
+        {
+            "id": "scanned_pages",
+            "status": "warn" if scanned else "pass",
+            "message": (
+                f"{len(scanned)} image-only scanned page(s)" if scanned else "No image-only scanned pages"
+            ),
+        },
+        {
+            "id": "javascript",
+            "status": "warn" if has_js else "pass",
+            "message": "Contains embedded JavaScript actions" if has_js else "No JavaScript actions detected",
+        },
+        {
+            "id": "outline",
+            "status": "pass" if has_toc else "warn",
+            "message": "Bookmarks/outline present" if has_toc else "No bookmarks/outline found",
+        },
+    ]
+    warn_count = sum(1 for c in checks if c["status"] == "warn")
+    return {
+        "page_count": int(meta.get("pageCount", 0)),
+        "warnings": warn_count,
+        "checks": checks,
+    }
