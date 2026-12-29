@@ -135,7 +135,13 @@ def _tool_links(args: dict) -> dict:
 
 
 def _tool_annots(args: dict) -> dict:
-    fmt = str(args.get("format") or "list")
+    raw_fmt = args.get("format")
+    if raw_fmt is None:
+        fmt = "list"
+    elif isinstance(raw_fmt, str) and raw_fmt.strip():
+        fmt = raw_fmt.strip().lower()
+    else:
+        raise ValueError("Argument 'format' must be a non-empty string.")
     if fmt == "list":
         rows = export_annotations_summary(_read_pdf(str(args["pdf"])), fmt="list")
         return {"count": len(rows), "annotations": rows}
@@ -143,7 +149,15 @@ def _tool_annots(args: dict) -> dict:
 
 
 def _tool_toc_export(args: dict) -> dict:
-    fmt = str(args.get("format") or "json").strip().lower()
+    raw_fmt = args.get("format")
+    if raw_fmt is None:
+        fmt = "json"
+    elif isinstance(raw_fmt, str) and raw_fmt.strip():
+        fmt = raw_fmt.strip().lower()
+    else:
+        raise ValueError("Argument 'format' must be a non-empty string.")
+    if fmt not in ("json", "markdown", "md"):
+        raise ValueError(f"Unsupported TOC export format: {fmt!r}. Use 'json' or 'markdown'.")
     raw = _read_pdf(str(args["pdf"]))
     if fmt in ("markdown", "md"):
         return {"format": "markdown", "content": export_toc_markdown(raw)}
