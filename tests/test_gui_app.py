@@ -7904,3 +7904,25 @@ def test_organizer_extract_button_count_and_ribbon_safe_qcolor(qtbot):
 
 
 
+
+
+def test_measurements_dialog_exports_csv_atomically(qtbot, tmp_path, monkeypatch):
+    from app.core import document_ops
+    from app.core.models import MeasurementItem
+    from app.ui.dialogs import MeasurementsDialog, QFileDialog
+
+    out_csv = tmp_path / "m.csv"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **kw: (str(out_csv), "CSV Files (*.csv)"))
+    called: list[str] = []
+    orig = document_ops.write_bytes_atomic
+
+    def _spy(path, data):
+        called.append(str(path))
+        return orig(path, data)
+
+    monkeypatch.setattr(document_ops, "write_bytes_atomic", _spy)
+    dlg = MeasurementsDialog([MeasurementItem(page_idx=0, kind="distance", points=[(0.0, 0.0), (72.0, 0.0)], label="W")])
+    qtbot.addWidget(dlg)
+    dlg._export_csv()
+    assert called == [str(out_csv)]
+    assert out_csv.exists() and "W" in out_csv.read_text(encoding="utf-8")

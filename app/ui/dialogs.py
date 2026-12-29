@@ -3753,11 +3753,12 @@ class MeasurementsDialog(QDialog):
         return export_measurements_csv(self.items)
 
     def _export_csv(self) -> None:
+        from app.core.document_ops import write_bytes_atomic
+
         path, _ = QFileDialog.getSaveFileName(self, "Export Measurements CSV", "measurements.csv", "CSV Files (*.csv)")
         if not path:
             return
-        with open(path, "w", encoding="utf-8", newline="") as f:
-            f.write(self.csv_text())
+        write_bytes_atomic(path, self.csv_text().encode("utf-8"))
 
 
 class ExportImagesDialog(QDialog):
