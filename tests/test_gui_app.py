@@ -8002,3 +8002,35 @@ def test_preflight_dialog_displays_checks_and_exports(qtbot, tmp_path, monkeypat
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **kw: (str(out_json), "JSON Files (*.json)"))
     dlg._export_report("json")
     assert out_json.exists() and "checks" in out_json.read_text(encoding="utf-8")
+
+
+def test_interleave_dialog_merges_odd_and_even(qtbot, tmp_path):
+    import pymupdf
+    from app.ui.dialogs import InterleaveDialog
+
+    def _write(path, labels):
+        d = pymupdf.open()
+        try:
+            for lbl in labels:
+                d.new_page().insert_text((50, 60), lbl)
+            path.write_bytes(d.tobytes())
+        finally:
+            d.close()
+
+    odd_p = tmp_path / "odd.pdf"
+    even_p = tmp_path / "even.pdf"
+    _write(odd_p, ["1", "3"])
+    _write(even_p, ["4", "2"])
+
+    dlg = InterleaveDialog()
+    qtbot.addWidget(dlg)
+    dlg.odd_input.setText(str(odd_p))
+    dlg.even_input.setText(str(even_p))
+    dlg.chk_reverse_even.setChecked(True)
+    dlg._run_interleave()
+    assert dlg.merged_bytes is not None
+    d = pymupdf.open(stream=dlg.merged_bytes, filetype="pdf")
+    try:
+        assert [p.get_text("text").strip() for p in d] == ["1", "2", "3", "4"]
+    finally:
+        d.close()

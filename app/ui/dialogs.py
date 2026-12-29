@@ -4094,3 +4094,63 @@ class PreflightDialog(QDialog):
             write_bytes_atomic(path, self.report_text(fmt).encode("utf-8"))
         except OSError as err:
             QMessageBox.warning(self, "Export Preflight Report", f"Could not save report:\n{err}")
+
+
+class InterleaveDialog(QDialog):
+    """Pick odd-page and even-page PDFs (with optional reverse-even) and interleave them."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Interleave / Alternate Merge PDFs")
+        self.resize(480, 210)
+        self.merged_bytes: bytes | None = None
+        form = QFormLayout(self)
+
+        odd_row = QHBoxLayout()
+        self.odd_input = QLineEdit()
+        self.odd_input.setPlaceholderText("Odd pages PDF (1, 3, 5...)")
+        btn_odd = QPushButton("Browse...")
+        btn_odd.clicked.connect(lambda: self._pick_pdf(self.odd_input))
+        odd_row.addWidget(self.odd_input, stretch=1)
+        odd_row.addWidget(btn_odd)
+
+        even_row = QHBoxLayout()
+        self.even_input = QLineEdit()
+        self.even_input.setPlaceholderText("Even pages PDF (2, 4, 6...)")
+        btn_even = QPushButton("Browse...")
+        btn_even.clicked.connect(lambda: self._pick_pdf(self.even_input))
+        even_row.addWidget(self.even_input, stretch=1)
+        even_row.addWidget(btn_even)
+
+        self.chk_reverse_even = QCheckBox("Reverse even pages order (duplex scanner rear pass)")
+
+        form.addRow("Odd PDF:", odd_row)
+        form.addRow("Even PDF:", even_row)
+        form.addRow(self.chk_reverse_even)
+        form.addRow(_make_ok_cancel_buttons(self._run_interleave, self.reject, "Interleave"))
+
+    def _pick_pdf(self, target: QLineEdit) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Select PDF File", "", "PDF Files (*.pdf)")
+        if path:
+            target.setText(path)
+
+    def _run_interleave(self) -> None:
+        from app.core.document_ops import interleave_pdfs
+
+        odd_path = self.odd_input.text().strip()
+        even_path = self.even_input.text().strip()
+        if not odd_path or not even_path:
+            QMessageBox.warning(self, "Interleave PDFs", "Please select both an odd-page PDF and an even-page PDF.")
+            return
+        try:
+            with open(odd_path, "rb") as f:
+                odd_b = f.read()
+            with open(even_path, "rb") as f:
+                even_b = f.read()
+            self.merged_bytes = interleave_pdfs(
+                odd_b, even_b, reverse_even=self.chk_reverse_even.isChecked()
+            )
+        except Exception as err:
+            QMessageBox.warning(self, "Interleave PDFs", f"Could not interleave PDFs:\n{err}")
+            return
+        self.accept()

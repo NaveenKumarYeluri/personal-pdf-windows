@@ -97,6 +97,7 @@ from app.ui.dialogs import (
     ExportImagesDialog,
     FindReplaceDialog,
     FormFieldPropertiesDialog,
+    InterleaveDialog,
     MeasurementsDialog,
     MergeDialog,
     MetadataDialog,
@@ -3303,6 +3304,8 @@ class MainWindow(QMainWindow):
             ("Document Audit (Fonts, Images & Links)...", "Document", self.open_document_audit_dialog),
             ("Annotations Summary Export...", "Review", self.open_annotations_summary_dialog),
             ("Document Preflight & Statistics...", "Document", self.open_preflight_dialog),
+            ("Interleave Odd/Even PDFs...", "Pages", self.open_interleave_dialog),
+            ("Burst PDF to Single Pages...", "Split", self.open_burst_pdf_dialog),
             ("Run Local OCR (Tesseract)", "OCR", self.run_local_ocr),
             ("Calibrated Measurements...", "Tools", self.open_measurements_dialog),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
@@ -3551,6 +3554,31 @@ class MainWindow(QMainWindow):
             return
         dlg = PreflightDialog(tab.engine.build_final_pdf_bytes(), parent=self)
         dlg.exec()
+
+    def open_interleave_dialog(self) -> None:
+        dlg = InterleaveDialog(parent=self)
+        if dlg.exec() == InterleaveDialog.Accepted and dlg.merged_bytes:
+            self.open_pdf_bytes(dlg.merged_bytes, "interleaved.pdf")
+            self.status_bar.showMessage("Opened interleaved PDF")
+
+    def open_burst_pdf_dialog(self) -> None:
+        from app.core.document_ops import burst_pdf_pages
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Burst PDF", "Please open a PDF document first.")
+            return
+        out_dir = QFileDialog.getExistingDirectory(self, "Choose Folder for Single-Page PDFs")
+        if not out_dir:
+            return
+        parts = burst_pdf_pages(tab.engine.build_final_pdf_bytes(), tab.engine.name)
+        try:
+            for fname, data in parts:
+                write_bytes_atomic(os.path.join(out_dir, fname), data)
+        except OSError as err:
+            QMessageBox.warning(self, "Burst PDF", f"Could not write single-page PDFs:\n{err}")
+            return
+        self.status_bar.showMessage(f"Burst {len(parts)} page(s) to {out_dir}")
 
     def run_local_ocr(self) -> None:
         tab = self.current_tab()
