@@ -92,6 +92,7 @@ from app.ui.dialogs import (
     BatesDialog,
     CommandPaletteDialog,
     CompareDialog,
+    CornerStampDialog,
     CropPagesDialog,
     DocumentAuditDialog,
     ExportImagesDialog,
@@ -3307,6 +3308,8 @@ class MainWindow(QMainWindow):
             ("Document Preflight & Statistics...", "Document", self.open_preflight_dialog),
             ("Interleave Odd/Even PDFs...", "Pages", self.open_interleave_dialog),
             ("Page Labels Editor...", "Pages", self.open_page_labels_dialog),
+            ("Corner / Margin Text Stamp...", "Pages", self.open_corner_stamp_dialog),
+            ("Remove Blank Pages", "Pages", self.remove_blank_pages_action),
             ("Burst PDF to Single Pages...", "Split", self.open_burst_pdf_dialog),
             ("Run Local OCR (Tesseract)", "OCR", self.run_local_ocr),
             ("Calibrated Measurements...", "Tools", self.open_measurements_dialog),
@@ -3572,6 +3575,30 @@ class MainWindow(QMainWindow):
         if dlg.exec() == PageLabelsDialog.Accepted and dlg.modified_bytes:
             self._replace_tab_document(tab, dlg.modified_bytes)
             self.status_bar.showMessage("Updated PDF page labels")
+
+    def open_corner_stamp_dialog(self) -> None:
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Corner Stamp", "Please open a PDF document first.")
+            return
+        dlg = CornerStampDialog(tab.engine.build_final_pdf_bytes(), parent=self)
+        if dlg.exec() == CornerStampDialog.Accepted and dlg.modified_bytes:
+            self._replace_tab_document(tab, dlg.modified_bytes)
+            self.status_bar.showMessage("Applied corner text stamp")
+
+    def remove_blank_pages_action(self) -> None:
+        from app.core.document_ops import remove_blank_pages
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Remove Blank Pages", "Please open a PDF document first.")
+            return
+        cleaned, removed = remove_blank_pages(tab.engine.build_final_pdf_bytes())
+        if removed == 0:
+            self.status_bar.showMessage("No blank pages detected")
+            return
+        self._replace_tab_document(tab, cleaned)
+        self.status_bar.showMessage(f"Removed {removed} blank page(s)")
 
     def open_burst_pdf_dialog(self) -> None:
         from app.core.document_ops import burst_pdf_pages
