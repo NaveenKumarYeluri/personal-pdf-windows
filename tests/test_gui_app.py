@@ -7926,3 +7926,31 @@ def test_measurements_dialog_exports_csv_atomically(qtbot, tmp_path, monkeypatch
     dlg._export_csv()
     assert called == [str(out_csv)]
     assert out_csv.exists() and "W" in out_csv.read_text(encoding="utf-8")
+
+
+def test_document_audit_dialog_tabs_and_jump(qtbot):
+    import pymupdf
+    from app.core.document_ops import add_link
+    from app.ui.dialogs import DocumentAuditDialog
+
+    pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 4, 4), False)
+    pix.clear_with(128)
+    d = pymupdf.open()
+    try:
+        p = d.new_page()
+        p.insert_text((50, 60), "Audit text", fontname="helv")
+        p.insert_image(pymupdf.Rect(50, 80, 90, 120), stream=pix.tobytes("png"))
+        d.new_page().insert_text((50, 60), "Page 2")
+        raw = d.tobytes()
+    finally:
+        d.close()
+    raw = add_link(raw, 1, (40, 40, 120, 60), uri="https://example.org")
+
+    dlg = DocumentAuditDialog(raw)
+    qtbot.addWidget(dlg)
+    assert dlg.tabs.count() == 3
+    assert dlg.font_list.count() >= 1
+    assert dlg.image_list.count() >= 1
+    assert dlg.link_list.count() == 1
+    dlg._on_jump()
+    assert dlg.jump_page_idx == 1

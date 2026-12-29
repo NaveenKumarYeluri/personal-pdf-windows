@@ -3842,3 +3842,99 @@ class ExportImagesDialog(QDialog):
             QMessageBox.warning(self, "Export Images", str(err))
             return
         self.accept()
+
+
+class DocumentAuditDialog(QDialog):
+    """Tabbed inspector for PDF Fonts, Embedded Images (extractable), and Hyperlinks."""
+
+    def __init__(self, pdf_bytes: bytes, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Document Audit (Fonts, Images & Links)")
+        self.resize(620, 420)
+        from app.core.document_ops import audit_pdf_fonts, list_embedded_images, list_links
+
+        self._pdf_bytes = pdf_bytes
+        self._fonts = audit_pdf_fonts(pdf_bytes)
+        self._images = list_embedded_images(pdf_bytes)
+        self._links = list_links(pdf_bytes)
+        self.jump_page_idx: int | None = None
+
+        root = QVBoxLayout(self)
+        self.tabs = QTabWidget()
+
+        # Tab 1: Fonts
+        fonts_w = QWidget()
+        fl = QVBoxLayout(fonts_w)
+        self.font_list = QListWidget()
+        for f in self._fonts:
+            emb = "Embedded" if f["embedded"] else "Not embedded"
+            sub = " • Subset" if f["subset"] else ""
+            pages = ", ".join(str(p + 1) for p in f["pages"][:8])
+            if len(f["pages"]) > 8:
+                pages += "…"
+            self.font_list.addItem(f"{f['name']} ({f['type']}, {emb}{sub}) — p.{pages}")
+        if not self._fonts:
+            it = QListWidgetItem("No fonts found")
+            it.setFlags(Qt.NoItemFlags)
+            self.font_list.addItem(it)
+        fl.addWidget(self.font_list)
+        self.tabs.addTab(fonts_w, f"Fonts ({len(self._fonts)})")
+
+        # Tab 2: Embedded Images
+        imgs_w = QWidget()
+        il = QVBoxLayout(imgs_w)
+        self.image_list = QListWidget()
+        for im in self._images:
+            kb = im["bytes"] / 1024.0
+            pages = ", ".join(str(p + 1) for p in im["pages"][:8])
+            self.image_list.addItem(
+                f"xref {im['xref']} — {im['width']}×{im['height']} px • {im['ext'] or 'img'} • {kb:.1f} KB — p.{pages}"
+            )
+        if not self._images:
+            it = QListWidgetItem("No embedded images found")
+            it.setFlags(Qt.NoItemFlags)
+            self.image_list.addItem(it)
+        il.addWidget(self.image_list, stretch=1)
+        self.btn_extract_images = QPushButton("Extract All Images to Folder...")
+        self.btn_extract_images.setEnabled(bool(self._images))
+        self.btn_extract_images.clicked.connect(self._extract_images)
+        il.addWidget(self.btn_extract_images)
+        self.tabs.addTab(imgs_w, f"Images ({len(self._images)})")
+
+        # Tab 3: Links
+        links_w = QWidget()
+        ll = QVBoxLayout(links_w)
+        self.link_list = QListWidget()
+        for lk in self._links:
+            dest = lk["uri"] if lk["kind"] == "uri" else (f"Page {lk['target_page'] + 1}" if lk["target_page"] is not None else lk["kind"])
+            it = QListWidgetItem(f"p.{lk['page_idx'] + 1} [{lk['kind'].upper()}] → {dest}")
+            it.setData(Qt.UserRole, lk["page_idx"])
+            self.link_list.addItem(it)
+        if not self._links:
+            it = QListWidgetItem("No links found")
+            it.setFlags(Qt.NoItemFlags)
+            self.link_list.addItem(it)
+        else:
+            self.link_list.setCurrentRow(0)
+        ll.addWidget(self.link_list)
+        self.tabs.addTab(links_w, f"Links ({len(self._links)})")
+
+        root.addWidget(self.tabs, stretch=1)
+        root.addWidget(_make_ok_cancel_buttons(self._on_jump, self.reject, "Jump to Link Page"))
+
+    def _extract_images(self) -> None:
+        from app.core.document_ops import extract_embedded_images, write_bytes_atomic
+
+        out_dir = QFileDialog.getExistingDirectory(self, "Choose Folder for Extracted Images")
+        if not out_dir:
+            return
+        extracted = extract_embedded_images(self._pdf_bytes, as_png=False)
+        for fname, data in extracted:
+            write_bytes_atomic(os.path.join(out_dir, fname), data)
+        QMessageBox.information(self, "Extract Images", f"Extracted {len(extracted)} image(s) to:\n{out_dir}")
+
+    def _on_jump(self) -> None:
+        it = self.link_list.currentItem()
+        if it is not None and it.flags() != Qt.NoItemFlags and it.data(Qt.UserRole) is not None:
+            self.jump_page_idx = int(it.data(Qt.UserRole))
+        self.accept()
