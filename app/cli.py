@@ -194,8 +194,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if cmd == "split":
         raw = _read_bytes(args.pdf)
+        parts = split_pdf_by_ranges(raw, args.ranges, os.path.basename(args.pdf))
         os.makedirs(args.out_dir, exist_ok=True)
-        for fname, part_bytes in split_pdf_by_ranges(raw, args.ranges, os.path.basename(args.pdf)):
+        for fname, part_bytes in parts:
             write_bytes_atomic(os.path.join(args.out_dir, fname), part_bytes)
         return 0
 
