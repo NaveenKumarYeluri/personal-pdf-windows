@@ -8,20 +8,28 @@ import os
 import sys
 
 from app.core.document_ops import (
+    PAGE_SIZE_PRESETS,
     PageOp,
     apply_bates_numbering,
     apply_watermark,
+    compare_pdfs,
+    crop_pages,
+    detect_image_only_pages,
     export_page_image,
     extract_clean_text,
     get_metadata,
+    impose_pages,
     inspect_digital_signatures,
     inspect_security,
     list_attachments,
     merge_pdfs,
     optimize_pdf,
     organize_pages,
+    resize_pages,
     sanitize_pdf,
+    search_and_redact_pdf,
     split_pdf_by_ranges,
+    unlock_pdf,
     update_metadata,
     write_bytes_atomic,
 )
@@ -102,6 +110,54 @@ def build_parser() -> argparse.ArgumentParser:
     p_meta.add_argument("--keywords")
     p_meta.add_argument("-o", "--out-pdf")
     p_meta.add_argument("--json", action="store_true")
+
+    p_cmp = sub.add_parser("compare", help="Compare two PDFs")
+    p_cmp.add_argument("pdf_a")
+    p_cmp.add_argument("pdf_b")
+    p_cmp.add_argument("--json", action="store_true")
+
+    p_red = sub.add_parser("redact", help="Search and permanently redact text/regex")
+    p_red.add_argument("pdf")
+    p_red.add_argument("pattern")
+    p_red.add_argument("out_pdf")
+    p_red.add_argument("--regex", action="store_true")
+    p_red.add_argument("--case", action="store_true")
+
+    p_sec = sub.add_parser("security", help="Inspect encryption and permissions")
+    p_sec.add_argument("pdf")
+    p_sec.add_argument("--password")
+    p_sec.add_argument("--json", action="store_true")
+
+    p_sig = sub.add_parser("signatures", help="Inspect digital signature fields")
+    p_sig.add_argument("pdf")
+    p_sig.add_argument("--json", action="store_true")
+
+    p_unl = sub.add_parser("unlock", help="Decrypt PDF using password")
+    p_unl.add_argument("pdf")
+    p_unl.add_argument("password")
+    p_unl.add_argument("out_pdf")
+
+    p_crp = sub.add_parser("crop", help="Crop all pages by margins (pt)")
+    p_crp.add_argument("pdf")
+    p_crp.add_argument("out_pdf")
+    p_crp.add_argument("--left", type=float, default=0.0)
+    p_crp.add_argument("--top", type=float, default=0.0)
+    p_crp.add_argument("--right", type=float, default=0.0)
+    p_crp.add_argument("--bottom", type=float, default=0.0)
+
+    p_rsz = sub.add_parser("resize", help="Resize all pages to preset (A4/Letter/Legal/A3)")
+    p_rsz.add_argument("pdf")
+    p_rsz.add_argument("preset", choices=list(PAGE_SIZE_PRESETS.keys()))
+    p_rsz.add_argument("out_pdf")
+
+    p_imp = sub.add_parser("impose", help="Impose pages into 2up, 4up, or booklet sheets")
+    p_imp.add_argument("pdf")
+    p_imp.add_argument("mode", choices=["none", "2up", "4up", "booklet"])
+    p_imp.add_argument("out_pdf")
+
+    p_ocr = sub.add_parser("ocr-detect", help="Detect image-only scanned pages")
+    p_ocr.add_argument("pdf")
+    p_ocr.add_argument("--json", action="store_true")
 
     return parser
 
@@ -217,6 +273,58 @@ def main(argv: list[str] | None = None) -> int:
             write_bytes_atomic(out_path, raw)
         meta = get_metadata(raw)
         print(json.dumps(meta, indent=2) if args.json else meta)
+        return 0
+
+    if cmd == "compare":
+        rep = compare_pdfs(_read_bytes(args.pdf_a), _read_bytes(args.pdf_b))
+        print(json.dumps(rep, indent=2) if args.json else f"Changed pages: {rep['changed_pages']}")
+        return 0
+
+    if cmd == "redact":
+        out, hits = search_and_redact_pdf(
+            _read_bytes(args.pdf), args.pattern, is_regex=args.regex, case_sensitive=args.case
+        )
+        write_bytes_atomic(args.out_pdf, out)
+        print(f"Redacted {hits} match(es)")
+        return 0
+
+    if cmd == "security":
+        info = inspect_security(_read_bytes(args.pdf), password=args.password)
+        print(json.dumps(info, indent=2) if args.json else info)
+        return 0
+
+    if cmd == "signatures":
+        sigs = inspect_digital_signatures(_read_bytes(args.pdf))
+        print(json.dumps(sigs, indent=2) if args.json else f"{len(sigs)} signature field(s)")
+        return 0
+
+    if cmd == "unlock":
+        write_bytes_atomic(args.out_pdf, unlock_pdf(_read_bytes(args.pdf), args.password))
+        return 0
+
+    if cmd == "crop":
+        out = crop_pages(
+            _read_bytes(args.pdf),
+            left=args.left,
+            top=args.top,
+            right=args.right,
+            bottom=args.bottom,
+        )
+        write_bytes_atomic(args.out_pdf, out)
+        return 0
+
+    if cmd == "resize":
+        tw, th = PAGE_SIZE_PRESETS[args.preset]
+        write_bytes_atomic(args.out_pdf, resize_pages(_read_bytes(args.pdf), tw, th))
+        return 0
+
+    if cmd == "impose":
+        write_bytes_atomic(args.out_pdf, impose_pages(_read_bytes(args.pdf), args.mode))
+        return 0
+
+    if cmd == "ocr-detect":
+        pages = detect_image_only_pages(_read_bytes(args.pdf))
+        print(json.dumps([p + 1 for p in pages]) if args.json else f"Scanned pages: {[p + 1 for p in pages]}")
         return 0
 
     return 1

@@ -2220,6 +2220,33 @@ def test_mcp_server_protocol_initialize_list_and_call(tmp_path):
     assert bad is not None and bad["result"]["isError"] is True
 
 
+def test_cli_extended_subcommands(tmp_path, capsys):
+    import json
+    from app.cli import main as cli_main
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    pdf_a = tmp_path / "a.pdf"
+    pdf_a.write_bytes(create_sample_pdf_bytes())
+    resized = tmp_path / "resized.pdf"
+    imposed = tmp_path / "imposed.pdf"
+
+    assert cli_main(["security", str(pdf_a), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["is_encrypted"] is False
+
+    assert cli_main(["signatures", str(pdf_a), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out) == []
+
+    assert cli_main(["ocr-detect", str(pdf_a), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out) == []
+
+    assert cli_main(["resize", str(pdf_a), "Letter", str(resized)]) == 0
+    assert cli_main(["impose", str(resized), "2up", str(imposed)]) == 0
+    assert imposed.exists() and imposed.stat().st_size > 0
+
+    assert cli_main(["compare", str(pdf_a), str(pdf_a), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["changed_pages"] == []
+
+
 
 
 
