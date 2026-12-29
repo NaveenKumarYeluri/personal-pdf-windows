@@ -7983,3 +7983,22 @@ def test_annotation_summary_dialog_preview_and_export(qtbot, tmp_path, monkeypat
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **kw: (str(out_file), "*.csv"))
     dlg._export_summary()
     assert out_file.exists() and "Bob" in out_file.read_text(encoding="utf-8")
+
+
+def test_preflight_dialog_displays_checks_and_exports(qtbot, tmp_path, monkeypatch):
+    import json
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import PreflightDialog, QFileDialog
+
+    dlg = PreflightDialog(create_sample_pdf_bytes())
+    qtbot.addWidget(dlg)
+    assert dlg.check_list.count() == 7
+    assert "Pages: 2" in dlg.lbl_stats.text()
+    data = json.loads(dlg.report_text("json"))
+    assert "preflight" in data and "stats" in data
+    assert "## Checks" in dlg.report_text("markdown")
+
+    out_json = tmp_path / "preflight.json"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **kw: (str(out_json), "JSON Files (*.json)"))
+    dlg._export_report("json")
+    assert out_json.exists() and "checks" in out_json.read_text(encoding="utf-8")

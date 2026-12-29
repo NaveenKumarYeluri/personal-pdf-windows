@@ -4023,3 +4023,74 @@ class AnnotationSummaryDialog(QDialog):
             write_bytes_atomic(path, self.summary_text().encode("utf-8"))
         except OSError as err:
             QMessageBox.warning(self, "Export Annotations Summary", f"Could not save summary:\n{err}")
+
+
+class PreflightDialog(QDialog):
+    """Display document preflight pass/warn checks, word/reading-time stats, and exportable report."""
+
+    def __init__(self, pdf_bytes: bytes, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Document Preflight & Statistics")
+        self.resize(560, 420)
+        from app.core.document_ops import compute_document_stats, run_pdf_preflight
+
+        self._preflight = run_pdf_preflight(pdf_bytes)
+        self._stats = compute_document_stats(pdf_bytes)
+
+        root = QVBoxLayout(self)
+        s = self._stats
+        self.lbl_stats = QLabel(
+            f"Pages: {s['page_count']} • Words: {s['words']} • Characters: {s['characters']} "
+            f"• Reading time: {s['reading_time_minutes']} min • Fonts: {s['fonts']} • Images: {s['images']}"
+        )
+        self.lbl_stats.setWordWrap(True)
+        root.addWidget(self.lbl_stats)
+
+        self.check_list = QListWidget()
+        for ch in self._preflight["checks"]:
+            badge = "PASS" if ch["status"] == "pass" else "WARN"
+            self.check_list.addItem(f"[{badge}] {ch['id'].replace('_', ' ').title()} — {ch['message']}")
+        root.addWidget(self.check_list, stretch=1)
+
+        self.lbl_summary = QLabel(f"{self._preflight['warnings']} warning(s) across {len(self._preflight['checks'])} check(s)")
+        self.lbl_summary.setStyleSheet("font-size: 11px; color: #64748b;")
+        root.addWidget(self.lbl_summary)
+
+        btn_row = QHBoxLayout()
+        self.btn_export_json = QPushButton("Export Report (JSON)...")
+        self.btn_export_json.clicked.connect(lambda: self._export_report("json"))
+        self.btn_export_md = QPushButton("Export Report (Markdown)...")
+        self.btn_export_md.clicked.connect(lambda: self._export_report("markdown"))
+        btn_row.addWidget(self.btn_export_json)
+        btn_row.addWidget(self.btn_export_md)
+        btn_row.addStretch(1)
+        btn_row.addWidget(_make_ok_cancel_buttons(self.accept, self.reject, "Close"))
+        root.addLayout(btn_row)
+
+    def report_text(self, fmt: str = "json") -> str:
+        if fmt == "markdown":
+            lines = ["# Document Preflight & Statistics", ""]
+            s = self._stats
+            lines.append(
+                f"- **Pages:** {s['page_count']}  \n- **Words:** {s['words']}  \n"
+                f"- **Characters:** {s['characters']}  \n- **Reading time:** {s['reading_time_minutes']} min"
+            )
+            lines.append("")
+            lines.append("## Checks")
+            for ch in self._preflight["checks"]:
+                lines.append(f"- **[{ch['status'].upper()}] {ch['id']}:** {ch['message']}")
+            return "\n".join(lines) + "\n"
+        return json.dumps({"preflight": self._preflight, "stats": self._stats}, indent=2)
+
+    def _export_report(self, fmt: str) -> None:
+        from app.core.document_ops import write_bytes_atomic
+
+        ext = "md" if fmt == "markdown" else "json"
+        filt = "Markdown Files (*.md)" if ext == "md" else "JSON Files (*.json)"
+        path, _ = QFileDialog.getSaveFileName(self, "Export Preflight Report", f"preflight_report.{ext}", filt)
+        if not path:
+            return
+        try:
+            write_bytes_atomic(path, self.report_text(fmt).encode("utf-8"))
+        except OSError as err:
+            QMessageBox.warning(self, "Export Preflight Report", f"Could not save report:\n{err}")
