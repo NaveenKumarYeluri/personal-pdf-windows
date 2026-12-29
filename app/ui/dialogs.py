@@ -3887,6 +3887,8 @@ class DocumentAuditDialog(QDialog):
         for im in self._images:
             kb = im["bytes"] / 1024.0
             pages = ", ".join(str(p + 1) for p in im["pages"][:8])
+            if len(im["pages"]) > 8:
+                pages += "…"
             self.image_list.addItem(
                 f"xref {im['xref']} — {im['width']}×{im['height']} px • {im['ext'] or 'img'} • {kb:.1f} KB — p.{pages}"
             )
@@ -3928,15 +3930,20 @@ class DocumentAuditDialog(QDialog):
         out_dir = QFileDialog.getExistingDirectory(self, "Choose Folder for Extracted Images")
         if not out_dir:
             return
-        extracted = extract_embedded_images(self._pdf_bytes, as_png=False)
-        for fname, data in extracted:
-            write_bytes_atomic(os.path.join(out_dir, fname), data)
+        try:
+            extracted = extract_embedded_images(self._pdf_bytes, as_png=False)
+            for fname, data in extracted:
+                write_bytes_atomic(os.path.join(out_dir, fname), data)
+        except OSError as err:
+            QMessageBox.warning(self, "Extract Images", f"Could not write extracted images:\n{err}")
+            return
         QMessageBox.information(self, "Extract Images", f"Extracted {len(extracted)} image(s) to:\n{out_dir}")
 
     def _on_jump(self) -> None:
-        it = self.link_list.currentItem()
-        if it is not None and it.flags() != Qt.NoItemFlags and it.data(Qt.UserRole) is not None:
-            self.jump_page_idx = int(it.data(Qt.UserRole))
+        if self.tabs.currentIndex() == 2:
+            it = self.link_list.currentItem()
+            if it is not None and it.flags() != Qt.NoItemFlags and it.data(Qt.UserRole) is not None:
+                self.jump_page_idx = int(it.data(Qt.UserRole))
         self.accept()
 
 
@@ -3999,9 +4006,20 @@ class AnnotationSummaryDialog(QDialog):
 
         fmt = self.current_format()
         ext = "md" if fmt == "markdown" else fmt
+        filt_map = {
+            "markdown": "Markdown Files (*.md)",
+            "csv": "CSV Files (*.csv)",
+            "json": "JSON Files (*.json)",
+        }
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export Annotations Summary", f"annotations_summary.{ext}", f"*.{ext}"
+            self,
+            "Export Annotations Summary",
+            f"annotations_summary.{ext}",
+            filt_map.get(fmt, f"*.{ext}"),
         )
         if not path:
             return
-        write_bytes_atomic(path, self.summary_text().encode("utf-8"))
+        try:
+            write_bytes_atomic(path, self.summary_text().encode("utf-8"))
+        except OSError as err:
+            QMessageBox.warning(self, "Export Annotations Summary", f"Could not save summary:\n{err}")
