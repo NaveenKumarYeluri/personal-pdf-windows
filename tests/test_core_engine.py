@@ -2694,3 +2694,26 @@ def test_get_and_set_page_labels():
     assert get_page_labels(labeled) == ["i", "ii", "A-1", "A-2"]
     with pytest.raises(ValueError, match="Unsupported page label style"):
         set_page_labels(raw, [{"startpage": 0, "style": "Z"}])
+
+
+def test_interleave_pdfs_normal_and_reverse_even():
+    import pymupdf
+    from app.core.document_ops import interleave_pdfs
+
+    def _make(labels):
+        d = pymupdf.open()
+        try:
+            for lbl in labels:
+                d.new_page().insert_text((50, 60), lbl)
+            return d.tobytes()
+        finally:
+            d.close()
+
+    odd = _make(["P1", "P3"])
+    even_rev = _make(["P4", "P2"])
+    merged = interleave_pdfs(odd, even_rev, reverse_even=True)
+    d = pymupdf.open(stream=merged, filetype="pdf")
+    try:
+        assert [p.get_text("text").strip() for p in d] == ["P1", "P2", "P3", "P4"]
+    finally:
+        d.close()

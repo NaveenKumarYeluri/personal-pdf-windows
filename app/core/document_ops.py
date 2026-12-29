@@ -2461,3 +2461,35 @@ def set_page_labels(pdf_bytes: bytes, rules: list[dict]) -> bytes:
         return doc.tobytes(deflate=True, garbage=3)
     finally:
         doc.close()
+
+
+def interleave_pdfs(
+    odd_pdf_bytes: bytes,
+    even_pdf_bytes: bytes,
+    *,
+    reverse_even: bool = False,
+) -> bytes:
+    """Interleave pages alternately from odd_pdf_bytes and even_pdf_bytes (optional reverse even)."""
+    if not isinstance(odd_pdf_bytes, (bytes, bytearray)) or not isinstance(even_pdf_bytes, (bytes, bytearray)):
+        raise ValueError("PDF inputs must be bytes.")
+    doc_a = pymupdf.open(stream=bytes(odd_pdf_bytes), filetype="pdf")
+    try:
+        doc_b = pymupdf.open(stream=bytes(even_pdf_bytes), filetype="pdf")
+    except Exception:
+        doc_a.close()
+        raise
+    out = pymupdf.open()
+    try:
+        na, nb = len(doc_a), len(doc_b)
+        b_indices = list(range(nb - 1, -1, -1)) if reverse_even else list(range(nb))
+        for i in range(max(na, nb)):
+            if i < na:
+                out.insert_pdf(doc_a, from_page=i, to_page=i)
+            if i < nb:
+                bi = b_indices[i]
+                out.insert_pdf(doc_b, from_page=bi, to_page=bi)
+        return out.tobytes(deflate=True, garbage=3)
+    finally:
+        out.close()
+        doc_b.close()
+        doc_a.close()
