@@ -2187,6 +2187,39 @@ def test_automation_tool_registry_lists_and_executes(tmp_path):
         execute_tool("pdf_inspect", {})
 
 
+def test_mcp_server_protocol_initialize_list_and_call(tmp_path):
+    import json
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.mcp_server import handle_request
+
+    pdf_path = tmp_path / "mcp.pdf"
+    pdf_path.write_bytes(create_sample_pdf_bytes())
+
+    init = handle_request({"jsonrpc": "2.0", "id": 1, "method": "initialize"})
+    assert init is not None and init["result"]["serverInfo"]["name"] == "personal-pdf-suite"
+    assert handle_request({"jsonrpc": "2.0", "method": "notifications/initialized"}) is None
+
+    listed = handle_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+    assert listed is not None and len(listed["result"]["tools"]) >= 8
+
+    called = handle_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": {"name": "pdf_inspect", "arguments": {"pdf": str(pdf_path)}},
+        }
+    )
+    assert called is not None and called["result"]["isError"] is False
+    data = json.loads(called["result"]["content"][0]["text"])
+    assert data["metadata"]["pageCount"] == 2
+
+    bad = handle_request(
+        {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "missing", "arguments": {}}}
+    )
+    assert bad is not None and bad["result"]["isError"] is True
+
+
 
 
 
