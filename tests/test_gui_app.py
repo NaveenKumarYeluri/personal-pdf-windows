@@ -7954,3 +7954,29 @@ def test_document_audit_dialog_tabs_and_jump(qtbot):
     assert dlg.link_list.count() == 1
     dlg._on_jump()
     assert dlg.jump_page_idx == 1
+
+
+def test_annotation_summary_dialog_preview_and_export(qtbot, tmp_path, monkeypatch):
+    import pymupdf
+    from app.ui.dialogs import AnnotationSummaryDialog, QFileDialog
+
+    d = pymupdf.open()
+    try:
+        p = d.new_page()
+        a = p.add_text_annot((40, 40), "Check figure")
+        a.set_info(title="Bob")
+        a.update()
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    dlg = AnnotationSummaryDialog(raw)
+    qtbot.addWidget(dlg)
+    assert "Check figure" in dlg.preview_edit.toPlainText()
+    dlg.fmt_combo.setCurrentIndex(1)  # CSV
+    assert "page,type,author,subject,content" in dlg.preview_edit.toPlainText()
+
+    out_file = tmp_path / "annots.csv"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **kw: (str(out_file), "*.csv"))
+    dlg._export_summary()
+    assert out_file.exists() and "Bob" in out_file.read_text(encoding="utf-8")

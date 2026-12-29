@@ -3938,3 +3938,70 @@ class DocumentAuditDialog(QDialog):
         if it is not None and it.flags() != Qt.NoItemFlags and it.data(Qt.UserRole) is not None:
             self.jump_page_idx = int(it.data(Qt.UserRole))
         self.accept()
+
+
+class AnnotationSummaryDialog(QDialog):
+    """Preview all PDF annotations with type breakdown and atomic Markdown/CSV export."""
+
+    def __init__(self, pdf_bytes: bytes, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Annotations Summary")
+        self.resize(580, 400)
+        from app.core.document_ops import export_annotations_summary
+
+        self._pdf_bytes = pdf_bytes
+        records = export_annotations_summary(pdf_bytes, fmt="list")
+        assert isinstance(records, list)
+        self._records = records
+
+        root = QVBoxLayout(self)
+        top = QHBoxLayout()
+        counts: dict[str, int] = {}
+        for r in self._records:
+            counts[r["type"]] = counts.get(r["type"], 0) + 1
+        summary = ", ".join(f"{k}: {v}" for k, v in sorted(counts.items())) or "None"
+        self.lbl_summary = QLabel(f"{len(self._records)} annotation(s) — {summary}")
+        self.fmt_combo = QComboBox()
+        self.fmt_combo.addItem("Markdown (.md)", "markdown")
+        self.fmt_combo.addItem("CSV (.csv)", "csv")
+        self.fmt_combo.addItem("JSON (.json)", "json")
+        self.fmt_combo.currentIndexChanged.connect(self._refresh_preview)
+        top.addWidget(self.lbl_summary, stretch=1)
+        top.addWidget(self.fmt_combo)
+        root.addLayout(top)
+
+        self.preview_edit = QTextEdit()
+        self.preview_edit.setReadOnly(True)
+        root.addWidget(self.preview_edit, stretch=1)
+
+        btn_row = QHBoxLayout()
+        self.btn_export = QPushButton("Export Summary...")
+        self.btn_export.clicked.connect(self._export_summary)
+        btn_row.addWidget(self.btn_export)
+        btn_row.addStretch(1)
+        btn_row.addWidget(_make_ok_cancel_buttons(self.accept, self.reject, "Close"))
+        root.addLayout(btn_row)
+        self._refresh_preview()
+
+    def current_format(self) -> str:
+        return str(self.fmt_combo.currentData() or "markdown")
+
+    def summary_text(self) -> str:
+        from app.core.document_ops import export_annotations_summary
+
+        return str(export_annotations_summary(self._pdf_bytes, fmt=self.current_format()))
+
+    def _refresh_preview(self) -> None:
+        self.preview_edit.setPlainText(self.summary_text())
+
+    def _export_summary(self) -> None:
+        from app.core.document_ops import write_bytes_atomic
+
+        fmt = self.current_format()
+        ext = "md" if fmt == "markdown" else fmt
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export Annotations Summary", f"annotations_summary.{ext}", f"*.{ext}"
+        )
+        if not path:
+            return
+        write_bytes_atomic(path, self.summary_text().encode("utf-8"))
