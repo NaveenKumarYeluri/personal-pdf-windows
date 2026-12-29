@@ -2126,6 +2126,23 @@ def test_unlock_pdf_allows_unencrypted_with_none_password():
     assert inspect_security(out)["is_encrypted"] is False
 
 
+def test_cli_export_images_validates_format_and_dpi_before_mkdir(tmp_path):
+    from app.cli import main as cli_main
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    pdf_path = tmp_path / "sample.pdf"
+    pdf_path.write_bytes(create_sample_pdf_bytes())
+    out_dir = tmp_path / "imgs"
+
+    with pytest.raises(ValueError, match="Unsupported export image format"):
+        cli_main(["export-images", str(pdf_path), str(out_dir), "--fmt", "bmp"])
+    assert not out_dir.exists()
+
+    with pytest.raises(ValueError, match="DPI"):
+        cli_main(["export-images", str(pdf_path), str(out_dir), "--dpi", "0"])
+    assert not out_dir.exists()
+
+
 
 
 

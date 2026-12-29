@@ -186,12 +186,17 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if cmd == "export-images":
+        fmt_val = (args.fmt or "").strip().lower()
+        if fmt_val not in ("png", "jpg", "jpeg"):
+            raise ValueError(f"Unsupported export image format: {args.fmt!r}. Use 'png', 'jpg', or 'jpeg'.")
+        if args.dpi < 1:
+            raise ValueError("Export DPI must be 1 or greater.")
         raw = _read_bytes(args.pdf)
         eng = PDFDocumentEngine(raw)
         os.makedirs(args.out_dir, exist_ok=True)
         for i in range(eng.page_count):
-            img = export_page_image(raw, i, dpi=args.dpi, fmt=args.fmt)
-            write_bytes_atomic(os.path.join(args.out_dir, f"page_{i + 1}.{args.fmt}"), img)
+            img = export_page_image(raw, i, dpi=args.dpi, fmt=fmt_val)
+            write_bytes_atomic(os.path.join(args.out_dir, f"page_{i + 1}.{fmt_val}"), img)
         return 0
 
     if cmd == "metadata":
