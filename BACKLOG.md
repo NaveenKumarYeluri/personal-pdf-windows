@@ -6,16 +6,25 @@ Living tracker of fixed/open bugs and added/planned features so future sessions 
 
 ## Open Bugs
 
-None currently queued. (Minor cleanup candidate: remove unused `compare_pdfs`, `inspect_digital_signatures`, `inspect_security`, `search_and_redact_pdf` imports from `app/ui/main_window.py` after `MS-033`–`MS-036` moved those calls into dedicated dialogs.)
+None currently queued.
 
 ## Planned Features
 
-> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-040`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
+> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-050`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
 
-All tracked milestones `MS-001`..`MS-040` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
+All tracked milestones `MS-001`..`MS-050` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
 
 ## Fixed Bugs (Recent Commits)
 
+- `8e22319` — `fix(forms+measure): allow literal 'Off' text and validate points [BUG-079, BUG-080]`
+- `8fb4330` — `fix(cli): use 1-based pages in compare and close engines [BUG-077]`
+- `4e65cdf` — `fix(ui): remove unused dialog-moved imports from main_window [BUG-082]`
+- `7f6aef9` — `fix(measure): export measurements CSV atomically [BUG-081]`
+- `a79cd21` — `fix(signatures): validate ByteRange start and monotonicity [BUG-078]`
+- `e62fc81` — `fix(cli): validate split range before creating out_dir [BUG-076]`
+- `7a9cc21` — `fix(mcp): validate jsonrpc version, id type, and method [BUG-075]`
+- `f480dc9` — `fix(automation): add PDFDocumentEngine.close and call in _tool_search [BUG-074]`
+- `bb516ba` — `fix(automation): validate required strings and optimize ints [BUG-073]`
 - `f3a763e` — `fix(signatures): support inline /V dict and validate ByteRange [BUG-072]`
 - `5a03597` — `fix(cli): validate format and dpi before creating output dir [BUG-071]`
 - `7535041` — `fix(security): allow unlock_pdf on unencrypted PDF with empty/None password [BUG-070]`
@@ -114,6 +123,16 @@ All tracked milestones `MS-001`..`MS-040` are complete (including `FEAT-040` and
 
 ## Added Features (Recent Commits)
 
+- `17d540d` — `feat(cli+automation): add fonts, images, links, annots, toc-export, auto-toc [MS-049]`
+- `de82945` — `feat(annots): add AnnotationSummaryDialog with atomic export [MS-048]`
+- `87936c1` — `feat(audit): add DocumentAuditDialog (fonts, images, links) [MS-047]`
+- `b72e655` — `feat(redact+bates): add list_redaction_hits dry-run and remove_bates_numbering [MS-050]`
+- `1c03b17` — `feat(toc): add auto_generate_toc heading detector [MS-046]`
+- `3f9e02f` — `feat(toc): add export_toc_json/markdown and import_toc_json [MS-045]`
+- `2238e0b` — `feat(annots): add export_annotations_summary (json/md/csv) [MS-044]`
+- `5a3c737` — `feat(links): add list_links, add_link, and remove_link helpers [MS-043]`
+- `dcacf81` — `feat(images): add list_embedded_images and extract_embedded_images [MS-042]`
+- `9a93b20` — `feat(audit): add audit_pdf_fonts helper [MS-041]`
 - `82ce495` — `feat(polish): add Organizer extract count and share _safe_qcolor in ribbon [MS-040]`
 - `165b148` — `feat(cli): add compare, redact, security, signatures, unlock, crop, resize, impose, ocr-detect [MS-039]`
 - `3426665` — `feat(export): add ExportImagesDialog with DPI, format, and scope preview [MS-038]`

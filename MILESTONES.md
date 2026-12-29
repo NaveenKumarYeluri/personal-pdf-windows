@@ -141,23 +141,23 @@ Do **not** re-implement these PdfCraft capabilities; they already exist in Perso
 
 ## M10 — Document Auditing, Links, Images, Annotations & Export Reports
 
-- [ ] **MS-041** **Font Usage Audit (`audit_pdf_fonts`)** — `app/core/document_ops.py`
+- [x] **MS-041** **Font Usage Audit (`audit_pdf_fonts`)** (`9a93b20`) — `app/core/document_ops.py`
   List fonts used across pages with name, type, encoding, embedding status, subset flag, and page indices.
-- [ ] **MS-042** **Embedded Image Extractor (`list_embedded_images`, `extract_embedded_images`)** — `app/core/document_ops.py`
+- [x] **MS-042** **Embedded Image Extractor (`list_embedded_images`, `extract_embedded_images`)** (`dcacf81`) — `app/core/document_ops.py`
   Inspect embedded image xrefs (dimensions, colorspace, bpc, size, pages) and extract raw/PNG bytes with deduplication.
-- [ ] **MS-043** **Hyperlink Inspector & Manager (`list_links`, `add_link`, `remove_link`)** — `app/core/document_ops.py`
+- [x] **MS-043** **Hyperlink Inspector & Manager (`list_links`, `add_link`, `remove_link`)** (`5a3c737`) — `app/core/document_ops.py`
   List external URI and internal GoTo links per page, add URI/page links, and delete links by index.
-- [ ] **MS-044** **Annotation Summary Export (`export_annotations_summary`)** — `app/core/document_ops.py`
+- [x] **MS-044** **Annotation Summary Export (`export_annotations_summary`)** (`2238e0b`) — `app/core/document_ops.py`
   Summarize all PDF annotations (notes, highlights, shapes, redactions, stamps) into structured dicts, Markdown, or RFC-4180 CSV.
-- [ ] **MS-045** **Bookmark / Outline JSON & Markdown Export/Import** — `app/core/document_ops.py`
+- [x] **MS-045** **Bookmark / Outline JSON & Markdown Export/Import** (`3f9e02f`) — `app/core/document_ops.py`
   Export TOC hierarchy to JSON or indented Markdown and import JSON outline trees back into a PDF safely.
-- [ ] **MS-046** **Auto-Generate Bookmarks from Headings (`auto_generate_toc`)** — `app/core/document_ops.py`
+- [x] **MS-046** **Auto-Generate Bookmarks from Headings (`auto_generate_toc`)** (`1c03b17`) — `app/core/document_ops.py`
   Detect larger/bold heading spans heuristically across pages and build a hierarchical outline tree.
-- [ ] **MS-047** **Document Audit & Fonts Inspector Dialog (`DocumentAuditDialog`)** — `app/ui/dialogs.py`, `app/ui/main_window.py`
+- [x] **MS-047** **Document Audit & Fonts Inspector Dialog (`DocumentAuditDialog`)** (`87936c1`) — `app/ui/dialogs.py`, `app/ui/main_window.py`
   Tabbed dialog showing Fonts audit, Embedded Images (with extract-to-folder), and Hyperlinks inspector with jump-to-page.
-- [ ] **MS-048** **Annotations Summary Export Dialog (`AnnotationSummaryDialog`)** — `app/ui/dialogs.py`, `app/ui/main_window.py`
+- [x] **MS-048** **Annotations Summary Export Dialog (`AnnotationSummaryDialog`)** (`de82945`) — `app/ui/dialogs.py`, `app/ui/main_window.py`
   Preview all document annotations with count by type and export summary as Markdown or CSV.
-- [ ] **MS-049** **Expand Automation Registry & CLI (`fonts`, `images`, `links`, `annots`, `toc-export`, `auto-toc`)** — `app/core/automation.py`, `app/cli.py`
+- [x] **MS-049** **Expand Automation Registry & CLI (`fonts`, `images`, `links`, `annots`, `toc-export`, `auto-toc`)** (`17d540d`) — `app/core/automation.py`, `app/cli.py`
   Expose M10 audit/export/outline operations in both headless CLI (`--json`) and the shared MCP automation tool registry.
-- [ ] **MS-050** **Redaction Dry-Run Counter & Bates Removal Helper** — `app/core/document_ops.py`, `app/ui/dialogs.py`
+- [x] **MS-050** **Redaction Dry-Run Counter & Bates Removal Helper** (`b72e655`) — `app/core/document_ops.py`, `app/ui/dialogs.py`
   Add `list_redaction_hits` dry-run matcher (reused by `SearchRedactDialog._preview_matches` without destructive GC rewrite) and `remove_bates_numbering`.
