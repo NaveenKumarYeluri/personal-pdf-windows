@@ -961,6 +961,13 @@ class PDFDocumentEngine:
         self._modified_pages.clear()
         self._edit_revision += 1
 
+    def close(self) -> None:
+        """Close any cached PyMuPDF working document handle."""
+        if self._working_doc is not None:
+            self._working_doc.close()
+            self._working_doc = None
+        self._working_bytes_cache = None
+
     def set_bates_config(self, cfg: dict | None) -> None:
         """Set or remove non-destructive document Bates numbering configuration."""
         self.bates_config = normalize_bates_config(cfg)

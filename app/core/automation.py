@@ -50,8 +50,11 @@ def _tool_inspect(args: dict) -> dict:
 
 def _tool_search(args: dict) -> dict:
     eng = PDFDocumentEngine(_read_pdf(str(args["pdf"])))
-    hits = eng.search_text(str(args["query"]), case_sensitive=bool(args.get("case_sensitive", False)))
-    return {"count": len(hits), "hits": [{"page": h.page_idx + 1, "rect": list(h.rect)} for h in hits]}
+    try:
+        hits = eng.search_text(str(args["query"]), case_sensitive=bool(args.get("case_sensitive", False)))
+        return {"count": len(hits), "hits": [{"page": h.page_idx + 1, "rect": list(h.rect)} for h in hits]}
+    finally:
+        eng.close()
 
 
 def _tool_export_text(args: dict) -> dict:
