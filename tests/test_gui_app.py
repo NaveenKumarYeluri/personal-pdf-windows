@@ -7711,6 +7711,27 @@ def test_page_boxes_dialog_guards_invalid_page_index(qtbot):
     assert dlg.selected_box()[0] == "MediaBox"
 
 
+def test_search_redact_dialog_presets_and_preview(qtbot):
+    import pymupdf
+    from app.ui.dialogs import SearchRedactDialog
+
+    d = pymupdf.open()
+    try:
+        d.new_page().insert_text((40, 60), "Email alice@example.com now")
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    dlg = SearchRedactDialog(raw)
+    qtbot.addWidget(dlg)
+    dlg.preset_combo.setCurrentText("Email")
+    assert dlg.chk_regex.isChecked()
+    dlg.btn_preview.click()
+    assert "1 match(es)" in dlg.lbl_preview.text()
+    dlg._apply_and_accept()
+    assert dlg.redacted_hits == 1 and dlg.redacted_bytes is not None
+
+
 
 
 

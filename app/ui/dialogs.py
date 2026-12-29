@@ -3406,3 +3406,94 @@ class AddFormFieldDialog(QDialog):
             "value": self.value_input.text(),
             "choices": [c.strip() for c in self.choices_input.text().split(",") if c.strip()] or None,
         }
+
+
+class SearchRedactDialog(QDialog):
+    """Search & Redact dialog with PII regex presets, live match preview, and metadata stripping."""
+
+    def __init__(self, pdf_bytes: bytes, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Search & Redact")
+        self.resize(460, 260)
+        from app.core.document_ops import REDACTION_PATTERN_PRESETS
+
+        self._pdf_bytes = pdf_bytes
+        self._presets = REDACTION_PATTERN_PRESETS
+        self.redacted_bytes: bytes | None = None
+        self.redacted_hits: int = 0
+        form = QFormLayout(self)
+
+        self.preset_combo = QComboBox()
+        self.preset_combo.addItem("Custom")
+        for k in self._presets:
+            self.preset_combo.addItem(k)
+        self.preset_combo.currentTextChanged.connect(self._on_preset)
+
+        self.pattern_input = QLineEdit()
+        self.pattern_input.setPlaceholderText("Enter text or regex to permanently redact...")
+        self.chk_regex = QCheckBox("Regular expression (regex)")
+        self.chk_case = QCheckBox("Case sensitive")
+        self.chk_strip_meta = QCheckBox("Strip document metadata after redacting")
+        self.chk_strip_meta.setChecked(True)
+
+        self.btn_preview = QPushButton("Preview Matches")
+        self.btn_preview.clicked.connect(self._preview_matches)
+        self.lbl_preview = QLabel("No preview yet")
+        self.lbl_preview.setStyleSheet("font-size: 11px; color: #64748b;")
+
+        form.addRow("Preset:", self.preset_combo)
+        form.addRow("Pattern:", self.pattern_input)
+        form.addRow(self.chk_regex)
+        form.addRow(self.chk_case)
+        form.addRow(self.chk_strip_meta)
+        form.addRow(self.btn_preview, self.lbl_preview)
+        form.addRow(_make_ok_cancel_buttons(self._apply_and_accept, self.reject, "Redact Permanently"))
+
+    def _on_preset(self, name: str) -> None:
+        if name in self._presets:
+            self.pattern_input.setText(self._presets[name])
+            self.chk_regex.setChecked(True)
+
+    def _preview_matches(self) -> None:
+        import re
+        from app.core.document_ops import search_and_redact_pdf
+
+        pat = self.pattern_input.text()
+        if not pat:
+            self.lbl_preview.setText("Enter a pattern first.")
+            return
+        try:
+            _out, hits = search_and_redact_pdf(
+                self._pdf_bytes,
+                pat,
+                is_regex=self.chk_regex.isChecked(),
+                case_sensitive=self.chk_case.isChecked(),
+                strip_metadata=False,
+            )
+        except (ValueError, re.error) as err:
+            self.lbl_preview.setText(f"Invalid pattern: {err}")
+            return
+        self.lbl_preview.setText(f"{hits} match(es) found")
+
+    def _apply_and_accept(self) -> None:
+        import re
+        from app.core.document_ops import search_and_redact_pdf
+
+        pat = self.pattern_input.text()
+        if not pat:
+            QMessageBox.warning(self, "Search & Redact", "Please enter a text or regex pattern.")
+            return
+        try:
+            out, hits = search_and_redact_pdf(
+                self._pdf_bytes,
+                pat,
+                is_regex=self.chk_regex.isChecked(),
+                case_sensitive=self.chk_case.isChecked(),
+                strip_metadata=self.chk_strip_meta.isChecked(),
+            )
+        except (ValueError, re.error) as err:
+            QMessageBox.warning(self, "Search & Redact", f"Invalid pattern:\n{err}")
+            return
+        self.redacted_bytes = out
+        self.redacted_hits = hits
+        self.accept()

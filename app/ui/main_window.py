@@ -107,6 +107,7 @@ from app.ui.dialogs import (
     ProtectDialog,
     ResizePagesDialog,
     SanitizeDialog,
+    SearchRedactDialog,
     SignatureDialog,
     SplitDialog,
     WatermarkDialog,
@@ -3605,25 +3606,14 @@ class MainWindow(QMainWindow):
         if not tab:
             QMessageBox.information(self, "Search & Redact", "Please open a PDF document first.")
             return
-        query, ok = QInputDialog.getText(
-            self, "Search & Redact", "Text or regex pattern to permanently redact:"
-        )
-        if not ok or not query.strip():
-            return
-        is_regex = QMessageBox.question(
-            self, "Search & Redact", "Treat pattern as a regular expression (regex)?"
-        ) == QMessageBox.Yes
-        cur_bytes = tab.engine.build_final_pdf_bytes()
-        try:
-            new_bytes, hits = search_and_redact_pdf(cur_bytes, query.strip(), is_regex=is_regex)
-        except (ValueError, re.error) as err:
-            QMessageBox.warning(self, "Search & Redact", f"Invalid pattern:\n{err}")
-            return
-        if hits == 0:
-            self.status_bar.showMessage("No matching text found to redact")
-            return
-        self._replace_tab_document(tab, new_bytes)
-        self.status_bar.showMessage(f"Permanently redacted {hits} match(es)")
+        tab.commit_any_active_editor()
+        dlg = SearchRedactDialog(tab.engine.build_final_pdf_bytes(), self)
+        if dlg.exec() and dlg.redacted_bytes is not None:
+            if dlg.redacted_hits == 0:
+                self.status_bar.showMessage("No matching text found to redact")
+                return
+            self._replace_tab_document(tab, dlg.redacted_bytes)
+            self.status_bar.showMessage(f"Permanently redacted {dlg.redacted_hits} match(es)")
 
     def open_sanitize_dialog(self) -> None:
         tab = self.current_tab()
