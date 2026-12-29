@@ -184,7 +184,10 @@ def main(argv: list[str] | None = None) -> int:
     if cmd == "search":
         raw = _read_bytes(args.pdf)
         eng = PDFDocumentEngine(raw)
-        hits = eng.search_text(args.query)
+        try:
+            hits = eng.search_text(args.query)
+        finally:
+            eng.close()
         payload = [{"page": h.page_idx + 1, "rect": list(h.rect)} for h in hits]
         if args.json:
             print(json.dumps(payload, indent=2))
@@ -208,7 +211,11 @@ def main(argv: list[str] | None = None) -> int:
     if cmd == "rotate":
         raw = _read_bytes(args.pdf)
         eng = PDFDocumentEngine(raw)
-        ops = [PageOp(original_index=i, rotation_delta=args.degrees) for i in range(eng.page_count)]
+        try:
+            count = eng.page_count
+        finally:
+            eng.close()
+        ops = [PageOp(original_index=i, rotation_delta=args.degrees) for i in range(count)]
         write_bytes_atomic(args.out_pdf, organize_pages(raw, ops))
         return 0
 
@@ -250,8 +257,12 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError("Export DPI must be 1 or greater.")
         raw = _read_bytes(args.pdf)
         eng = PDFDocumentEngine(raw)
+        try:
+            count = eng.page_count
+        finally:
+            eng.close()
         os.makedirs(args.out_dir, exist_ok=True)
-        for i in range(eng.page_count):
+        for i in range(count):
             img = export_page_image(raw, i, dpi=args.dpi, fmt=fmt_val)
             write_bytes_atomic(os.path.join(args.out_dir, f"page_{i + 1}.{fmt_val}"), img)
         return 0
@@ -278,7 +289,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if cmd == "compare":
         rep = compare_pdfs(_read_bytes(args.pdf_a), _read_bytes(args.pdf_b))
-        print(json.dumps(rep, indent=2) if args.json else f"Changed pages: {rep['changed_pages']}")
+        human_pages = [p + 1 for p in rep["changed_pages"]]
+        print(json.dumps(rep, indent=2) if args.json else f"Changed pages: {human_pages}")
         return 0
 
     if cmd == "redact":
