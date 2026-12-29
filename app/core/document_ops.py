@@ -2687,3 +2687,16 @@ def convert_pdf_grayscale(pdf_bytes: bytes, *, dpi: int = 150) -> bytes:
     finally:
         out.close()
         src.close()
+
+
+def reverse_pdf_pages(pdf_bytes: bytes) -> bytes:
+    """Reverse page order while preserving/remapping outlines and Bates numbering."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        total = len(doc)
+    finally:
+        doc.close()
+    if total <= 1:
+        return pdf_bytes
+    ops = [PageOp(original_index=i) for i in range(total - 1, -1, -1)]
+    return organize_pages(pdf_bytes, ops)

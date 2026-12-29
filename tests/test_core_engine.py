@@ -2977,3 +2977,23 @@ def test_convert_pdf_grayscale_outputs_same_page_count():
         d2.close()
     with pytest.raises(ValueError, match="between 36 and 600"):
         convert_pdf_grayscale(raw, dpi=10)
+
+
+def test_reverse_pdf_pages_reverses_order():
+    import pymupdf
+    from app.core.document_ops import reverse_pdf_pages
+
+    d = pymupdf.open()
+    try:
+        for t in ("First", "Second", "Third"):
+            d.new_page().insert_text((50, 60), t)
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    rev = reverse_pdf_pages(raw)
+    d2 = pymupdf.open(stream=rev, filetype="pdf")
+    try:
+        assert [p.get_text("text").strip() for p in d2] == ["Third", "Second", "First"]
+    finally:
+        d2.close()
