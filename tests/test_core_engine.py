@@ -2752,3 +2752,24 @@ def test_detect_and_remove_blank_pages_preserves_single_page():
         assert len(d3) == 1
     finally:
         d3.close()
+
+
+def test_compute_document_stats_counts_text_and_resources():
+    import pymupdf
+    from app.core.document_ops import compute_document_stats
+
+    d = pymupdf.open()
+    try:
+        p = d.new_page()
+        p.insert_text((50, 60), "One two three four five")
+        p.add_text_annot((100, 100), "Note")
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    st = compute_document_stats(raw)
+    assert st["page_count"] == 1
+    assert st["words"] >= 5
+    assert st["annotations"] == 1
+    assert st["fonts"] >= 1
+    assert st["reading_time_minutes"] > 0

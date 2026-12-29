@@ -2542,3 +2542,36 @@ def remove_blank_pages(pdf_bytes: bytes, *, ink_threshold: float = 0.002) -> tup
     if removed == 0:
         return pdf_bytes, 0
     return organize_pages(pdf_bytes, keep_ops), removed
+
+
+def compute_document_stats(pdf_bytes: bytes) -> dict:
+    """Compute text, reading-time, annotation, image, and font statistics for a PDF."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        page_count = len(doc)
+        annot_count = sum(len(list(p.annots() or [])) for p in doc)
+        link_count = sum(len(p.get_links() or []) for p in doc)
+        full_parts = [_extract_page_clean_text(p) for p in doc]
+    finally:
+        doc.close()
+
+    full_text = "\n".join(full_parts)
+    words = len(re.findall(r"\S+", full_text))
+    chars = len(full_text)
+    chars_no_spaces = len(re.sub(r"\s+", "", full_text))
+    lines = sum(1 for ln in full_text.splitlines() if ln.strip())
+    reading_minutes = round(words / 200.0, 2) if words else 0.0
+    fonts = audit_pdf_fonts(pdf_bytes)
+    images = list_embedded_images(pdf_bytes)
+    return {
+        "page_count": page_count,
+        "words": words,
+        "characters": chars,
+        "characters_no_spaces": chars_no_spaces,
+        "non_empty_lines": lines,
+        "reading_time_minutes": reading_minutes,
+        "annotations": annot_count,
+        "links": link_count,
+        "fonts": len(fonts),
+        "images": len(images),
+    }
