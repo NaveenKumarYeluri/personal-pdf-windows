@@ -39,16 +39,18 @@ from app.ui.icons import make_icon
 from app.ui.theme import ACCENT_PRESETS
 
 
+def _safe_qcolor(color_hex: str) -> QColor:
+    col = QColor(color_hex or "#000000")
+    return col if col.isValid() else QColor("#000000")
+
+
 def _make_swatch_icon(color_hex: str, size: int = 12) -> QIcon:
     pm = QPixmap(size, size)
     pm.fill(Qt.transparent)
     p = QPainter(pm)
     p.setRenderHint(QPainter.Antialiasing, True)
     p.setPen(QColor("#64748b"))
-    fill = QColor(color_hex or "#000000")
-    if not fill.isValid():
-        fill = QColor("#000000")
-    p.setBrush(fill)
+    p.setBrush(_safe_qcolor(color_hex))
     p.drawRoundedRect(1, 1, size - 2, size - 2, 2.5, 2.5)
     p.end()
     return QIcon(pm)
@@ -245,10 +247,7 @@ class SelectionPropertiesBar(QFrame):
         self.btn_color.setText(self._current_color.upper())
 
     def _pick_color(self) -> None:
-        initial = QColor(self._current_color or "#000000")
-        if not initial.isValid():
-            initial = QColor("#000000")
-        col = QColorDialog.getColor(initial, self, "Select Item Color")
+        col = QColorDialog.getColor(_safe_qcolor(self._current_color), self, "Select Item Color")
         if col.isValid() and col.name().lower() != self._current_color.lower():
             self._set_color_btn(col.name())
             self.propertyChanged.emit("color_hex", col.name())

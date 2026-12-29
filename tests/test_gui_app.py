@@ -7819,6 +7819,22 @@ def test_export_images_dialog_preview_and_scopes(qtbot):
     assert dlg.lbl_preview.text() == "report_page_2.jpeg (1 file(s))"
 
 
+def test_organizer_extract_button_count_and_ribbon_safe_qcolor(qtbot):
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import OrganizerDialog
+    from app.ui.ribbon import _safe_qcolor
+
+    assert _safe_qcolor("not-a-color").name() == "#000000"
+    assert _safe_qcolor("#ff0000").name() == "#ff0000"
+
+    dlg = OrganizerDialog(create_sample_pdf_bytes())
+    qtbot.addWidget(dlg)
+    assert dlg.btn_extract.text() == "⤓ Extract Selected"
+    dlg.grid.item(0).setSelected(True)
+    assert dlg.btn_extract.text() == "⤓ Extract Selected (1)"
+    assert "1 selected page(s)" in dlg.btn_extract.toolTip()
+
+
 
 
 
