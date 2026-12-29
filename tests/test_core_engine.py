@@ -2552,3 +2552,34 @@ def test_list_redaction_hits_and_remove_bates_numbering():
     assert did_remove is True and len(stripped) > 0
     _same, did_remove_again = remove_bates_numbering(stripped)
     assert did_remove_again is False
+
+
+def test_m10_automation_and_cli_subcommands(tmp_path, capsys):
+    import json
+    import pymupdf
+    from app.cli import main as cli_main
+    from app.core.automation import execute_tool, list_tools
+
+    pdf_path = tmp_path / "audit.pdf"
+    d = pymupdf.open()
+    try:
+        p = d.new_page()
+        p.insert_text((50, 60), "Big Heading", fontsize=22)
+        p.insert_text((50, 100), "Body content text for frequency dominance. " * 4, fontsize=10)
+        d.set_toc([[1, "Intro", 1]])
+        pdf_path.write_bytes(d.tobytes())
+    finally:
+        d.close()
+
+    tool_names = {t["name"] for t in list_tools()}
+    assert {"pdf_fonts", "pdf_images", "pdf_links", "pdf_annots", "pdf_toc_export", "pdf_auto_toc"} <= tool_names
+    assert execute_tool("pdf_fonts", {"pdf": str(pdf_path)})["count"] >= 1
+    assert execute_tool("pdf_auto_toc", {"pdf": str(pdf_path)})["count"] >= 1
+
+    for subcmd in ("fonts", "images", "links", "annots", "toc-export", "auto-toc"):
+        cli_args = [subcmd, str(pdf_path)]
+        if subcmd not in ("annots", "toc-export"):
+            cli_args.append("--json")
+        assert cli_main(cli_args) == 0
+        parsed = json.loads(capsys.readouterr().out)
+        assert isinstance(parsed, list)

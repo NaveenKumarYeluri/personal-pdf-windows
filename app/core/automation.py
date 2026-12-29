@@ -6,13 +6,20 @@ from dataclasses import dataclass
 from typing import Callable
 
 from app.core.document_ops import (
+    audit_pdf_fonts,
+    auto_generate_toc,
     compare_pdfs,
     detect_image_only_pages,
+    export_annotations_summary,
+    export_toc_json,
+    export_toc_markdown,
     extract_clean_text,
     get_metadata,
     inspect_digital_signatures,
     inspect_security,
     list_attachments,
+    list_embedded_images,
+    list_links,
     optimize_pdf,
     sanitize_pdf,
     search_and_redact_pdf,
@@ -110,6 +117,44 @@ def _tool_redact(args: dict) -> dict:
 def _tool_ocr_detect(args: dict) -> dict:
     pages = detect_image_only_pages(_read_pdf(str(args["pdf"])))
     return {"image_only_pages": [p + 1 for p in pages], "count": len(pages)}
+
+
+def _tool_fonts(args: dict) -> dict:
+    fonts = audit_pdf_fonts(_read_pdf(str(args["pdf"])))
+    return {"count": len(fonts), "fonts": fonts}
+
+
+def _tool_images(args: dict) -> dict:
+    images = list_embedded_images(_read_pdf(str(args["pdf"])))
+    return {"count": len(images), "images": images}
+
+
+def _tool_links(args: dict) -> dict:
+    links = list_links(_read_pdf(str(args["pdf"])))
+    return {"count": len(links), "links": links}
+
+
+def _tool_annots(args: dict) -> dict:
+    fmt = str(args.get("format") or "list")
+    if fmt == "list":
+        rows = export_annotations_summary(_read_pdf(str(args["pdf"])), fmt="list")
+        return {"count": len(rows), "annotations": rows}
+    return {"format": fmt, "summary": export_annotations_summary(_read_pdf(str(args["pdf"])), fmt=fmt)}
+
+
+def _tool_toc_export(args: dict) -> dict:
+    fmt = str(args.get("format") or "json").strip().lower()
+    raw = _read_pdf(str(args["pdf"]))
+    if fmt in ("markdown", "md"):
+        return {"format": "markdown", "content": export_toc_markdown(raw)}
+    import json
+
+    return {"format": "json", "entries": json.loads(export_toc_json(raw))}
+
+
+def _tool_auto_toc(args: dict) -> dict:
+    toc = auto_generate_toc(_read_pdf(str(args["pdf"])))
+    return {"count": len(toc), "entries": [{"level": e[0], "title": e[1], "page": e[2]} for e in toc]}
 
 
 TOOL_REGISTRY: dict[str, ToolSpec] = {
@@ -229,6 +274,66 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
                 "required": ["pdf"],
             },
             handler=_tool_ocr_detect,
+        ),
+        ToolSpec(
+            name="pdf_fonts",
+            description="Audit fonts used across all pages of a PDF.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_fonts,
+        ),
+        ToolSpec(
+            name="pdf_images",
+            description="List embedded image XObjects with dimensions, format, and byte size.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_images,
+        ),
+        ToolSpec(
+            name="pdf_links",
+            description="List external URI and internal GoTo links across all pages.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_links,
+        ),
+        ToolSpec(
+            name="pdf_annots",
+            description="Summarize PDF annotations as structured records, JSON, Markdown, or CSV.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}, "format": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_annots,
+        ),
+        ToolSpec(
+            name="pdf_toc_export",
+            description="Export PDF bookmarks/outline as JSON or Markdown.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}, "format": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_toc_export,
+        ),
+        ToolSpec(
+            name="pdf_auto_toc",
+            description="Heuristically detect headings to generate outline entries.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_auto_toc,
         ),
     )
 }

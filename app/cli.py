@@ -12,16 +12,23 @@ from app.core.document_ops import (
     PageOp,
     apply_bates_numbering,
     apply_watermark,
+    audit_pdf_fonts,
+    auto_generate_toc,
     compare_pdfs,
     crop_pages,
     detect_image_only_pages,
+    export_annotations_summary,
     export_page_image,
+    export_toc_json,
+    export_toc_markdown,
     extract_clean_text,
     get_metadata,
     impose_pages,
     inspect_digital_signatures,
     inspect_security,
     list_attachments,
+    list_embedded_images,
+    list_links,
     merge_pdfs,
     optimize_pdf,
     organize_pages,
@@ -158,6 +165,30 @@ def build_parser() -> argparse.ArgumentParser:
     p_ocr = sub.add_parser("ocr-detect", help="Detect image-only scanned pages")
     p_ocr.add_argument("pdf")
     p_ocr.add_argument("--json", action="store_true")
+
+    p_fnt = sub.add_parser("fonts", help="Audit fonts used in a PDF")
+    p_fnt.add_argument("pdf")
+    p_fnt.add_argument("--json", action="store_true")
+
+    p_iml = sub.add_parser("images", help="List embedded image XObjects")
+    p_iml.add_argument("pdf")
+    p_iml.add_argument("--json", action="store_true")
+
+    p_lnk = sub.add_parser("links", help="List external URI and internal GoTo links")
+    p_lnk.add_argument("pdf")
+    p_lnk.add_argument("--json", action="store_true")
+
+    p_ann = sub.add_parser("annots", help="Export summary of all PDF annotations")
+    p_ann.add_argument("pdf")
+    p_ann.add_argument("--fmt", choices=["json", "markdown", "md", "csv"], default="json")
+
+    p_tex = sub.add_parser("toc-export", help="Export bookmarks/outline as JSON or Markdown")
+    p_tex.add_argument("pdf")
+    p_tex.add_argument("--fmt", choices=["json", "markdown", "md"], default="json")
+
+    p_ato = sub.add_parser("auto-toc", help="Heuristically generate bookmarks from headings")
+    p_ato.add_argument("pdf")
+    p_ato.add_argument("--json", action="store_true")
 
     return parser
 
@@ -338,6 +369,36 @@ def main(argv: list[str] | None = None) -> int:
     if cmd == "ocr-detect":
         pages = detect_image_only_pages(_read_bytes(args.pdf))
         print(json.dumps([p + 1 for p in pages]) if args.json else f"Scanned pages: {[p + 1 for p in pages]}")
+        return 0
+
+    if cmd == "fonts":
+        fonts = audit_pdf_fonts(_read_bytes(args.pdf))
+        print(json.dumps(fonts, indent=2) if args.json else f"{len(fonts)} font(s)")
+        return 0
+
+    if cmd == "images":
+        imgs = list_embedded_images(_read_bytes(args.pdf))
+        print(json.dumps(imgs, indent=2) if args.json else f"{len(imgs)} embedded image(s)")
+        return 0
+
+    if cmd == "links":
+        links = list_links(_read_bytes(args.pdf))
+        print(json.dumps(links, indent=2) if args.json else f"{len(links)} link(s)")
+        return 0
+
+    if cmd == "annots":
+        print(export_annotations_summary(_read_bytes(args.pdf), fmt=args.fmt))
+        return 0
+
+    if cmd == "toc-export":
+        raw = _read_bytes(args.pdf)
+        print(export_toc_markdown(raw) if args.fmt in ("markdown", "md") else export_toc_json(raw))
+        return 0
+
+    if cmd == "auto-toc":
+        toc = auto_generate_toc(_read_bytes(args.pdf))
+        payload = [{"level": e[0], "title": e[1], "page": e[2]} for e in toc]
+        print(json.dumps(payload, indent=2) if args.json else f"{len(payload)} heading(s)")
         return 0
 
     return 1
