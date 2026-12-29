@@ -1496,7 +1496,11 @@ def inspect_digital_signatures(pdf_bytes: bytes) -> list[dict]:
                             nums = [int(n) for n in re.findall(r"-?\d+", bv)]
                             if len(nums) == 4 and all(n >= 0 for n in nums):
                                 entry["byte_range"] = nums
-                                entry["covers_full_file"] = (nums[2] + nums[3]) == file_len
+                                entry["covers_full_file"] = (
+                                    nums[0] == 0
+                                    and nums[2] >= nums[0] + nums[1]
+                                    and (nums[2] + nums[3]) == file_len
+                                )
                     elif vk == "dict" and vv:
                         entry["signed"] = True
                         for sk, out_k in (("Name", "signer"), ("Reason", "reason"), ("M", "date")):
@@ -1508,7 +1512,11 @@ def inspect_digital_signatures(pdf_bytes: bytes) -> list[dict]:
                             nums = [int(n) for n in re.findall(r"-?\d+", bm.group(1))]
                             if len(nums) == 4 and all(n >= 0 for n in nums):
                                 entry["byte_range"] = nums
-                                entry["covers_full_file"] = (nums[2] + nums[3]) == file_len
+                                entry["covers_full_file"] = (
+                                    nums[0] == 0
+                                    and nums[2] >= nums[0] + nums[1]
+                                    and (nums[2] + nums[3]) == file_len
+                                )
                 except Exception:
                     pass
                 sigs.append(entry)
