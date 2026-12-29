@@ -2051,6 +2051,28 @@ def test_measurements_validate_positive_finite_scale():
             measure_polygon_area([(0, 0), (10, 0), (0, 10)], bad)  # type: ignore[arg-type]
 
 
+def test_search_and_redact_matches_multi_word_regex():
+    import pymupdf
+    from app.core.document_ops import REDACTION_PATTERN_PRESETS, search_and_redact_pdf
+
+    d = pymupdf.open()
+    try:
+        d.new_page().insert_text((50, 60), "Card 4111 2222 3333 4444 keep other")
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    out, hits = search_and_redact_pdf(raw, REDACTION_PATTERN_PRESETS["Credit Card"], is_regex=True)
+    assert hits == 1
+    d2 = pymupdf.open(stream=out, filetype="pdf")
+    try:
+        txt = d2[0].get_text("text")
+        assert "4111" not in txt and "4444" not in txt
+        assert "keep other" in txt
+    finally:
+        d2.close()
+
+
 
 
 

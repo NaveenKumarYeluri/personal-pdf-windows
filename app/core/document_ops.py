@@ -1422,10 +1422,32 @@ def search_and_redact_pdf(
                         page.add_redact_annot(r, fill=(0, 0, 0))
                         page_hits += 1
             else:
+                words_by_line: dict[tuple[int, int], list[tuple]] = {}
                 for w in page.get_text("words") or []:
-                    if compiled.search(str(w[4])):
-                        page.add_redact_annot(pymupdf.Rect(w[:4]), fill=(0, 0, 0))
-                        page_hits += 1
+                    words_by_line.setdefault((int(w[5]), int(w[6])), []).append(w)
+                for line_words in words_by_line.values():
+                    line_words.sort(key=lambda item: (int(item[7]), float(item[0])))
+                    parts: list[str] = []
+                    spans: list[tuple[int, int, tuple[float, float, float, float]]] = []
+                    pos = 0
+                    for lw in line_words:
+                        tok = str(lw[4])
+                        if pos:
+                            parts.append(" ")
+                            pos += 1
+                        parts.append(tok)
+                        spans.append((pos, pos + len(tok), (float(lw[0]), float(lw[1]), float(lw[2]), float(lw[3]))))
+                        pos += len(tok)
+                    line_str = "".join(parts)
+                    for m in compiled.finditer(line_str):
+                        m_start, m_end = m.span()
+                        hit_rects = [pymupdf.Rect(r) for s0, s1, r in spans if s1 > m_start and s0 < m_end]
+                        if hit_rects:
+                            union = hit_rects[0]
+                            for hr in hit_rects[1:]:
+                                union |= hr
+                            page.add_redact_annot(union, fill=(0, 0, 0))
+                            page_hits += 1
             if page_hits:
                 page.apply_redactions(images=getattr(pymupdf, "PDF_REDACT_IMAGE_REMOVE", 2))
                 hits += page_hits
