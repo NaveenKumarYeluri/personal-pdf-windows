@@ -1861,3 +1861,39 @@ def export_measurements_csv(items: list) -> str:
             u_str = unit
         writer.writerow([int(getattr(it, "page_idx", 0)) + 1, kind, str(getattr(it, "label", "")), f"{val:.4f}", u_str])
     return buf.getvalue()
+
+
+def audit_pdf_fonts(pdf_bytes: bytes) -> list[dict]:
+    """Return deduplicated font usage records across all pages of a PDF."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        found: dict[tuple[str, str, str], dict] = {}
+        for pno, page in enumerate(doc):
+            for info in page.get_fonts(full=True) or []:
+                xref = int(info[0]) if info else 0
+                ext = str(info[1] or "") if len(info) > 1 else ""
+                ftype = str(info[2] or "") if len(info) > 2 else ""
+                basefont = str(info[3] or "") if len(info) > 3 else ""
+                encoding = str(info[5] or "") if len(info) > 5 else ""
+                subset = bool(re.match(r"^[A-Z]{6}\+", basefont))
+                embedded = xref > 0 and ext.lower() not in ("", "n/a")
+                key = (basefont, ftype, encoding)
+                rec = found.get(key)
+                if rec is None:
+                    found[key] = {
+                        "name": basefont,
+                        "type": ftype,
+                        "encoding": encoding,
+                        "ext": ext,
+                        "embedded": embedded,
+                        "subset": subset,
+                        "pages": [pno],
+                    }
+                else:
+                    if pno not in rec["pages"]:
+                        rec["pages"].append(pno)
+                    if embedded:
+                        rec["embedded"] = True
+        return sorted(found.values(), key=lambda r: (r["name"].lower(), r["type"]))
+    finally:
+        doc.close()

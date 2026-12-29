@@ -2400,3 +2400,24 @@ def test_measurements_validate_point_coords_and_csv_scale():
 
     with pytest.raises(ValueError, match="positive finite number"):
         export_measurements_csv([MeasurementItem(page_idx=0, kind="distance", points=[(0, 0), (72, 0)], scale_units_per_pt=False)])  # type: ignore[arg-type]
+
+
+def test_audit_pdf_fonts_lists_used_fonts():
+    import pymupdf
+    from app.core.document_ops import audit_pdf_fonts
+
+    d = pymupdf.open()
+    try:
+        p = d.new_page()
+        p.insert_text((50, 60), "Hello Fonts", fontname="helv")
+        p2 = d.new_page()
+        p2.insert_text((50, 60), "Second", fontname="tiro")
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    fonts = audit_pdf_fonts(raw)
+    names = {f["name"] for f in fonts}
+    assert any("Helvetica" in n for n in names)
+    assert any("Times" in n for n in names)
+    assert all(isinstance(f["pages"], list) and f["pages"] for f in fonts)
