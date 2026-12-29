@@ -1299,6 +1299,22 @@ def add_form_field(
     clean_name = field_name.strip() if isinstance(field_name, str) else ""
     if not clean_name:
         raise ValueError("Form field name cannot be empty.")
+    if not isinstance(rect, (tuple, list)) or len(rect) != 4:
+        raise ValueError("Form field rect must contain exactly 4 finite numbers.")
+    r_coords: list[float] = []
+    for v in rect:
+        if isinstance(v, bool):
+            raise ValueError("Form field rect coordinates must be finite numbers.")
+        try:
+            fv = float(v)
+        except (TypeError, ValueError) as err:
+            raise ValueError("Form field rect coordinates must be finite numbers.") from err
+        if not math.isfinite(fv):
+            raise ValueError("Form field rect coordinates must be finite numbers.")
+        r_coords.append(fv)
+    w_rect = pymupdf.Rect(r_coords[0], r_coords[1], r_coords[2], r_coords[3])
+    if w_rect.width < 4.0 or w_rect.height < 4.0:
+        raise ValueError("Form field rect must be at least 4×4 pt.")
     safe_idx = 0 if isinstance(page_idx, bool) or not isinstance(page_idx, int) else page_idx
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     try:
@@ -1307,7 +1323,7 @@ def add_form_field(
         w = pymupdf.Widget()
         w.field_type = _FORM_FIELD_TYPE_MAP[ft_key]
         w.field_name = clean_name
-        w.rect = pymupdf.Rect(float(rect[0]), float(rect[1]), float(rect[2]), float(rect[3]))
+        w.rect = w_rect
         if ft_key == "checkbox":
             w.field_value = value in ("Yes", "true", "True", "1", "On")
         elif value:

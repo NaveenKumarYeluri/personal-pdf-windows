@@ -2020,6 +2020,24 @@ def test_cli_inspect_search_metadata_and_sanitize(tmp_path, capsys):
     assert san_pdf.exists() and san_pdf.stat().st_size > 0
 
 
+def test_add_form_field_guards_invalid_rect():
+    from app.core.document_ops import add_form_field
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    for bad in (
+        None,
+        (0, 0, 50),
+        (True, 0, 50, 50),
+        (0, 0, float("nan"), 50),
+        (0, 0, float("inf"), 50),
+        ("a", 0, 50, 50),
+        (10, 10, 12, 12),
+    ):
+        with pytest.raises(ValueError, match="Form field rect"):
+            add_form_field(raw, 0, "text", "F1", bad)  # type: ignore[arg-type]
+
+
 
 
 
