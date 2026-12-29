@@ -2143,6 +2143,31 @@ def test_cli_export_images_validates_format_and_dpi_before_mkdir(tmp_path):
     assert not out_dir.exists()
 
 
+def test_inspect_digital_signatures_handles_inline_dict():
+    import pymupdf
+    from app.core.document_ops import add_form_field, inspect_digital_signatures
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = add_form_field(create_sample_pdf_bytes(), 0, "signature", "InlineSig", (40, 40, 200, 90))
+    d = pymupdf.open(stream=raw, filetype="pdf")
+    try:
+        w = next(d[0].widgets())
+        d.xref_set_key(
+            w.xref,
+            "V",
+            "<</Type/Sig/Name(Inline Signer)/Reason(Check)/M(D:20261229)/ByteRange[0 5 10 15]>>",
+        )
+        signed = d.tobytes()
+    finally:
+        d.close()
+
+    info = inspect_digital_signatures(signed)[0]
+    assert info["signed"] is True
+    assert info["signer"] == "Inline Signer"
+    assert info["reason"] == "Check"
+    assert info["byte_range"] == [0, 5, 10, 15]
+
+
 
 
 

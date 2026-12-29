@@ -1494,7 +1494,19 @@ def inspect_digital_signatures(pdf_bytes: bytes) -> list[dict]:
                         bk, bv = doc.xref_get_key(sig_xref, "ByteRange")
                         if bk == "array" and bv:
                             nums = [int(n) for n in re.findall(r"-?\d+", bv)]
-                            if len(nums) == 4:
+                            if len(nums) == 4 and all(n >= 0 for n in nums):
+                                entry["byte_range"] = nums
+                                entry["covers_full_file"] = (nums[2] + nums[3]) == file_len
+                    elif vk == "dict" and vv:
+                        entry["signed"] = True
+                        for sk, out_k in (("Name", "signer"), ("Reason", "reason"), ("M", "date")):
+                            sm = re.search(rf"/{sk}\s*\(((?:\\.|[^\\)])*)\)", vv)
+                            if sm:
+                                entry[out_k] = _unescape_pdf_str(sm.group(1))
+                        bm = re.search(r"/ByteRange\s*\[([^\]]*)\]", vv)
+                        if bm:
+                            nums = [int(n) for n in re.findall(r"-?\d+", bm.group(1))]
+                            if len(nums) == 4 and all(n >= 0 for n in nums):
                                 entry["byte_range"] = nums
                                 entry["covers_full_file"] = (nums[2] + nums[3]) == file_len
                 except Exception:
