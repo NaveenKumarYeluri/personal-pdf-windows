@@ -10,12 +10,16 @@ None currently queued.
 
 ## Planned Features
 
-> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-060`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
+> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-070`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
 
-All tracked milestones `MS-001`..`MS-060` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
+All tracked milestones `MS-001`..`MS-070` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
 
 ## Fixed Bugs (Recent Commits)
 
+- `36abe7e` — `fix(measure): guard invalid item scale and page_idx in dialog [BUG-102]`
+- `5be6e3b` — `fix(burst): catch burst_pdf_pages exceptions in UI action [BUG-100]`
+- `a59af11` — `fix(automation): validate optional bool and int schema args [BUG-099]`
+- `b7e4f74` — `fix(doc-ops): harden JS scan, labels, blank check, rotation stamp, stem [BUG-093..098,101]`
 - `4261cbd` — `fix(doc-ops): guard TOC import/export, images, redact cache, csv page_idx, md newlines [BUG-084,085,088,090,091,092]`
 - `ae03b7f` — `fix(dialogs): guard jump tab, ellipsis, and OSError on export [BUG-086, BUG-087]`
 - `9725b35` — `fix(automation): validate format args in _tool_annots and _tool_toc_export [BUG-089]`
@@ -127,6 +131,16 @@ All tracked milestones `MS-001`..`MS-060` are complete (including `FEAT-040` and
 
 ## Added Features (Recent Commits)
 
+- `cfa79e1` — `feat(cli+automation): add grayscale, reverse, flatten, remove-blanks, stamp, images-zip [MS-070]`
+- `9f9a3c1` — `feat(pages): add CornerStampDialog and remove blank pages action [MS-069]`
+- `de77f0e` — `feat(labels): add PageLabelsDialog editor [MS-068]`
+- `7a7d3ab` — `feat(images): add export_images_zip archive exporter [MS-067]`
+- `243ab5c` — `feat(pages): add insert_blank_pages helper [MS-066]`
+- `816d161` — `feat(pages): add duplicate_pdf_pages helper [MS-065]`
+- `a36d633` — `feat(pages): add extract_pdf_pages subset extractor [MS-064]`
+- `06b5be7` — `feat(flatten): add flatten_pdf_all via doc.bake [MS-063]`
+- `4e0a8ee` — `feat(pages): add reverse_pdf_pages helper [MS-062]`
+- `49ce664` — `feat(color): add convert_pdf_grayscale helper [MS-061]`
 - `d4b591c` — `feat(cli+automation): add preflight, stats, blank-pages, burst, interleave [MS-060]`
 - `c772c9e` — `feat(pages): add InterleaveDialog and burst PDF workflow [MS-059]`
 - `fef04b8` — `feat(preflight): add PreflightDialog with stats and report export [MS-058]`
