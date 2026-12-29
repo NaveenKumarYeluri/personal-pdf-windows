@@ -2421,3 +2421,29 @@ def test_audit_pdf_fonts_lists_used_fonts():
     assert any("Helvetica" in n for n in names)
     assert any("Times" in n for n in names)
     assert all(isinstance(f["pages"], list) and f["pages"] for f in fonts)
+
+
+def test_list_and_extract_embedded_images():
+    import pymupdf
+    from app.core.document_ops import extract_embedded_images, list_embedded_images
+
+    pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 8, 8), False)
+    pix.clear_with(180)
+    png_bytes = pix.tobytes("png")
+
+    d = pymupdf.open()
+    try:
+        p = d.new_page()
+        p.insert_image(pymupdf.Rect(20, 20, 100, 100), stream=png_bytes)
+        p2 = d.new_page()
+        p2.insert_image(pymupdf.Rect(20, 20, 100, 100), stream=png_bytes)
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    imgs = list_embedded_images(raw)
+    assert len(imgs) >= 1
+    assert imgs[0]["width"] == 8 and imgs[0]["height"] == 8
+    extracted = extract_embedded_images(raw, as_png=True)
+    assert len(extracted) == len(imgs)
+    assert extracted[0][0].endswith(".png") and extracted[0][1].startswith(b"\x89PNG")

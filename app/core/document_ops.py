@@ -1897,3 +1897,78 @@ def audit_pdf_fonts(pdf_bytes: bytes) -> list[dict]:
         return sorted(found.values(), key=lambda r: (r["name"].lower(), r["type"]))
     finally:
         doc.close()
+
+
+def list_embedded_images(pdf_bytes: bytes) -> list[dict]:
+    """List deduplicated embedded image XObjects across all pages."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        found: dict[int, dict] = {}
+        for pno, page in enumerate(doc):
+            for info in page.get_images(full=True) or []:
+                xref = int(info[0])
+                if xref <= 0:
+                    continue
+                rec = found.get(xref)
+                if rec is None:
+                    ext = ""
+                    size_bytes = 0
+                    width = int(info[2]) if len(info) > 2 else 0
+                    height = int(info[3]) if len(info) > 3 else 0
+                    bpc = int(info[4]) if len(info) > 4 else 0
+                    colorspace = str(info[5] or "") if len(info) > 5 else ""
+                    try:
+                        img_d = doc.extract_image(xref)
+                        if img_d:
+                            ext = str(img_d.get("ext") or "")
+                            raw_b = img_d.get("image") or b""
+                            size_bytes = len(raw_b)
+                            width = int(img_d.get("width") or width)
+                            height = int(img_d.get("height") or height)
+                    except Exception:
+                        pass
+                    found[xref] = {
+                        "xref": xref,
+                        "width": width,
+                        "height": height,
+                        "bpc": bpc,
+                        "colorspace": colorspace,
+                        "ext": ext,
+                        "bytes": size_bytes,
+                        "pages": [pno],
+                    }
+                elif pno not in rec["pages"]:
+                    rec["pages"].append(pno)
+        return list(found.values())
+    finally:
+        doc.close()
+
+
+def extract_embedded_images(pdf_bytes: bytes, *, as_png: bool = False) -> list[tuple[str, bytes]]:
+    """Extract deduplicated embedded images as (filename, bytes) pairs."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        seen: set[int] = set()
+        results: list[tuple[str, bytes]] = []
+        idx = 1
+        for page in doc:
+            for info in page.get_images(full=True) or []:
+                xref = int(info[0])
+                if xref <= 0 or xref in seen:
+                    continue
+                seen.add(xref)
+                if as_png:
+                    pix = pymupdf.Pixmap(doc, xref)
+                    if pix.n - pix.alpha > 3:
+                        pix = pymupdf.Pixmap(pymupdf.csRGB, pix)
+                    results.append((f"image_{idx:03d}.png", pix.tobytes("png")))
+                else:
+                    img_d = doc.extract_image(xref)
+                    if not img_d or not img_d.get("image"):
+                        continue
+                    ext = str(img_d.get("ext") or "bin").lower()
+                    results.append((f"image_{idx:03d}.{ext}", bytes(img_d["image"])))
+                idx += 1
+        return results
+    finally:
+        doc.close()
