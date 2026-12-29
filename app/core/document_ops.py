@@ -93,7 +93,8 @@ def _remap_toc_for_page_range(src_toc: list, start0: int, end0: int) -> list[lis
 def _clean_pdf_stem(base_name: str) -> str:
     if not isinstance(base_name, str):
         return "document"
-    clean = re.sub(r"\.pdf$", "", base_name.strip(), flags=re.I).strip()
+    leaf = os.path.basename(base_name.replace("\\", "/").strip())
+    clean = re.sub(r"\.pdf$", "", leaf, flags=re.I).strip()
     return clean or "document"
 
 
@@ -2354,13 +2355,14 @@ def run_pdf_preflight(pdf_bytes: bytes) -> dict:
 
     has_js = False
     has_toc = False
+    js_re = re.compile(r"/JavaScript\b|/JS[\s(<]")
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     try:
         has_toc = bool(doc.get_toc(simple=True))
         for xref in range(1, doc.xref_length()):
             try:
                 obj = doc.xref_object(xref, compressed=True) or ""
-                if "/JavaScript" in obj or "/JS " in obj or "/JS(" in obj:
+                if js_re.search(obj):
                     has_js = True
                     break
             except Exception:
@@ -2454,10 +2456,17 @@ def set_page_labels(pdf_bytes: bytes, rules: list[dict]) -> bytes:
                 "firstpagenum": fp,
             }
         )
-    clean_rules.sort(key=lambda x: x["startpage"])
+    deduped: dict[int, dict] = {}
+    for item in clean_rules:
+        deduped[item["startpage"]] = item
+    sorted_rules = [deduped[k] for k in sorted(deduped.keys())]
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     try:
-        doc.set_page_labels(clean_rules)
+        total = len(doc)
+        for item in sorted_rules:
+            if item["startpage"] >= total:
+                raise ValueError(f"Page label startpage {item['startpage']} out of range ({total} page(s)).")
+        doc.set_page_labels(sorted_rules)
         return doc.tobytes(deflate=True, garbage=3)
     finally:
         doc.close()
@@ -2501,12 +2510,16 @@ def detect_blank_pages(pdf_bytes: bytes, *, ink_threshold: float = 0.002) -> lis
 
     if isinstance(ink_threshold, bool) or not isinstance(ink_threshold, (int, float)) or not math.isfinite(float(ink_threshold)):
         raise ValueError("ink_threshold must be a finite number in [0, 1].")
-    thr = max(0.0, min(1.0, float(ink_threshold)))
+    thr = float(ink_threshold)
+    if thr < 0.0 or thr > 1.0:
+        raise ValueError("ink_threshold must be a finite number in [0, 1].")
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     try:
         blanks: list[int] = []
         for idx, page in enumerate(doc):
             if page.get_text("text").strip():
+                continue
+            if list(page.widgets() or []) or list(page.annots() or []):
                 continue
             pix = page.get_pixmap(dpi=36, colorspace=pymupdf.csGRAY, alpha=False)
             arr = np.frombuffer(pix.samples, dtype=np.uint8)
@@ -2523,22 +2536,22 @@ def detect_blank_pages(pdf_bytes: bytes, *, ink_threshold: float = 0.002) -> lis
 
 def remove_blank_pages(pdf_bytes: bytes, *, ink_threshold: float = 0.002) -> tuple[bytes, int]:
     """Remove detected blank pages while preserving at least one page (single-page invariant)."""
-    blanks = detect_blank_pages(pdf_bytes, ink_threshold=ink_threshold)
-    if not blanks:
-        return pdf_bytes, 0
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     try:
         total = len(doc)
-        if total <= 1:
-            return pdf_bytes, 0
-        blank_set = set(blanks)
-        if len(blank_set) >= total:
-            # Never delete the last remaining page
-            blank_set.discard(min(blank_set))
-        keep_ops = [PageOp(original_index=i) for i in range(total) if i not in blank_set]
-        removed = total - len(keep_ops)
     finally:
         doc.close()
+    if total <= 1:
+        return pdf_bytes, 0
+    blanks = detect_blank_pages(pdf_bytes, ink_threshold=ink_threshold)
+    if not blanks:
+        return pdf_bytes, 0
+    blank_set = set(blanks)
+    if len(blank_set) >= total:
+        # Never delete the last remaining page
+        blank_set.discard(min(blank_set))
+    keep_ops = [PageOp(original_index=i) for i in range(total) if i not in blank_set]
+    removed = total - len(keep_ops)
     if removed == 0:
         return pdf_bytes, 0
     return organize_pages(pdf_bytes, keep_ops), removed
@@ -2622,7 +2635,11 @@ def stamp_pages_text(
                 x, y = m, max(fs, r.height - m)
             else:  # bottom-right
                 x, y = max(m, r.width - m - tw), max(fs, r.height - m)
-            page.insert_text(pymupdf.Point(x, y), rendered, fontsize=fs, fontname="helv", color=rgb)
+            pt = pymupdf.Point(x, y)
+            rot = int(page.rotation or 0) % 360
+            if rot:
+                pt = pt * page.derotation_matrix
+            page.insert_text(pt, rendered, fontsize=fs, fontname="helv", color=rgb, rotate=rot)
         return doc.tobytes(deflate=True, garbage=3)
     finally:
         doc.close()
