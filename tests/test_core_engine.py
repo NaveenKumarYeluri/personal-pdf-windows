@@ -3103,3 +3103,37 @@ def test_export_images_zip_bundles_deduplicated_images():
         names = zf.namelist()
         assert names == ["image_001.png"]
         assert zf.read("image_001.png").startswith(b"\x89PNG")
+
+
+def test_m12_automation_and_cli_subcommands(tmp_path):
+    from app.cli import main as cli_main
+    from app.core.automation import execute_tool, list_tools
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    pdf_a = tmp_path / "m12.pdf"
+    pdf_a.write_bytes(create_sample_pdf_bytes())
+
+    names = {t["name"] for t in list_tools()}
+    assert {
+        "pdf_grayscale",
+        "pdf_reverse",
+        "pdf_flatten",
+        "pdf_remove_blanks",
+        "pdf_stamp",
+        "pdf_images_zip",
+    } <= names
+
+    out_gray = tmp_path / "gray.pdf"
+    out_rev = tmp_path / "rev.pdf"
+    out_flt = tmp_path / "flat.pdf"
+    out_rmb = tmp_path / "rmb.pdf"
+    out_stm = tmp_path / "stm.pdf"
+    out_zip = tmp_path / "imgs.zip"
+
+    assert execute_tool("pdf_reverse", {"pdf": str(pdf_a), "out_pdf": str(out_rev)})["bytes"] > 0
+    assert cli_main(["grayscale", str(pdf_a), str(out_gray), "--dpi", "72"]) == 0
+    assert cli_main(["flatten", str(pdf_a), str(out_flt)]) == 0
+    assert cli_main(["remove-blanks", str(pdf_a), str(out_rmb)]) == 0
+    assert cli_main(["stamp", str(pdf_a), "TAG {page}", str(out_stm)]) == 0
+    assert cli_main(["images-zip", str(pdf_a), str(out_zip)]) == 0
+    assert all(p.exists() and p.stat().st_size > 0 for p in (out_gray, out_rev, out_flt, out_rmb, out_stm, out_zip))

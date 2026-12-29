@@ -17,14 +17,17 @@ from app.core.document_ops import (
     burst_pdf_pages,
     compare_pdfs,
     compute_document_stats,
+    convert_pdf_grayscale,
     crop_pages,
     detect_blank_pages,
     detect_image_only_pages,
     export_annotations_summary,
+    export_images_zip,
     export_page_image,
     export_toc_json,
     export_toc_markdown,
     extract_clean_text,
+    flatten_pdf_all,
     get_metadata,
     impose_pages,
     inspect_digital_signatures,
@@ -36,11 +39,14 @@ from app.core.document_ops import (
     merge_pdfs,
     optimize_pdf,
     organize_pages,
+    remove_blank_pages,
     resize_pages,
+    reverse_pdf_pages,
     run_pdf_preflight,
     sanitize_pdf,
     search_and_redact_pdf,
     split_pdf_by_ranges,
+    stamp_pages_text,
     unlock_pdf,
     update_metadata,
     write_bytes_atomic,
@@ -216,6 +222,34 @@ def build_parser() -> argparse.ArgumentParser:
     p_itl.add_argument("even_pdf")
     p_itl.add_argument("out_pdf")
     p_itl.add_argument("--reverse-even", action="store_true")
+
+    p_gry = sub.add_parser("grayscale", help="Convert PDF pages to grayscale")
+    p_gry.add_argument("pdf")
+    p_gry.add_argument("out_pdf")
+    p_gry.add_argument("--dpi", type=int, default=150)
+
+    p_rev = sub.add_parser("reverse", help="Reverse page order")
+    p_rev.add_argument("pdf")
+    p_rev.add_argument("out_pdf")
+
+    p_flt = sub.add_parser("flatten", help="Flatten all annotations and widgets")
+    p_flt.add_argument("pdf")
+    p_flt.add_argument("out_pdf")
+
+    p_rmb = sub.add_parser("remove-blanks", help="Remove blank pages (keeping at least 1)")
+    p_rmb.add_argument("pdf")
+    p_rmb.add_argument("out_pdf")
+
+    p_stm = sub.add_parser("stamp", help="Stamp text label ({page}, {total}) at a corner")
+    p_stm.add_argument("pdf")
+    p_stm.add_argument("text")
+    p_stm.add_argument("out_pdf")
+    p_stm.add_argument("--position", default="top-right")
+
+    p_izp = sub.add_parser("images-zip", help="Bundle embedded images into a ZIP archive")
+    p_izp.add_argument("pdf")
+    p_izp.add_argument("out_zip")
+    p_izp.add_argument("--png", action="store_true")
 
     return parser
 
@@ -455,6 +489,34 @@ def main(argv: list[str] | None = None) -> int:
             _read_bytes(args.odd_pdf), _read_bytes(args.even_pdf), reverse_even=args.reverse_even
         )
         write_bytes_atomic(args.out_pdf, merged)
+        return 0
+
+    if cmd == "grayscale":
+        write_bytes_atomic(args.out_pdf, convert_pdf_grayscale(_read_bytes(args.pdf), dpi=args.dpi))
+        return 0
+
+    if cmd == "reverse":
+        write_bytes_atomic(args.out_pdf, reverse_pdf_pages(_read_bytes(args.pdf)))
+        return 0
+
+    if cmd == "flatten":
+        write_bytes_atomic(args.out_pdf, flatten_pdf_all(_read_bytes(args.pdf)))
+        return 0
+
+    if cmd == "remove-blanks":
+        out, removed = remove_blank_pages(_read_bytes(args.pdf))
+        write_bytes_atomic(args.out_pdf, out)
+        print(f"Removed {removed} blank page(s)")
+        return 0
+
+    if cmd == "stamp":
+        write_bytes_atomic(args.out_pdf, stamp_pages_text(_read_bytes(args.pdf), args.text, position=args.position))
+        return 0
+
+    if cmd == "images-zip":
+        zbytes, cnt = export_images_zip(_read_bytes(args.pdf), as_png=args.png)
+        write_bytes_atomic(args.out_zip, zbytes)
+        print(f"Exported {cnt} image(s)")
         return 0
 
     return 1

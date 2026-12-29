@@ -11,12 +11,15 @@ from app.core.document_ops import (
     burst_pdf_pages,
     compare_pdfs,
     compute_document_stats,
+    convert_pdf_grayscale,
     detect_blank_pages,
     detect_image_only_pages,
     export_annotations_summary,
+    export_images_zip,
     export_toc_json,
     export_toc_markdown,
     extract_clean_text,
+    flatten_pdf_all,
     get_metadata,
     inspect_digital_signatures,
     inspect_security,
@@ -25,9 +28,12 @@ from app.core.document_ops import (
     list_embedded_images,
     list_links,
     optimize_pdf,
+    remove_blank_pages,
+    reverse_pdf_pages,
     run_pdf_preflight,
     sanitize_pdf,
     search_and_redact_pdf,
+    stamp_pages_text,
     write_bytes_atomic,
 )
 from app.core.pdf_engine import PDFDocumentEngine
@@ -209,6 +215,47 @@ def _tool_interleave(args: dict) -> dict:
     )
     write_bytes_atomic(str(args["out_pdf"]), out)
     return {"out_pdf": str(args["out_pdf"]), "bytes": len(out)}
+
+
+def _tool_grayscale(args: dict) -> dict:
+    dpi = _require_int_arg(args, "dpi", 150)
+    out = convert_pdf_grayscale(_read_pdf(str(args["pdf"])), dpi=dpi)
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "bytes": len(out)}
+
+
+def _tool_reverse(args: dict) -> dict:
+    out = reverse_pdf_pages(_read_pdf(str(args["pdf"])))
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "bytes": len(out)}
+
+
+def _tool_flatten(args: dict) -> dict:
+    out = flatten_pdf_all(_read_pdf(str(args["pdf"])))
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "bytes": len(out)}
+
+
+def _tool_remove_blanks(args: dict) -> dict:
+    out, removed = remove_blank_pages(_read_pdf(str(args["pdf"])))
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "removed": removed}
+
+
+def _tool_stamp(args: dict) -> dict:
+    out = stamp_pages_text(
+        _read_pdf(str(args["pdf"])),
+        str(args["text"]),
+        position=str(args.get("position") or "top-right"),
+    )
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "bytes": len(out)}
+
+
+def _tool_images_zip(args: dict) -> dict:
+    zbytes, count = export_images_zip(_read_pdf(str(args["pdf"])), as_png=bool(args.get("as_png", False)))
+    write_bytes_atomic(str(args["out_zip"]), zbytes)
+    return {"out_zip": str(args["out_zip"]), "count": count, "bytes": len(zbytes)}
 
 
 TOOL_REGISTRY: dict[str, ToolSpec] = {
@@ -443,6 +490,71 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
                 "required": ["odd_pdf", "even_pdf", "out_pdf"],
             },
             handler=_tool_interleave,
+        ),
+        ToolSpec(
+            name="pdf_grayscale",
+            description="Convert PDF pages to grayscale at the given DPI.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}, "out_pdf": {"type": "string"}, "dpi": {"type": "integer"}},
+                "required": ["pdf", "out_pdf"],
+            },
+            handler=_tool_grayscale,
+        ),
+        ToolSpec(
+            name="pdf_reverse",
+            description="Reverse page order while preserving outlines.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}, "out_pdf": {"type": "string"}},
+                "required": ["pdf", "out_pdf"],
+            },
+            handler=_tool_reverse,
+        ),
+        ToolSpec(
+            name="pdf_flatten",
+            description="Flatten all interactive widgets and annotations into page content.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}, "out_pdf": {"type": "string"}},
+                "required": ["pdf", "out_pdf"],
+            },
+            handler=_tool_flatten,
+        ),
+        ToolSpec(
+            name="pdf_remove_blanks",
+            description="Remove detected blank pages while preserving at least one page.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}, "out_pdf": {"type": "string"}},
+                "required": ["pdf", "out_pdf"],
+            },
+            handler=_tool_remove_blanks,
+        ),
+        ToolSpec(
+            name="pdf_stamp",
+            description="Stamp text/token labels ({page}, {total}) at a page corner.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "pdf": {"type": "string"},
+                    "out_pdf": {"type": "string"},
+                    "text": {"type": "string"},
+                    "position": {"type": "string"},
+                },
+                "required": ["pdf", "out_pdf", "text"],
+            },
+            handler=_tool_stamp,
+        ),
+        ToolSpec(
+            name="pdf_images_zip",
+            description="Export deduplicated embedded images as a ZIP archive.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}, "out_zip": {"type": "string"}, "as_png": {"type": "boolean"}},
+                "required": ["pdf", "out_zip"],
+            },
+            handler=_tool_images_zip,
         ),
     )
 }
