@@ -3571,11 +3571,11 @@ class MainWindow(QMainWindow):
         out_dir = QFileDialog.getExistingDirectory(self, "Choose Folder for Single-Page PDFs")
         if not out_dir:
             return
-        parts = burst_pdf_pages(tab.engine.build_final_pdf_bytes(), tab.engine.name)
         try:
+            parts = burst_pdf_pages(tab.engine.build_final_pdf_bytes(), tab.engine.name)
             for fname, data in parts:
                 write_bytes_atomic(os.path.join(out_dir, fname), data)
-        except OSError as err:
+        except Exception as err:
             QMessageBox.warning(self, "Burst PDF", f"Could not write single-page PDFs:\n{err}")
             return
         self.status_bar.showMessage(f"Burst {len(parts)} page(s) to {out_dir}")
