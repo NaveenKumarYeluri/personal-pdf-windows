@@ -2164,3 +2164,60 @@ def import_toc_json(pdf_bytes: bytes, json_text: str) -> bytes:
             continue
         entries.append([max(1, int(lvl)), str(item.get("title") or ""), max(1, int(page))])
     return set_toc_entries(pdf_bytes, entries)
+
+
+def auto_generate_toc(
+    pdf_bytes: bytes,
+    *,
+    min_ratio: float = 1.18,
+    max_levels: int = 3,
+) -> list[list]:
+    """Heuristically detect larger/heading lines across pages and return [level, title, page_1based] entries."""
+    if isinstance(min_ratio, bool) or not isinstance(min_ratio, (int, float)) or not math.isfinite(float(min_ratio)) or float(min_ratio) <= 1.0:
+        raise ValueError("min_ratio must be a finite number greater than 1.0.")
+    safe_levels = 3 if isinstance(max_levels, bool) or not isinstance(max_levels, int) else max(1, min(6, max_levels))
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        line_items: list[tuple[float, int, str]] = []
+        size_freq: dict[float, int] = {}
+        for pno, page in enumerate(doc):
+            d = page.get_text("dict") or {}
+            for blk in d.get("blocks", []) or []:
+                if blk.get("type") != 0:
+                    continue
+                for line in blk.get("lines", []) or []:
+                    spans = line.get("spans", []) or []
+                    if not spans:
+                        continue
+                    text = "".join(str(s.get("text") or "") for s in spans).strip()
+                    if not text:
+                        continue
+                    max_sz = round(max(float(s.get("size") or 0.0) for s in spans), 1)
+                    if max_sz <= 0:
+                        continue
+                    size_freq[max_sz] = size_freq.get(max_sz, 0) + len(text)
+                    if len(text) <= 120:
+                        line_items.append((max_sz, pno + 1, text))
+        if not size_freq:
+            return []
+        body_sz = max(size_freq.items(), key=lambda kv: kv[1])[0]
+        threshold = body_sz * float(min_ratio)
+        heading_sizes = sorted({sz for sz, _p, _t in line_items if sz >= threshold}, reverse=True)[:safe_levels]
+        if not heading_sizes:
+            return []
+        size_to_level = {sz: i + 1 for i, sz in enumerate(heading_sizes)}
+        toc: list[list] = []
+        prev_level = 0
+        for sz, pno_1, text in line_items:
+            if sz not in size_to_level:
+                continue
+            lvl = size_to_level[sz]
+            if prev_level == 0:
+                lvl = 1
+            elif lvl > prev_level + 1:
+                lvl = prev_level + 1
+            toc.append([lvl, text, pno_1])
+            prev_level = lvl
+        return toc
+    finally:
+        doc.close()

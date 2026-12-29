@@ -2508,3 +2508,26 @@ def test_export_and_import_toc_json_and_markdown():
     assert exported[0]["title"] == "Chapter 1" and exported[1]["level"] == 2
     md = export_toc_markdown(updated)
     assert "- Chapter 1 (p.1)" in md and "  - Section 1.1 (p.2)" in md
+
+
+def test_auto_generate_toc_detects_heading_hierarchy():
+    import pymupdf
+    from app.core.document_ops import auto_generate_toc
+
+    d = pymupdf.open()
+    try:
+        p = d.new_page()
+        p.insert_text((50, 60), "Chapter One", fontsize=22)
+        p.insert_text((50, 95), "Section A", fontsize=16)
+        p.insert_text((50, 125), "Body paragraph text repeated to establish dominant body font size. " * 3, fontsize=10)
+        p2 = d.new_page()
+        p2.insert_text((50, 60), "Chapter Two", fontsize=22)
+        p2.insert_text((50, 95), "More regular body text here to dominate character frequency counts. " * 3, fontsize=10)
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    toc = auto_generate_toc(raw)
+    assert [e[1] for e in toc] == ["Chapter One", "Section A", "Chapter Two"]
+    assert [e[0] for e in toc] == [1, 2, 1]
+    assert [e[2] for e in toc] == [1, 1, 2]
