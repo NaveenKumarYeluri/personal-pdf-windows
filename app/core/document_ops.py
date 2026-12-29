@@ -1374,7 +1374,16 @@ def find_missing_required_fields(pdf_bytes: bytes) -> list[dict]:
                 if not (flags & req_flag):
                     continue
                 val = w.field_value
-                is_empty = (val is None) or (isinstance(val, str) and not val.strip()) or (val is False) or (str(val) == "Off")
+                is_toggle = w.field_type in (
+                    pymupdf.PDF_WIDGET_TYPE_CHECKBOX,
+                    pymupdf.PDF_WIDGET_TYPE_RADIOBUTTON,
+                )
+                is_empty = (
+                    (val is None)
+                    or (isinstance(val, str) and not val.strip())
+                    or (val is False)
+                    or (is_toggle and str(val) == "Off")
+                )
                 if is_empty:
                     missing.append(
                         {
@@ -1764,6 +1773,23 @@ def _validate_scale(scale_units_per_pt: float) -> float:
     return sc
 
 
+def _validate_point(pt: object) -> tuple[float, float]:
+    if not isinstance(pt, (tuple, list)) or len(pt) < 2:
+        raise ValueError("Measurement point must be a (x, y) pair of finite numbers.")
+    coords: list[float] = []
+    for v in (pt[0], pt[1]):
+        if isinstance(v, bool):
+            raise ValueError("Measurement point coordinates must be finite numbers.")
+        try:
+            fv = float(v)
+        except (TypeError, ValueError) as err:
+            raise ValueError("Measurement point coordinates must be finite numbers.") from err
+        if not math.isfinite(fv):
+            raise ValueError("Measurement point coordinates must be finite numbers.")
+        coords.append(fv)
+    return (coords[0], coords[1])
+
+
 def measure_distance(
     p0: tuple[float, float],
     p1: tuple[float, float],
@@ -1771,8 +1797,9 @@ def measure_distance(
 ) -> float:
     """Return calibrated Euclidean distance between two PDF-point coordinates."""
     sc = _validate_scale(scale_units_per_pt)
-    dist_pt = math.hypot(float(p1[0]) - float(p0[0]), float(p1[1]) - float(p0[1]))
-    return dist_pt * sc
+    x0, y0 = _validate_point(p0)
+    x1, y1 = _validate_point(p1)
+    return math.hypot(x1 - x0, y1 - y0) * sc
 
 
 def measure_polyline_perimeter(
@@ -1799,11 +1826,12 @@ def measure_polygon_area(
     sc = _validate_scale(scale_units_per_pt)
     if len(points) < 3:
         return 0.0
+    validated = [_validate_point(pt) for pt in points]
     s = 0.0
-    n = len(points)
+    n = len(validated)
     for i in range(n):
-        x0, y0 = float(points[i][0]), float(points[i][1])
-        x1, y1 = float(points[(i + 1) % n][0]), float(points[(i + 1) % n][1])
+        x0, y0 = validated[i]
+        x1, y1 = validated[(i + 1) % n]
         s += x0 * y1 - x1 * y0
     area_pt2 = abs(s) * 0.5
     return area_pt2 * sc * sc
@@ -1818,7 +1846,7 @@ def export_measurements_csv(items: list) -> str:
     writer = csv.writer(buf)
     writer.writerow(["page", "kind", "label", "value", "unit"])
     for it in items:
-        sc = float(getattr(it, "scale_units_per_pt", 1.0 / 72.0))
+        sc = _validate_scale(getattr(it, "scale_units_per_pt", 1.0 / 72.0))
         pts = list(getattr(it, "points", []) or [])
         kind = str(getattr(it, "kind", "distance"))
         unit = str(getattr(it, "unit", "in"))
