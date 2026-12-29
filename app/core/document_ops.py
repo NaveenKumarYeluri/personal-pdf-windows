@@ -1607,9 +1607,15 @@ def compare_pdfs(pdf_a: bytes, pdf_b: bytes, *, dpi: int = 72) -> dict:
     import difflib
     import numpy as np
 
+    if not isinstance(pdf_a, (bytes, bytearray)) or not isinstance(pdf_b, (bytes, bytearray)):
+        raise ValueError("PDF inputs must be bytes.")
     safe_dpi = max(36, min(150, _safe_bates_int(dpi, 72)))
-    doc_a = pymupdf.open(stream=pdf_a, filetype="pdf")
-    doc_b = pymupdf.open(stream=pdf_b, filetype="pdf")
+    doc_a = pymupdf.open(stream=bytes(pdf_a), filetype="pdf")
+    try:
+        doc_b = pymupdf.open(stream=bytes(pdf_b), filetype="pdf")
+    except Exception:
+        doc_a.close()
+        raise
     try:
         pages_a, pages_b = len(doc_a), len(doc_b)
         max_p = max(pages_a, pages_b)

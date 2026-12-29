@@ -2073,6 +2073,17 @@ def test_search_and_redact_matches_multi_word_regex():
         d2.close()
 
 
+def test_compare_pdfs_guards_non_bytes_and_closes_on_error():
+    from app.core.document_ops import compare_pdfs
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    with pytest.raises(ValueError, match="must be bytes"):
+        compare_pdfs(None, raw)  # type: ignore[arg-type]
+    with pytest.raises(Exception):
+        compare_pdfs(raw, b"not-a-pdf")
+
+
 
 
 
