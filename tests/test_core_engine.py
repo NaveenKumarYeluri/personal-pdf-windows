@@ -2039,6 +2039,18 @@ def test_add_form_field_guards_invalid_rect():
             add_form_field(raw, 0, "text", "F1", bad)  # type: ignore[arg-type]
 
 
+def test_measurements_validate_positive_finite_scale():
+    from app.core.document_ops import measure_distance, measure_polygon_area, measure_polyline_perimeter
+
+    for bad in (None, True, 0, -1.0, float("nan"), float("inf"), "bad"):
+        with pytest.raises(ValueError, match="positive finite number"):
+            measure_distance((0, 0), (10, 0), bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match="positive finite number"):
+            measure_polyline_perimeter([(0, 0), (10, 0)], bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match="positive finite number"):
+            measure_polygon_area([(0, 0), (10, 0), (0, 10)], bad)  # type: ignore[arg-type]
+
+
 
 
 

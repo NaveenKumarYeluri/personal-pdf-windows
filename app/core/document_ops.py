@@ -1699,14 +1699,27 @@ def ocr_pdf_tesseract(
         doc.close()
 
 
+def _validate_scale(scale_units_per_pt: float) -> float:
+    if isinstance(scale_units_per_pt, bool):
+        raise ValueError("Measurement scale must be a positive finite number.")
+    try:
+        sc = float(scale_units_per_pt)
+    except (TypeError, ValueError) as err:
+        raise ValueError("Measurement scale must be a positive finite number.") from err
+    if not math.isfinite(sc) or sc <= 0.0:
+        raise ValueError("Measurement scale must be a positive finite number.")
+    return sc
+
+
 def measure_distance(
     p0: tuple[float, float],
     p1: tuple[float, float],
     scale_units_per_pt: float = 1.0 / 72.0,
 ) -> float:
     """Return calibrated Euclidean distance between two PDF-point coordinates."""
+    sc = _validate_scale(scale_units_per_pt)
     dist_pt = math.hypot(float(p1[0]) - float(p0[0]), float(p1[1]) - float(p0[1]))
-    return dist_pt * float(scale_units_per_pt)
+    return dist_pt * sc
 
 
 def measure_polyline_perimeter(
@@ -1716,11 +1729,12 @@ def measure_polyline_perimeter(
     closed: bool = False,
 ) -> float:
     """Return calibrated length/perimeter of a polyline (optionally closing last->first)."""
+    sc = _validate_scale(scale_units_per_pt)
     if len(points) < 2:
         return 0.0
-    total = sum(measure_distance(points[i], points[i + 1], scale_units_per_pt) for i in range(len(points) - 1))
+    total = sum(measure_distance(points[i], points[i + 1], sc) for i in range(len(points) - 1))
     if closed and len(points) >= 3:
-        total += measure_distance(points[-1], points[0], scale_units_per_pt)
+        total += measure_distance(points[-1], points[0], sc)
     return total
 
 
@@ -1729,6 +1743,7 @@ def measure_polygon_area(
     scale_units_per_pt: float = 1.0 / 72.0,
 ) -> float:
     """Return calibrated polygon area (square units) using the shoelace formula."""
+    sc = _validate_scale(scale_units_per_pt)
     if len(points) < 3:
         return 0.0
     s = 0.0
@@ -1738,7 +1753,6 @@ def measure_polygon_area(
         x1, y1 = float(points[(i + 1) % n][0]), float(points[(i + 1) % n][1])
         s += x0 * y1 - x1 * y0
     area_pt2 = abs(s) * 0.5
-    sc = float(scale_units_per_pt)
     return area_pt2 * sc * sc
 
 
