@@ -10,12 +10,16 @@ None currently queued.
 
 ## Planned Features
 
-> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-050`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
+> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-060`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
 
-All tracked milestones `MS-001`..`MS-050` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
+All tracked milestones `MS-001`..`MS-060` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
 
 ## Fixed Bugs (Recent Commits)
 
+- `4261cbd` — `fix(doc-ops): guard TOC import/export, images, redact cache, csv page_idx, md newlines [BUG-084,085,088,090,091,092]`
+- `ae03b7f` — `fix(dialogs): guard jump tab, ellipsis, and OSError on export [BUG-086, BUG-087]`
+- `9725b35` — `fix(automation): validate format args in _tool_annots and _tool_toc_export [BUG-089]`
+- `d304764` — `fix(links): validate uri exclusivity and rect coords in add_link [BUG-083]`
 - `8e22319` — `fix(forms+measure): allow literal 'Off' text and validate points [BUG-079, BUG-080]`
 - `8fb4330` — `fix(cli): use 1-based pages in compare and close engines [BUG-077]`
 - `4e65cdf` — `fix(ui): remove unused dialog-moved imports from main_window [BUG-082]`
@@ -123,6 +127,16 @@ All tracked milestones `MS-001`..`MS-050` are complete (including `FEAT-040` and
 
 ## Added Features (Recent Commits)
 
+- `d4b591c` — `feat(cli+automation): add preflight, stats, blank-pages, burst, interleave [MS-060]`
+- `c772c9e` — `feat(pages): add InterleaveDialog and burst PDF workflow [MS-059]`
+- `fef04b8` — `feat(preflight): add PreflightDialog with stats and report export [MS-058]`
+- `d424c28` — `feat(split): add burst_pdf_pages single-page splitter [MS-057]`
+- `813d37e` — `feat(stamp): add stamp_pages_text corner label stamper [MS-056]`
+- `86bdd23` — `feat(stats): add compute_document_stats helper [MS-055]`
+- `82af0e2` — `feat(pages): add detect_blank_pages and remove_blank_pages [MS-054]`
+- `400da66` — `feat(merge): add interleave_pdfs alternate page merger [MS-053]`
+- `f96fc59` — `feat(labels): add get_page_labels and set_page_labels helpers [MS-052]`
+- `c439f7e` — `feat(preflight): add run_pdf_preflight document health audit [MS-051]`
 - `17d540d` — `feat(cli+automation): add fonts, images, links, annots, toc-export, auto-toc [MS-049]`
 - `de82945` — `feat(annots): add AnnotationSummaryDialog with atomic export [MS-048]`
 - `87936c1` — `feat(audit): add DocumentAuditDialog (fonts, images, links) [MS-047]`

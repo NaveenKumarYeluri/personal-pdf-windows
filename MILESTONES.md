@@ -164,23 +164,23 @@ Do **not** re-implement these PdfCraft capabilities; they already exist in Perso
 
 ## M11 — Preflight, Page Labels, Scanner Interleave, Stats & Burst
 
-- [ ] **MS-051** **Document Preflight / Health Audit (`run_pdf_preflight`)** — `app/core/document_ops.py`
+- [x] **MS-051** **Document Preflight / Health Audit (`run_pdf_preflight`)** (`c439f7e`) — `app/core/document_ops.py`
   Check encryption, unembedded fonts, oversized images, missing metadata, scanned pages, JavaScript actions, and empty outline into a structured pass/warn report.
-- [ ] **MS-052** **Page Labels Editor (`get_page_labels`, `set_page_labels`)** — `app/core/document_ops.py`
+- [x] **MS-052** **Page Labels Editor (`get_page_labels`, `set_page_labels`)** (`f96fc59`) — `app/core/document_ops.py`
   Read and write PDF `/PageLabels` number trees (decimal, roman, alpha, prefixes like `A-1`, `i, ii, 1, 2`).
-- [ ] **MS-053** **Interleave / Alternate Merge (`interleave_pdfs`)** — `app/core/document_ops.py`
+- [x] **MS-053** **Interleave / Alternate Merge (`interleave_pdfs`)** (`400da66`) — `app/core/document_ops.py`
   Combine odd-page and even-page scanner captures (with optional reverse-even) into a single ordered PDF.
-- [ ] **MS-054** **Blank Page Detection & Removal (`detect_blank_pages`, `remove_blank_pages`)** — `app/core/document_ops.py`
+- [x] **MS-054** **Blank Page Detection & Removal (`detect_blank_pages`, `remove_blank_pages`)** (`82af0e2`) — `app/core/document_ops.py`
   Detect near-blank scanned or empty vector pages using raster ink coverage + text check, preserving the single-page invariant.
-- [ ] **MS-055** **Document Statistics & Word Count (`compute_document_stats`)** — `app/core/document_ops.py`
+- [x] **MS-055** **Document Statistics & Word Count (`compute_document_stats`)** (`86bdd23`) — `app/core/document_ops.py`
   Compute page count, word count, character count, line count, reading-time estimate, annotation count, image count, and font count.
-- [ ] **MS-056** **Corner / Header-Footer Text Stamp (`stamp_pages_text`)** — `app/core/document_ops.py`
+- [x] **MS-056** **Corner / Header-Footer Text Stamp (`stamp_pages_text`)** (`813d37e`) — `app/core/document_ops.py`
   Stamp custom corner or margin labels (`top-left`, `top-right`, `bottom-left`, `bottom-right`) on selected page ranges.
-- [ ] **MS-057** **Burst PDF to Single Pages (`burst_pdf_pages`)** — `app/core/document_ops.py`
+- [x] **MS-057** **Burst PDF to Single Pages (`burst_pdf_pages`)** (`d424c28`) — `app/core/document_ops.py`
   Split a PDF into one single-page PDF per page with zero-padded filenames (`stem_001.pdf`, …) and remapped TOC entries.
-- [ ] **MS-058** **Document Preflight & Statistics Dialog (`PreflightDialog`)** — `app/ui/dialogs.py`, `app/ui/main_window.py`
+- [x] **MS-058** **Document Preflight & Statistics Dialog (`PreflightDialog`)** (`fef04b8`) — `app/ui/dialogs.py`, `app/ui/main_window.py`
   Display pass/warn preflight checks alongside word/char/reading-time statistics and atomic JSON/Markdown report export.
-- [ ] **MS-059** **Interleave & Burst PDF UI Workflows (`InterleaveDialog`, `open_burst_pdf_dialog`)** — `app/ui/dialogs.py`, `app/ui/main_window.py`
+- [x] **MS-059** **Interleave & Burst PDF UI Workflows (`InterleaveDialog`, `open_burst_pdf_dialog`)** (`c772c9e`) — `app/ui/dialogs.py`, `app/ui/main_window.py`
   Add `InterleaveDialog` (pick odd/even PDFs + reverse-even toggle) and `open_burst_pdf_dialog` wired into the Command Palette.
-- [ ] **MS-060** **Expand CLI & Automation Registry (`preflight`, `stats`, `blank-pages`, `burst`, `interleave`)** — `app/core/automation.py`, `app/cli.py`
+- [x] **MS-060** **Expand CLI & Automation Registry (`preflight`, `stats`, `blank-pages`, `burst`, `interleave`)** (`d4b591c`) — `app/core/automation.py`, `app/cli.py`
   Expose M11 preflight, stats, blank-page detection, burst, and interleave operations in headless CLI (`--json`) and the shared MCP tool table.
