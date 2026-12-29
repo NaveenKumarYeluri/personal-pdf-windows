@@ -2952,3 +2952,28 @@ def test_automation_validates_optional_boolean_and_integer_types(tmp_path):
         execute_tool("pdf_search", {"pdf": str(p), "query": "a", "case_sensitive": "no"})
     with pytest.raises(ValueError, match="must be an integer"):
         execute_tool("pdf_optimize", {"pdf": str(p), "out_pdf": str(out), "dpi": "150"})
+
+
+def test_convert_pdf_grayscale_outputs_same_page_count():
+    import pymupdf
+    from app.core.document_ops import convert_pdf_grayscale
+
+    d = pymupdf.open()
+    try:
+        p = d.new_page(width=200, height=300)
+        p.draw_rect(pymupdf.Rect(10, 10, 100, 100), fill=(1, 0, 0))
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    gray = convert_pdf_grayscale(raw, dpi=72)
+    d2 = pymupdf.open(stream=gray, filetype="pdf")
+    try:
+        assert len(d2) == 1
+        pix = d2[0].get_pixmap(dpi=72, alpha=False)
+        r, g, b = pix.pixel(50, 50)[:3]
+        assert r == g == b
+    finally:
+        d2.close()
+    with pytest.raises(ValueError, match="between 36 and 600"):
+        convert_pdf_grayscale(raw, dpi=10)

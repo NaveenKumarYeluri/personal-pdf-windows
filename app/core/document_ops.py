@@ -2669,3 +2669,21 @@ def burst_pdf_pages(pdf_bytes: bytes, base_name: str = "document") -> list[tuple
         return results
     finally:
         src.close()
+
+
+def convert_pdf_grayscale(pdf_bytes: bytes, *, dpi: int = 150) -> bytes:
+    """Render every page to grayscale and assemble a compact grayscale PDF preserving page sizes."""
+    if isinstance(dpi, bool) or not isinstance(dpi, int) or dpi < 36 or dpi > 600:
+        raise ValueError("Grayscale export DPI must be an integer between 36 and 600.")
+    src = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    out = pymupdf.open()
+    try:
+        for page in src:
+            r = page.rect
+            pix = page.get_pixmap(dpi=dpi, colorspace=pymupdf.csGRAY, alpha=False)
+            np = out.new_page(width=r.width, height=r.height)
+            np.insert_image(np.rect, stream=pix.tobytes("png"))
+        return out.tobytes(deflate=True, garbage=3)
+    finally:
+        out.close()
+        src.close()
