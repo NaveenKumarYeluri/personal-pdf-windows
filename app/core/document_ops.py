@@ -2700,3 +2700,13 @@ def reverse_pdf_pages(pdf_bytes: bytes) -> bytes:
         return pdf_bytes
     ops = [PageOp(original_index=i) for i in range(total - 1, -1, -1)]
     return organize_pages(pdf_bytes, ops)
+
+
+def flatten_pdf_all(pdf_bytes: bytes) -> bytes:
+    """Flatten all interactive form widgets and annotations permanently into page content."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        doc.bake(annots=True, widgets=True)
+        return doc.tobytes(deflate=True, garbage=3)
+    finally:
+        doc.close()

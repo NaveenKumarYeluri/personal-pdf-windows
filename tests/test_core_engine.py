@@ -2997,3 +2997,25 @@ def test_reverse_pdf_pages_reverses_order():
         assert [p.get_text("text").strip() for p in d2] == ["Third", "Second", "First"]
     finally:
         d2.close()
+
+
+def test_flatten_pdf_all_removes_annots_and_widgets():
+    import pymupdf
+    from app.core.document_ops import add_form_field, flatten_pdf_all
+
+    d = pymupdf.open()
+    try:
+        p = d.new_page()
+        p.add_rect_annot(pymupdf.Rect(20, 20, 80, 60))
+        raw = d.tobytes()
+    finally:
+        d.close()
+    raw = add_form_field(raw, 0, "text", "F1", (20, 90, 140, 115), value="Hello")
+
+    flat = flatten_pdf_all(raw)
+    d2 = pymupdf.open(stream=flat, filetype="pdf")
+    try:
+        assert list(d2[0].annots() or []) == []
+        assert list(d2[0].widgets() or []) == []
+    finally:
+        d2.close()
