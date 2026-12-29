@@ -2764,3 +2764,16 @@ def insert_blank_pages(pdf_bytes: bytes, position: int = 0, *, count: int = 1) -
     ops.extend(PageOp(original_index=None) for _ in range(count))
     ops.extend(PageOp(original_index=i) for i in range(pos, total))
     return organize_pages(pdf_bytes, ops)
+
+
+def export_images_zip(pdf_bytes: bytes, *, as_png: bool = False) -> tuple[bytes, int]:
+    """Bundle deduplicated embedded images from pdf_bytes into an in-memory ZIP archive."""
+    import io
+    import zipfile
+
+    images = extract_embedded_images(pdf_bytes, as_png=as_png)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for fname, data in images:
+            zf.writestr(fname, data)
+    return buf.getvalue(), len(images)

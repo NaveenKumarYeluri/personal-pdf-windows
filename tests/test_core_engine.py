@@ -3079,3 +3079,27 @@ def test_insert_blank_pages_at_position():
 
     with_blanks = insert_blank_pages(raw, position=1, count=2)
     assert detect_blank_pages(with_blanks) == [1, 2]
+
+
+def test_export_images_zip_bundles_deduplicated_images():
+    import io
+    import zipfile
+    import pymupdf
+    from app.core.document_ops import export_images_zip
+
+    pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 6, 6), False)
+    pix.clear_with(200)
+    d = pymupdf.open()
+    try:
+        p = d.new_page()
+        p.insert_image(pymupdf.Rect(10, 10, 50, 50), stream=pix.tobytes("png"))
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    zbytes, cnt = export_images_zip(raw, as_png=True)
+    assert cnt == 1
+    with zipfile.ZipFile(io.BytesIO(zbytes), "r") as zf:
+        names = zf.namelist()
+        assert names == ["image_001.png"]
+        assert zf.read("image_001.png").startswith(b"\x89PNG")
