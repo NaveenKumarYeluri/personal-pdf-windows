@@ -115,26 +115,26 @@ Do **not** re-implement these PdfCraft capabilities; they already exist in Perso
 
 - [x] **MS-030** **Headless CLI (`python -m app.cli`)** (`07d0c76`) — `app/cli.py`
   Expose core engine/document ops (`inspect`, `search`, `split`, `merge`, `rotate`, `watermark`, `bates`, `sanitize`, `optimize`, `metadata`, `export-images`, `export-text`) with `--json` output option.
-- [ ] **MS-031** **Shared Automation Tool Registry** — `app/core/automation.py`
+- [x] **MS-031** **Shared Automation Tool Registry** (`56834b0`) — `app/core/automation.py`
   Central schema/tool table decoupled from Qt widgets so CLI and optional agent control channels share validated operations.
-- [ ] **MS-032** **Opt-In Local MCP Server** — `app/mcp_server.py`
+- [x] **MS-032** **Opt-In Local MCP Server** (`237508a`) — `app/mcp_server.py`
   Stdio Model Context Protocol server exposing the local automation tool table for local AI agents (strictly opt-in, offline, zero telemetry).
 
 ## M9 — Dedicated GUI Dialogs & Workflow Polish
 
-- [ ] **MS-033** **Search & Redact Dialog** — `app/ui/dialogs.py`, `app/ui/main_window.py`
+- [x] **MS-033** **Search & Redact Dialog** (`38a3f8d`) — `app/ui/dialogs.py`, `app/ui/main_window.py`
   Preset patterns (`Custom`, `Email`, `US SSN`, `Phone`, `Credit Card`), regex/case toggles, live preview match count, and metadata-strip option.
-- [ ] **MS-034** **Compare PDFs Dialog** — `app/ui/dialogs.py`, `app/ui/main_window.py`
+- [x] **MS-034** **Compare PDFs Dialog** (`8c10845`) — `app/ui/dialogs.py`, `app/ui/main_window.py`
   Pick comparison PDF, show changed page summary, per-page visual diff ratio list, and unified text diff viewer.
-- [ ] **MS-035** **Security & Permissions Dialog** — `app/ui/dialogs.py`, `app/ui/main_window.py`
+- [x] **MS-035** **Security & Permissions Dialog** (`b83cfa2`) — `app/ui/dialogs.py`, `app/ui/main_window.py`
   Tabular encryption/permission view with password-authenticated unlock & decrypt-save action.
-- [ ] **MS-036** **Digital Signatures Dialog** — `app/ui/dialogs.py`, `app/ui/main_window.py`
+- [x] **MS-036** **Digital Signatures Dialog** (`4a9bb65`) — `app/ui/dialogs.py`, `app/ui/main_window.py`
   Structured `/Sig` field table showing signer, reason, date, ByteRange coverage, and jump-to-page action.
-- [ ] **MS-037** **Calibrated Measurements Dialog** — `app/ui/dialogs.py`, `app/ui/main_window.py`
+- [x] **MS-037** **Calibrated Measurements Dialog** (`4d7b155`) — `app/ui/dialogs.py`, `app/ui/main_window.py`
   Add/list/remove calibrated 2D distance/perimeter/area items with scale presets and CSV export.
-- [ ] **MS-038** **Export Images Dialog** — `app/ui/dialogs.py`, `app/ui/main_window.py`
+- [x] **MS-038** **Export Images Dialog** (`3426665`) — `app/ui/dialogs.py`, `app/ui/main_window.py`
   Configure DPI (`72`–`600`), format (`PNG`/`JPEG`), page scope (`All`/`Current`/`Custom Range`), and filename preview.
-- [ ] **MS-039** **Extended Headless CLI Subcommands** — `app/cli.py`
+- [x] **MS-039** **Extended Headless CLI Subcommands** (`165b148`) — `app/cli.py`
   Add `compare`, `redact`, `security`, `signatures`, `unlock`, `crop`, `resize`, `impose`, and `ocr-detect` subcommands.
-- [ ] **MS-040** **Organizer Extract Count & Ribbon Color Helper** — `app/ui/dialogs.py`, `app/ui/ribbon.py`
+- [x] **MS-040** **Organizer Extract Count & Ribbon Color Helper** (`82ce495`) — `app/ui/dialogs.py`, `app/ui/ribbon.py`
   Show selected-page count on Organizer's `Extract Selected` button and share `_safe_qcolor` in `ribbon.py`.

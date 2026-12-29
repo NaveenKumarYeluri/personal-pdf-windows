@@ -6,18 +6,26 @@ Living tracker of fixed/open bugs and added/planned features so future sessions 
 
 ## Open Bugs
 
-- [ ] **BUG-063** `app/core/document_ops.py` (`add_form_field`): Guard `rect` coordinates against `bool`, wrong length, and non-finite floats before constructing `pymupdf.Rect`.
-- [ ] **BUG-064** `app/core/document_ops.py` (`inspect_security`): Inspect raw `/P` entry from the encryption dictionary when authenticated with the owner password so user-level copy/print restrictions remain visible.
+None currently queued. (Minor cleanup candidate: remove unused `compare_pdfs`, `inspect_digital_signatures`, `inspect_security`, `search_and_redact_pdf` imports from `app/ui/main_window.py` after `MS-033`–`MS-036` moved those calls into dedicated dialogs.)
 
 ## Planned Features
 
-> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-032`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
+> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-040`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
 
-Minor polish items kept for reference:
-- [ ] **FEAT-040** `app/ui/ribbon.py` (`_make_swatch_icon`, `SelectionPropertiesBar._pick_color`): Extract a tiny shared color fallback helper instead of repeating `QColor(...).isValid()` checks.
-- [ ] **FEAT-041** `app/ui/dialogs.py` (`OrganizerDialog`): Show selected-page count on the `Extract Selected` button label or tooltip when pages are selected.
+All tracked milestones `MS-001`..`MS-040` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
 
 ## Fixed Bugs (Recent Commits)
+
+- `f3a763e` — `fix(signatures): support inline /V dict and validate ByteRange [BUG-072]`
+- `5a03597` — `fix(cli): validate format and dpi before creating output dir [BUG-071]`
+- `7535041` — `fix(security): allow unlock_pdf on unencrypted PDF with empty/None password [BUG-070]`
+- `e4d3d8a` — `fix(forms): preserve signature widgets during reset_form_fields [BUG-069]`
+- `4982015` — `fix(ocr): reuse open document instead of re-opening in ocr_pdf_tesseract [BUG-068]`
+- `3e8dc9d` — `fix(compare): guard non-bytes inputs and avoid doc_a leak on error [BUG-067]`
+- `e5dddd9` — `fix(redact): match multi-word regex patterns across full lines [BUG-066]`
+- `f59f2fe` — `fix(measure): validate positive finite scale in measurement helpers [BUG-065]`
+- `39914d9` — `fix(security): read raw /Encrypt /P permissions in inspect_security [BUG-064]`
+- `c8d9f68` — `fix(forms): guard invalid rect coords in add_form_field [BUG-063]`
 
 - `dd3e828` — `fix(pages): guard invalid current_page_zero in PageBoxesDialog.__init__ [BUG-062]`
 - `447735a` — `fix(pages): guard invalid page args in CropPagesDialog.__init__ [BUG-061]`
@@ -106,6 +114,16 @@ Minor polish items kept for reference:
 
 ## Added Features (Recent Commits)
 
+- `82ce495` — `feat(polish): add Organizer extract count and share _safe_qcolor in ribbon [MS-040]`
+- `165b148` — `feat(cli): add compare, redact, security, signatures, unlock, crop, resize, impose, ocr-detect [MS-039]`
+- `3426665` — `feat(export): add ExportImagesDialog with DPI, format, and scope preview [MS-038]`
+- `4d7b155` — `feat(measure): add MeasurementsDialog with scale presets and CSV export [MS-037]`
+- `4a9bb65` — `feat(signatures): add SignaturesDialog inspector with jump-to-page [MS-036]`
+- `b83cfa2` — `feat(security): add SecurityDialog with unlock action [MS-035]`
+- `8c10845` — `feat(compare): add CompareDialog with visual diff and text diff viewer [MS-034]`
+- `38a3f8d` — `feat(redact): add SearchRedactDialog with PII presets and preview [MS-033]`
+- `237508a` — `feat(mcp): add opt-in local stdio MCP server [MS-032]`
+- `56834b0` — `feat(automation): add shared headless tool registry [MS-031]`
 - `07d0c76` — `feat(cli): add headless CLI (python -m app.cli) [MS-030]`
 - `27e8a07` — `feat(measure): add calibrated 2D measurements and CSV export [MS-029]`
 - `015e24f` — `feat(ocr): add scanned-page detection and local Tesseract OCR helper [MS-028]`
