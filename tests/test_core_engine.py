@@ -2447,3 +2447,19 @@ def test_list_and_extract_embedded_images():
     extracted = extract_embedded_images(raw, as_png=True)
     assert len(extracted) == len(imgs)
     assert extracted[0][0].endswith(".png") and extracted[0][1].startswith(b"\x89PNG")
+
+
+def test_list_add_and_remove_links():
+    from app.core.document_ops import add_link, list_links, remove_link
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    with_uri = add_link(raw, 0, (40, 40, 140, 60), uri="https://example.com")
+    with_goto = add_link(with_uri, 0, (40, 80, 140, 100), target_page_idx=1)
+
+    links = list_links(with_goto)
+    assert any(lk["kind"] == "uri" and lk["uri"] == "https://example.com" for lk in links)
+    assert any(lk["kind"] == "goto" and lk["target_page"] == 1 for lk in links)
+
+    after = remove_link(with_goto, 0, 0)
+    assert len(list_links(after)) == len(links) - 1

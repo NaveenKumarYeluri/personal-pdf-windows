@@ -1972,3 +1972,90 @@ def extract_embedded_images(pdf_bytes: bytes, *, as_png: bool = False) -> list[t
         return results
     finally:
         doc.close()
+
+
+def list_links(pdf_bytes: bytes) -> list[dict]:
+    """List external URI and internal GoTo links across all pages."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        items: list[dict] = []
+        for pno, page in enumerate(doc):
+            for idx, lk in enumerate(page.get_links() or []):
+                kind_code = int(lk.get("kind", pymupdf.LINK_NONE))
+                if kind_code == pymupdf.LINK_URI:
+                    kind = "uri"
+                elif kind_code == pymupdf.LINK_GOTO:
+                    kind = "goto"
+                elif kind_code == pymupdf.LINK_LAUNCH:
+                    kind = "launch"
+                elif kind_code == pymupdf.LINK_NAMED:
+                    kind = "named"
+                else:
+                    kind = "other"
+                r = lk.get("from")
+                rect = tuple(float(v) for v in r) if r is not None else (0.0, 0.0, 0.0, 0.0)
+                items.append(
+                    {
+                        "page_idx": pno,
+                        "link_index": idx,
+                        "kind": kind,
+                        "rect": rect,
+                        "uri": str(lk.get("uri") or ""),
+                        "target_page": int(lk["page"]) if isinstance(lk.get("page"), int) else None,
+                    }
+                )
+        return items
+    finally:
+        doc.close()
+
+
+def add_link(
+    pdf_bytes: bytes,
+    page_idx: int,
+    rect: tuple[float, float, float, float],
+    *,
+    uri: str | None = None,
+    target_page_idx: int | None = None,
+) -> bytes:
+    """Add an external URI or internal GoTo link annotation to page_idx."""
+    if not uri and target_page_idx is None:
+        raise ValueError("Specify either 'uri' or 'target_page_idx'.")
+    if not isinstance(rect, (tuple, list)) or len(rect) != 4:
+        raise ValueError("Link rect must contain 4 finite numbers.")
+    coords = [float(v) for v in rect]
+    if any(isinstance(v, bool) for v in rect) or any(not math.isfinite(c) for c in coords):
+        raise ValueError("Link rect must contain 4 finite numbers.")
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        if isinstance(page_idx, bool) or not isinstance(page_idx, int) or not (0 <= page_idx < len(doc)):
+            raise ValueError(f"Page index {page_idx!r} out of range.")
+        if uri:
+            lk = {"kind": pymupdf.LINK_URI, "from": pymupdf.Rect(*coords), "uri": str(uri)}
+        else:
+            if (
+                isinstance(target_page_idx, bool)
+                or not isinstance(target_page_idx, int)
+                or not (0 <= target_page_idx < len(doc))
+            ):
+                raise ValueError(f"Target page index {target_page_idx!r} out of range.")
+            lk = {"kind": pymupdf.LINK_GOTO, "from": pymupdf.Rect(*coords), "page": target_page_idx, "to": pymupdf.Point(0, 0)}
+        doc[page_idx].insert_link(lk)
+        return doc.tobytes(deflate=True, garbage=3)
+    finally:
+        doc.close()
+
+
+def remove_link(pdf_bytes: bytes, page_idx: int, link_index: int) -> bytes:
+    """Remove the link at link_index on page_idx."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        if isinstance(page_idx, bool) or not isinstance(page_idx, int) or not (0 <= page_idx < len(doc)):
+            raise ValueError(f"Page index {page_idx!r} out of range.")
+        page = doc[page_idx]
+        links = list(page.get_links() or [])
+        if isinstance(link_index, bool) or not isinstance(link_index, int) or not (0 <= link_index < len(links)):
+            raise ValueError(f"Link index {link_index!r} out of range.")
+        page.delete_link(links[link_index])
+        return doc.tobytes(deflate=True, garbage=3)
+    finally:
+        doc.close()
