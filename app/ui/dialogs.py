@@ -3722,21 +3722,26 @@ class MeasurementsDialog(QDialog):
 
         self.meas_list.clear()
         for it in self.items:
-            sc = float(getattr(it, "scale_units_per_pt", 1.0 / 72.0))
+            raw_pidx = getattr(it, "page_idx", 0)
+            safe_pidx = 0 if isinstance(raw_pidx, bool) or not isinstance(raw_pidx, int) else max(0, raw_pidx)
             pts = list(getattr(it, "points", []) or [])
             kind = str(getattr(it, "kind", "distance"))
             unit = str(getattr(it, "unit", "in"))
-            if kind == "area":
-                val = measure_polygon_area(pts, sc)
-                u_str = f"{unit}²"
-            elif kind == "perimeter":
-                val = measure_polyline_perimeter(pts, sc, closed=True)
-                u_str = unit
-            else:
-                val = measure_distance(pts[0], pts[1], sc) if len(pts) >= 2 else 0.0
-                u_str = unit
             lbl = str(getattr(it, "label", "") or kind.title())
-            self.meas_list.addItem(f"p.{int(getattr(it, 'page_idx', 0)) + 1} • {lbl}: {val:.2f} {u_str}")
+            try:
+                sc = getattr(it, "scale_units_per_pt", 1.0 / 72.0)
+                if kind == "area":
+                    val = measure_polygon_area(pts, sc)
+                    u_str = f"{unit}²"
+                elif kind == "perimeter":
+                    val = measure_polyline_perimeter(pts, sc, closed=True)
+                    u_str = unit
+                else:
+                    val = measure_distance(pts[0], pts[1], sc) if len(pts) >= 2 else 0.0
+                    u_str = unit
+                self.meas_list.addItem(f"p.{safe_pidx + 1} • {lbl}: {val:.2f} {u_str}")
+            except ValueError:
+                self.meas_list.addItem(f"p.{safe_pidx + 1} • {lbl}: (invalid measurement)")
         self.lbl_count.setText(f"{len(self.items)} measurement(s)")
         self.btn_remove.setEnabled(bool(self.items))
 
