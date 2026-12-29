@@ -2268,3 +2268,21 @@ def test_cli_extended_subcommands(tmp_path, capsys):
 
 
 
+
+
+def test_automation_validates_required_strings_and_optimize_ints(tmp_path):
+    from app.core.automation import execute_tool
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    pdf_path = tmp_path / "doc.pdf"
+    out_path = tmp_path / "out.pdf"
+    pdf_path.write_bytes(create_sample_pdf_bytes())
+
+    with pytest.raises(ValueError, match="non-empty string"):
+        execute_tool("pdf_inspect", {"pdf": "   "})
+    with pytest.raises(ValueError, match="non-empty string"):
+        execute_tool("pdf_inspect", {"pdf": 123})
+    with pytest.raises(ValueError, match="must be an integer"):
+        execute_tool("pdf_optimize", {"pdf": str(pdf_path), "out_pdf": str(out_path), "dpi": True})
+    with pytest.raises(ValueError, match="must be an integer"):
+        execute_tool("pdf_optimize", {"pdf": str(pdf_path), "out_pdf": str(out_path), "quality": "high"})

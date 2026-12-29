@@ -76,11 +76,18 @@ def _tool_sanitize(args: dict) -> dict:
     return {"out_pdf": str(args["out_pdf"]), "removed": removed, "bytes": len(out)}
 
 
+def _require_int_arg(args: dict, key: str, default: int) -> int:
+    val = args.get(key, default)
+    if isinstance(val, bool) or not isinstance(val, int):
+        raise ValueError(f"Argument '{key}' must be an integer.")
+    return val
+
+
 def _tool_optimize(args: dict) -> dict:
     out, orig_sz, opt_sz = optimize_pdf(
         _read_pdf(str(args["pdf"])),
-        image_dpi=int(args.get("dpi", 150)),
-        jpeg_quality=int(args.get("quality", 75)),
+        image_dpi=_require_int_arg(args, "dpi", 150),
+        jpeg_quality=_require_int_arg(args, "quality", 75),
     )
     write_bytes_atomic(str(args["out_pdf"]), out)
     return {"out_pdf": str(args["out_pdf"]), "orig_bytes": orig_sz, "opt_bytes": opt_sz}
@@ -242,7 +249,11 @@ def execute_tool(name: str, arguments: dict | None = None) -> dict:
         raise KeyError(f"Unknown automation tool: {name!r}")
     spec = TOOL_REGISTRY[name]
     args = arguments if isinstance(arguments, dict) else {}
+    props = spec.input_schema.get("properties", {})
     for req in spec.input_schema.get("required", []):
         if req not in args or args[req] is None:
             raise ValueError(f"Missing required argument '{req}' for tool '{name}'.")
+        if props.get(req, {}).get("type") == "string":
+            if not isinstance(args[req], str) or not args[req].strip():
+                raise ValueError(f"Argument '{req}' for tool '{name}' must be a non-empty string.")
     return spec.handler(args)
