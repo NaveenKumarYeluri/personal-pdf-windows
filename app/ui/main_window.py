@@ -96,6 +96,7 @@ from app.ui.dialogs import (
     CommandPaletteDialog,
     CompareDialog,
     CropPagesDialog,
+    ExportImagesDialog,
     FindReplaceDialog,
     FormFieldPropertiesDialog,
     MeasurementsDialog,
@@ -3290,6 +3291,7 @@ class MainWindow(QMainWindow):
             ("Validate Required Form Fields", "Forms", self.validate_current_form),
             ("Encrypt / Protect PDF...", "Protect", lambda: self._on_tool_action("open_protect", {})),
             ("Export Current Page as PNG...", "Export", lambda: self._on_tool_action("export_png", {})),
+            ("Export Pages as Images...", "Export", self.open_export_images_dialog),
             ("Export All Text...", "Export", lambda: self._on_tool_action("export_text", {})),
             ("Document Properties...", "Metadata", self.open_metadata_dialog),
             ("Attachments...", "Document", self.open_attachments_dialog),
@@ -3497,6 +3499,27 @@ class MainWindow(QMainWindow):
             self.status_bar.showMessage(
                 f"Optimized PDF: {len(cur_bytes):,} → {len(dlg.optimized_bytes):,} bytes"
             )
+
+    def open_export_images_dialog(self) -> None:
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Export Images", "Please open a PDF document first.")
+            return
+        dlg = ExportImagesDialog(tab.engine.page_count, tab.current_page, tab.engine.name, self)
+        if not dlg.exec():
+            return
+        out_dir = QFileDialog.getExistingDirectory(self, "Select Output Folder for Images")
+        if not out_dir:
+            return
+        raw = tab.engine.build_final_pdf_bytes()
+        fmt = dlg.selected_format()
+        dpi = dlg.dpi_spin.value()
+        stem = self._document_stem(tab.engine.name)
+        pages = dlg.target_page_indices()
+        for pno in pages:
+            data = export_page_image(raw, pno, dpi=dpi, fmt=fmt)
+            write_bytes_atomic(os.path.join(out_dir, f"{stem}_page_{pno + 1}.{fmt}"), data)
+        self.status_bar.showMessage(f"Exported {len(pages)} image(s) to {out_dir}")
 
     def open_measurements_dialog(self) -> None:
         dlg = MeasurementsDialog(parent=self)

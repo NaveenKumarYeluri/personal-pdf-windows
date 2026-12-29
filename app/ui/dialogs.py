@@ -3752,3 +3752,87 @@ class MeasurementsDialog(QDialog):
             return
         with open(path, "w", encoding="utf-8", newline="") as f:
             f.write(self.csv_text())
+
+
+class ExportImagesDialog(QDialog):
+    """Configure DPI, format (PNG/JPEG), page scope, and filename preview for image export."""
+
+    def __init__(
+        self,
+        total_pages: int,
+        current_page_zero: int = 0,
+        doc_name: str = "document",
+        parent: QWidget | None = None,
+    ):
+        super().__init__(parent)
+        self.setWindowTitle("Export Pages as Images")
+        self.resize(410, 250)
+        safe_total = 1 if isinstance(total_pages, bool) or not isinstance(total_pages, int) else max(1, total_pages)
+        safe_cur = 0 if isinstance(current_page_zero, bool) or not isinstance(current_page_zero, int) else current_page_zero
+        self._total_pages = safe_total
+        self._current_page_zero = max(0, min(self._total_pages - 1, safe_cur))
+        self._doc_stem = _clean_pdf_stem(doc_name)
+        form = QFormLayout(self)
+
+        self.fmt_combo = QComboBox()
+        self.fmt_combo.addItem("PNG (Lossless)", "png")
+        self.fmt_combo.addItem("JPEG (Compact)", "jpeg")
+        self.dpi_spin = QSpinBox()
+        self.dpi_spin.setRange(72, 600)
+        self.dpi_spin.setValue(150)
+        self.dpi_spin.setSuffix(" dpi")
+
+        self.scope_combo = QComboBox()
+        self.scope_combo.addItems(["All Pages", f"Current Page ({self._current_page_zero + 1})", "Custom Range"])
+        self.range_input = QLineEdit()
+        self.range_input.setPlaceholderText(f"e.g. 1-{self._total_pages}")
+        self.range_input.setEnabled(False)
+        self.lbl_preview = QLabel()
+        self.lbl_preview.setStyleSheet("font-size: 11px; color: #64748b;")
+
+        self.scope_combo.currentIndexChanged.connect(lambda idx: (self.range_input.setEnabled(idx == 2), self._update_preview()))
+        self.fmt_combo.currentIndexChanged.connect(self._update_preview)
+        self.range_input.textChanged.connect(self._update_preview)
+
+        form.addRow("Format:", self.fmt_combo)
+        form.addRow("Resolution:", self.dpi_spin)
+        form.addRow("Pages:", self.scope_combo)
+        form.addRow("Range:", self.range_input)
+        form.addRow("First Output:", self.lbl_preview)
+        form.addRow(_make_ok_cancel_buttons(self._validate_and_accept, self.reject, "Export"))
+        self._update_preview()
+
+    def selected_format(self) -> str:
+        return str(self.fmt_combo.currentData() or "png")
+
+    def target_page_indices(self) -> list[int]:
+        idx = self.scope_combo.currentIndex()
+        if idx == 1:
+            return [self._current_page_zero]
+        if idx == 2:
+            ranges = parse_page_ranges(self.range_input.text(), self._total_pages)
+            out: list[int] = []
+            for s, e in ranges:
+                out.extend(range(s - 1, e))
+            return sorted(set(out))
+        return list(range(self._total_pages))
+
+    def _update_preview(self) -> None:
+        ext = self.selected_format()
+        try:
+            pages = self.target_page_indices()
+        except ValueError:
+            self.lbl_preview.setText("Invalid page range")
+            return
+        if not pages:
+            self.lbl_preview.setText("")
+            return
+        self.lbl_preview.setText(f"{self._doc_stem}_page_{pages[0] + 1}.{ext} ({len(pages)} file(s))")
+
+    def _validate_and_accept(self) -> None:
+        try:
+            self.target_page_indices()
+        except ValueError as err:
+            QMessageBox.warning(self, "Export Images", str(err))
+            return
+        self.accept()
