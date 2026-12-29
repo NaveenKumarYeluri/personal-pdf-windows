@@ -184,3 +184,26 @@ Do **not** re-implement these PdfCraft capabilities; they already exist in Perso
   Add `InterleaveDialog` (pick odd/even PDFs + reverse-even toggle) and `open_burst_pdf_dialog` wired into the Command Palette.
 - [x] **MS-060** **Expand CLI & Automation Registry (`preflight`, `stats`, `blank-pages`, `burst`, `interleave`)** (`d4b591c`) — `app/core/automation.py`, `app/cli.py`
   Expose M11 preflight, stats, blank-page detection, burst, and interleave operations in headless CLI (`--json`) and the shared MCP tool table.
+
+## M12 — Grayscale, Flatten, Page Utilities, Images ZIP & New Dialogs
+
+- [ ] **MS-061** **Convert PDF to Grayscale (`convert_pdf_grayscale`)** — `app/core/document_ops.py`
+  Render color PDF pages into a compact grayscale PDF at configurable DPI for printing/archiving.
+- [ ] **MS-062** **Reverse Page Order (`reverse_pdf_pages`)** — `app/core/document_ops.py`
+  Reverse all pages in a PDF while remapping bookmarks and Bates numbering via `organize_pages`.
+- [ ] **MS-063** **Flatten All Annotations & Forms (`flatten_pdf_all`)** — `app/core/document_ops.py`
+  Bake interactive widgets and annotations permanently into page content so all viewers render identically.
+- [ ] **MS-064** **Extract Page Subset (`extract_pdf_pages`)** — `app/core/document_ops.py`
+  Extract specific 0-based page indices into a new PDF with remapped TOC entries.
+- [ ] **MS-065** **Duplicate Pages (`duplicate_pdf_pages`)** — `app/core/document_ops.py`
+  Duplicate selected pages in-place (`times` copies each) via `organize_pages`.
+- [ ] **MS-066** **Insert Blank Pages (`insert_blank_pages`)** — `app/core/document_ops.py`
+  Insert one or more blank pages at any position matching neighbor page dimensions.
+- [ ] **MS-067** **Export Embedded Images as ZIP (`export_images_zip`)** — `app/core/document_ops.py`
+  Bundle deduplicated embedded images (raw or PNG) into an in-memory ZIP archive.
+- [ ] **MS-068** **Page Labels Editor Dialog (`PageLabelsDialog`)** — `app/ui/dialogs.py`, `app/ui/main_window.py`
+  Inspect and edit PDF `/PageLabels` rules (start page, style, prefix, start number) with live preview.
+- [ ] **MS-069** **Corner Stamp & Blank-Page Cleanup UI (`CornerStampDialog`, `remove_blank_pages_action`)** — `app/ui/dialogs.py`, `app/ui/main_window.py`
+  Add `CornerStampDialog` (`{page}`/`{total}` tokens, position, size, color) and `Remove Blank Pages` action in Command Palette.
+- [ ] **MS-070** **Expand CLI & Automation Registry (`grayscale`, `reverse`, `flatten`, `remove-blanks`, `stamp`, `images-zip`)** — `app/core/automation.py`, `app/cli.py`
+  Expose M12 operations in headless CLI (`--json`) and the shared MCP automation tool table.
