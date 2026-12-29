@@ -2670,3 +2670,27 @@ def test_run_pdf_preflight_reports_checks():
     assert by_id["metadata"]["status"] == "pass"
     assert by_id["javascript"]["status"] == "pass"
     assert by_id["encryption"]["status"] == "pass"
+
+
+def test_get_and_set_page_labels():
+    import pymupdf
+    from app.core.document_ops import get_page_labels, set_page_labels
+
+    d = pymupdf.open()
+    try:
+        for _ in range(4):
+            d.new_page()
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    labeled = set_page_labels(
+        raw,
+        [
+            {"startpage": 0, "style": "r", "prefix": "", "firstpagenum": 1},
+            {"startpage": 2, "style": "D", "prefix": "A-", "firstpagenum": 1},
+        ],
+    )
+    assert get_page_labels(labeled) == ["i", "ii", "A-1", "A-2"]
+    with pytest.raises(ValueError, match="Unsupported page label style"):
+        set_page_labels(raw, [{"startpage": 0, "style": "Z"}])
