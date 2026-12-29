@@ -8,7 +8,10 @@ from typing import Callable
 from app.core.document_ops import (
     audit_pdf_fonts,
     auto_generate_toc,
+    burst_pdf_pages,
     compare_pdfs,
+    compute_document_stats,
+    detect_blank_pages,
     detect_image_only_pages,
     export_annotations_summary,
     export_toc_json,
@@ -17,10 +20,12 @@ from app.core.document_ops import (
     get_metadata,
     inspect_digital_signatures,
     inspect_security,
+    interleave_pdfs,
     list_attachments,
     list_embedded_images,
     list_links,
     optimize_pdf,
+    run_pdf_preflight,
     sanitize_pdf,
     search_and_redact_pdf,
     write_bytes_atomic,
@@ -169,6 +174,41 @@ def _tool_toc_export(args: dict) -> dict:
 def _tool_auto_toc(args: dict) -> dict:
     toc = auto_generate_toc(_read_pdf(str(args["pdf"])))
     return {"count": len(toc), "entries": [{"level": e[0], "title": e[1], "page": e[2]} for e in toc]}
+
+
+def _tool_preflight(args: dict) -> dict:
+    return run_pdf_preflight(_read_pdf(str(args["pdf"])))
+
+
+def _tool_stats(args: dict) -> dict:
+    return compute_document_stats(_read_pdf(str(args["pdf"])))
+
+
+def _tool_blank_pages(args: dict) -> dict:
+    pages = detect_blank_pages(_read_pdf(str(args["pdf"])))
+    return {"blank_pages": [p + 1 for p in pages], "count": len(pages)}
+
+
+def _tool_burst(args: dict) -> dict:
+    import os
+
+    pdf_path = str(args["pdf"])
+    out_dir = str(args["out_dir"])
+    parts = burst_pdf_pages(_read_pdf(pdf_path), os.path.basename(pdf_path))
+    os.makedirs(out_dir, exist_ok=True)
+    for fname, data in parts:
+        write_bytes_atomic(os.path.join(out_dir, fname), data)
+    return {"out_dir": out_dir, "files": [f for f, _d in parts], "count": len(parts)}
+
+
+def _tool_interleave(args: dict) -> dict:
+    out = interleave_pdfs(
+        _read_pdf(str(args["odd_pdf"])),
+        _read_pdf(str(args["even_pdf"])),
+        reverse_even=bool(args.get("reverse_even", False)),
+    )
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "bytes": len(out)}
 
 
 TOOL_REGISTRY: dict[str, ToolSpec] = {
@@ -348,6 +388,61 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
                 "required": ["pdf"],
             },
             handler=_tool_auto_toc,
+        ),
+        ToolSpec(
+            name="pdf_preflight",
+            description="Run document health/preflight audit returning pass/warn checks.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_preflight,
+        ),
+        ToolSpec(
+            name="pdf_stats",
+            description="Compute page, word, character, reading-time, annotation, image, and font stats.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_stats,
+        ),
+        ToolSpec(
+            name="pdf_blank_pages",
+            description="Detect 1-based page numbers that are blank or nearly blank.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_blank_pages,
+        ),
+        ToolSpec(
+            name="pdf_burst",
+            description="Split a PDF into single-page PDFs inside out_dir.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}, "out_dir": {"type": "string"}},
+                "required": ["pdf", "out_dir"],
+            },
+            handler=_tool_burst,
+        ),
+        ToolSpec(
+            name="pdf_interleave",
+            description="Interleave odd-page and even-page PDFs (optional reverse_even).",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "odd_pdf": {"type": "string"},
+                    "even_pdf": {"type": "string"},
+                    "out_pdf": {"type": "string"},
+                    "reverse_even": {"type": "boolean"},
+                },
+                "required": ["odd_pdf", "even_pdf", "out_pdf"],
+            },
+            handler=_tool_interleave,
         ),
     )
 }

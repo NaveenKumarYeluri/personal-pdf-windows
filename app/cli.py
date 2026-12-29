@@ -14,8 +14,11 @@ from app.core.document_ops import (
     apply_watermark,
     audit_pdf_fonts,
     auto_generate_toc,
+    burst_pdf_pages,
     compare_pdfs,
+    compute_document_stats,
     crop_pages,
+    detect_blank_pages,
     detect_image_only_pages,
     export_annotations_summary,
     export_page_image,
@@ -26,6 +29,7 @@ from app.core.document_ops import (
     impose_pages,
     inspect_digital_signatures,
     inspect_security,
+    interleave_pdfs,
     list_attachments,
     list_embedded_images,
     list_links,
@@ -33,6 +37,7 @@ from app.core.document_ops import (
     optimize_pdf,
     organize_pages,
     resize_pages,
+    run_pdf_preflight,
     sanitize_pdf,
     search_and_redact_pdf,
     split_pdf_by_ranges,
@@ -189,6 +194,28 @@ def build_parser() -> argparse.ArgumentParser:
     p_ato = sub.add_parser("auto-toc", help="Heuristically generate bookmarks from headings")
     p_ato.add_argument("pdf")
     p_ato.add_argument("--json", action="store_true")
+
+    p_prf = sub.add_parser("preflight", help="Run document preflight health audit")
+    p_prf.add_argument("pdf")
+    p_prf.add_argument("--json", action="store_true")
+
+    p_sts = sub.add_parser("stats", help="Compute word/char/reading-time statistics")
+    p_sts.add_argument("pdf")
+    p_sts.add_argument("--json", action="store_true")
+
+    p_blk = sub.add_parser("blank-pages", help="Detect blank or nearly blank pages")
+    p_blk.add_argument("pdf")
+    p_blk.add_argument("--json", action="store_true")
+
+    p_brs = sub.add_parser("burst", help="Split PDF into single-page PDFs inside out_dir")
+    p_brs.add_argument("pdf")
+    p_brs.add_argument("out_dir")
+
+    p_itl = sub.add_parser("interleave", help="Interleave odd-page and even-page PDFs")
+    p_itl.add_argument("odd_pdf")
+    p_itl.add_argument("even_pdf")
+    p_itl.add_argument("out_pdf")
+    p_itl.add_argument("--reverse-even", action="store_true")
 
     return parser
 
@@ -399,6 +426,35 @@ def main(argv: list[str] | None = None) -> int:
         toc = auto_generate_toc(_read_bytes(args.pdf))
         payload = [{"level": e[0], "title": e[1], "page": e[2]} for e in toc]
         print(json.dumps(payload, indent=2) if args.json else f"{len(payload)} heading(s)")
+        return 0
+
+    if cmd == "preflight":
+        rep = run_pdf_preflight(_read_bytes(args.pdf))
+        print(json.dumps(rep, indent=2) if args.json else f"{rep['warnings']} warning(s)")
+        return 0
+
+    if cmd == "stats":
+        st = compute_document_stats(_read_bytes(args.pdf))
+        print(json.dumps(st, indent=2) if args.json else f"{st['words']} word(s), {st['page_count']} page(s)")
+        return 0
+
+    if cmd == "blank-pages":
+        pages = detect_blank_pages(_read_bytes(args.pdf))
+        print(json.dumps([p + 1 for p in pages]) if args.json else f"Blank pages: {[p + 1 for p in pages]}")
+        return 0
+
+    if cmd == "burst":
+        parts = burst_pdf_pages(_read_bytes(args.pdf), os.path.basename(args.pdf))
+        os.makedirs(args.out_dir, exist_ok=True)
+        for fname, data in parts:
+            write_bytes_atomic(os.path.join(args.out_dir, fname), data)
+        return 0
+
+    if cmd == "interleave":
+        merged = interleave_pdfs(
+            _read_bytes(args.odd_pdf), _read_bytes(args.even_pdf), reverse_even=args.reverse_even
+        )
+        write_bytes_atomic(args.out_pdf, merged)
         return 0
 
     return 1

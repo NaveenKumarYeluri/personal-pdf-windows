@@ -2806,3 +2806,30 @@ def test_burst_pdf_pages_zero_padded_and_remaps_toc():
         assert d2.get_toc(simple=True)[0][1] == "Second"
     finally:
         d2.close()
+
+
+def test_m11_automation_and_cli_subcommands(tmp_path, capsys):
+    import json
+    from app.cli import main as cli_main
+    from app.core.automation import execute_tool, list_tools
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    pdf_a = tmp_path / "m11.pdf"
+    pdf_a.write_bytes(create_sample_pdf_bytes())
+    burst_dir = tmp_path / "burst"
+    interleaved = tmp_path / "interleaved.pdf"
+
+    names = {t["name"] for t in list_tools()}
+    assert {"pdf_preflight", "pdf_stats", "pdf_blank_pages", "pdf_burst", "pdf_interleave"} <= names
+    assert "checks" in execute_tool("pdf_preflight", {"pdf": str(pdf_a)})
+    assert execute_tool("pdf_stats", {"pdf": str(pdf_a)})["page_count"] == 2
+    assert execute_tool("pdf_burst", {"pdf": str(pdf_a), "out_dir": str(burst_dir)})["count"] == 2
+
+    assert cli_main(["preflight", str(pdf_a), "--json"]) == 0
+    assert "checks" in json.loads(capsys.readouterr().out)
+    assert cli_main(["stats", str(pdf_a), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["page_count"] == 2
+    assert cli_main(["blank-pages", str(pdf_a), "--json"]) == 0
+    assert isinstance(json.loads(capsys.readouterr().out), list)
+    assert cli_main(["interleave", str(pdf_a), str(pdf_a), str(interleaved), "--reverse-even"]) == 0
+    assert interleaved.exists() and interleaved.stat().st_size > 0
