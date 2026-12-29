@@ -2583,3 +2583,30 @@ def test_m10_automation_and_cli_subcommands(tmp_path, capsys):
         assert cli_main(cli_args) == 0
         parsed = json.loads(capsys.readouterr().out)
         assert isinstance(parsed, list)
+
+
+def test_add_link_guards_invalid_args_and_rect():
+    from app.core.document_ops import add_link
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    with pytest.raises(ValueError, match="not both"):
+        add_link(raw, 0, (10, 10, 50, 30), uri="https://a.com", target_page_idx=1)
+    with pytest.raises(ValueError, match="non-empty string"):
+        add_link(raw, 0, (10, 10, 50, 30), uri="   ")
+    for bad in ((True, 0, 50, 50), ("x", 0, 50, 50), (0, 0, float("nan"), 50), (50, 10, 50, 30)):
+        with pytest.raises(ValueError, match="Link rect"):
+            add_link(raw, 0, bad, uri="https://a.com")  # type: ignore[arg-type]
+
+
+def test_automation_validates_format_for_annots_and_toc_export(tmp_path):
+    from app.core.automation import execute_tool
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    pdf_path = tmp_path / "f.pdf"
+    pdf_path.write_bytes(create_sample_pdf_bytes())
+
+    with pytest.raises(ValueError, match="non-empty string"):
+        execute_tool("pdf_annots", {"pdf": str(pdf_path), "format": "   "})
+    with pytest.raises(ValueError, match="Unsupported TOC export format"):
+        execute_tool("pdf_toc_export", {"pdf": str(pdf_path), "format": "xml"})
