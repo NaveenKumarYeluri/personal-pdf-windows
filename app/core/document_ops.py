@@ -1347,7 +1347,7 @@ def reset_form_fields(pdf_bytes: bytes) -> tuple[bytes, int]:
                 default_val = dv_val if dv_kind == "string" else None
                 if w.field_type == pymupdf.PDF_WIDGET_TYPE_CHECKBOX:
                     w.field_value = default_val in ("Yes", "On")
-                elif w.field_type == pymupdf.PDF_WIDGET_TYPE_BUTTON:
+                elif w.field_type in (pymupdf.PDF_WIDGET_TYPE_BUTTON, pymupdf.PDF_WIDGET_TYPE_SIGNATURE):
                     continue
                 else:
                     target_val = "" if default_val is None else str(default_val)

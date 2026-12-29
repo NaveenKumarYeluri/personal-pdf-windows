@@ -2095,6 +2095,28 @@ def test_ocr_pdf_tesseract_reuses_open_doc(monkeypatch):
     assert cnt == 0 and len(out) > 0 and called_detect == []
 
 
+def test_reset_form_fields_preserves_signature_widgets():
+    import pymupdf
+    from app.core.document_ops import add_form_field, inspect_digital_signatures, reset_form_fields
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = add_form_field(create_sample_pdf_bytes(), 0, "signature", "Sig1", (40, 40, 200, 90))
+    raw = add_form_field(raw, 0, "text", "Note", (40, 110, 200, 135), value="hi")
+    d = pymupdf.open(stream=raw, filetype="pdf")
+    try:
+        for w in d[0].widgets():
+            if w.field_type == pymupdf.PDF_WIDGET_TYPE_SIGNATURE:
+                sx = d.get_new_xref()
+                d.update_object(sx, "<</Type/Sig/Name(Signer)/ByteRange[0 1 2 3]>>")
+                d.xref_set_key(w.xref, "V", f"{sx} 0 R")
+        raw = d.tobytes()
+    finally:
+        d.close()
+    after, cnt = reset_form_fields(raw)
+    assert cnt == 1
+    assert inspect_digital_signatures(after)[0]["signed"] is True
+
+
 
 
 
