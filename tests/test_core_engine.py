@@ -2286,3 +2286,70 @@ def test_automation_validates_required_strings_and_optimize_ints(tmp_path):
         execute_tool("pdf_optimize", {"pdf": str(pdf_path), "out_pdf": str(out_path), "dpi": True})
     with pytest.raises(ValueError, match="must be an integer"):
         execute_tool("pdf_optimize", {"pdf": str(pdf_path), "out_pdf": str(out_path), "quality": "high"})
+
+
+def test_automation_search_closes_engine(tmp_path, monkeypatch):
+    import pymupdf
+    from app.core import automation
+
+    pdf_path = tmp_path / "srch.pdf"
+    d = pymupdf.open()
+    try:
+        d.new_page().insert_text((50, 60), "Needle token")
+        pdf_path.write_bytes(d.tobytes())
+    finally:
+        d.close()
+    closed: list[bool] = []
+    orig_close = automation.PDFDocumentEngine.close
+
+    def _spy_close(self):
+        closed.append(True)
+        return orig_close(self)
+
+    monkeypatch.setattr(automation.PDFDocumentEngine, "close", _spy_close)
+    res = automation.execute_tool("pdf_search", {"pdf": str(pdf_path), "query": "Needle"})
+    assert res["count"] == 1
+    assert closed == [True]
+
+
+def test_mcp_server_rejects_invalid_jsonrpc_and_method():
+    from app.mcp_server import handle_request
+
+    r1 = handle_request({"jsonrpc": "1.0", "id": 1, "method": "ping"})
+    assert r1 is not None and r1["error"]["code"] == -32600
+    r2 = handle_request({"jsonrpc": "2.0", "id": True, "method": "ping"})
+    assert r2 is not None and r2["error"]["code"] == -32600
+    r3 = handle_request({"jsonrpc": "2.0", "id": 2})
+    assert r3 is not None and r3["error"]["code"] == -32600
+    r4 = handle_request({"jsonrpc": "2.0", "id": 3, "method": ""})
+    assert r4 is not None and r4["error"]["code"] == -32600
+
+
+def test_cli_split_validates_range_before_mkdir(tmp_path):
+    from app.cli import main as cli_main
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    pdf_path = tmp_path / "s.pdf"
+    pdf_path.write_bytes(create_sample_pdf_bytes())
+    out_dir = tmp_path / "split_out"
+    with pytest.raises(ValueError):
+        cli_main(["split", str(pdf_path), "99-100", str(out_dir)])
+    assert not out_dir.exists()
+
+
+def test_inspect_digital_signatures_rejects_overlapping_or_nonzero_byterange():
+    import pymupdf
+    from app.core.document_ops import add_form_field, inspect_digital_signatures
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    for br in ("[10 5 20 100]", "[0 50 40 100]"):
+        raw = add_form_field(create_sample_pdf_bytes(), 0, "signature", "BadSig", (40, 40, 200, 90))
+        d = pymupdf.open(stream=raw, filetype="pdf")
+        try:
+            w = next(d[0].widgets())
+            d.xref_set_key(w.xref, "V", f"<</Type/Sig/Name(Tester)/ByteRange{br}>>")
+            signed = d.tobytes()
+        finally:
+            d.close()
+        info = inspect_digital_signatures(signed)[0]
+        assert info["covers_full_file"] is False
