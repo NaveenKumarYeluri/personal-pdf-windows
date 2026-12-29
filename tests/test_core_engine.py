@@ -2790,3 +2790,19 @@ def test_stamp_pages_text_positions_and_tokens():
         d.close()
     with pytest.raises(ValueError, match="Unsupported stamp position"):
         stamp_pages_text(raw, "X", position="middle")
+
+
+def test_burst_pdf_pages_zero_padded_and_remaps_toc():
+    import pymupdf
+    from app.core.document_ops import burst_pdf_pages, set_toc_entries
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = set_toc_entries(create_sample_pdf_bytes(), [[1, "First", 1], [1, "Second", 2]])
+    parts = burst_pdf_pages(raw, "report.pdf")
+    assert [name for name, _b in parts] == ["report_001.pdf", "report_002.pdf"]
+    d2 = pymupdf.open(stream=parts[1][1], filetype="pdf")
+    try:
+        assert len(d2) == 1
+        assert d2.get_toc(simple=True)[0][1] == "Second"
+    finally:
+        d2.close()

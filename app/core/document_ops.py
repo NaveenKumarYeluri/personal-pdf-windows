@@ -2626,3 +2626,29 @@ def stamp_pages_text(
         return doc.tobytes(deflate=True, garbage=3)
     finally:
         doc.close()
+
+
+def burst_pdf_pages(pdf_bytes: bytes, base_name: str = "document") -> list[tuple[str, bytes]]:
+    """Split a PDF into individual single-page PDFs with zero-padded filenames and remapped TOC."""
+    src = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        total = len(src)
+        if total == 0:
+            return []
+        pad = max(3, len(str(total)))
+        stem = _clean_pdf_stem(base_name)
+        src_toc = src.get_toc(simple=True) or []
+        results: list[tuple[str, bytes]] = []
+        for idx in range(total):
+            out = pymupdf.open()
+            try:
+                out.insert_pdf(src, from_page=idx, to_page=idx)
+                sub_toc = _remap_toc_for_page_range(src_toc, idx, idx)
+                if sub_toc:
+                    out.set_toc(sub_toc)
+                results.append((f"{stem}_{idx + 1:0{pad}d}.pdf", out.tobytes(deflate=True, garbage=3)))
+            finally:
+                out.close()
+        return results
+    finally:
+        src.close()
