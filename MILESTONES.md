@@ -119,3 +119,22 @@ Do **not** re-implement these PdfCraft capabilities; they already exist in Perso
   Central schema/tool table decoupled from Qt widgets so CLI and optional agent control channels share validated operations.
 - [ ] **MS-032** **Opt-In Local MCP Server** — `app/mcp_server.py`
   Stdio Model Context Protocol server exposing the local automation tool table for local AI agents (strictly opt-in, offline, zero telemetry).
+
+## M9 — Dedicated GUI Dialogs & Workflow Polish
+
+- [ ] **MS-033** **Search & Redact Dialog** — `app/ui/dialogs.py`, `app/ui/main_window.py`
+  Preset patterns (`Custom`, `Email`, `US SSN`, `Phone`, `Credit Card`), regex/case toggles, live preview match count, and metadata-strip option.
+- [ ] **MS-034** **Compare PDFs Dialog** — `app/ui/dialogs.py`, `app/ui/main_window.py`
+  Pick comparison PDF, show changed page summary, per-page visual diff ratio list, and unified text diff viewer.
+- [ ] **MS-035** **Security & Permissions Dialog** — `app/ui/dialogs.py`, `app/ui/main_window.py`
+  Tabular encryption/permission view with password-authenticated unlock & decrypt-save action.
+- [ ] **MS-036** **Digital Signatures Dialog** — `app/ui/dialogs.py`, `app/ui/main_window.py`
+  Structured `/Sig` field table showing signer, reason, date, ByteRange coverage, and jump-to-page action.
+- [ ] **MS-037** **Calibrated Measurements Dialog** — `app/ui/dialogs.py`, `app/ui/main_window.py`
+  Add/list/remove calibrated 2D distance/perimeter/area items with scale presets and CSV export.
+- [ ] **MS-038** **Export Images Dialog** — `app/ui/dialogs.py`, `app/ui/main_window.py`
+  Configure DPI (`72`–`600`), format (`PNG`/`JPEG`), page scope (`All`/`Current`/`Custom Range`), and filename preview.
+- [ ] **MS-039** **Extended Headless CLI Subcommands** — `app/cli.py`
+  Add `compare`, `redact`, `security`, `signatures`, `unlock`, `crop`, `resize`, `impose`, and `ocr-detect` subcommands.
+- [ ] **MS-040** **Organizer Extract Count & Ribbon Color Helper** — `app/ui/dialogs.py`, `app/ui/ribbon.py`
+  Show selected-page count on Organizer's `Extract Selected` button and share `_safe_qcolor` in `ribbon.py`.
