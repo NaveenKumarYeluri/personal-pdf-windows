@@ -3135,3 +3135,11 @@ def split_pdf_by_keyword(
     match_pdf = extract_pdf_pages(pdf_bytes, matched) if matched else None
     other_pdf = extract_pdf_pages(pdf_bytes, others) if others else None
     return match_pdf, other_pdf, matched
+
+
+def get_pdf_version(pdf_bytes: bytes) -> str:
+    """Safely parse the PDF header version string (e.g. '1.7', '2.0') from raw bytes."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        return ""
+    m = re.match(rb"%PDF-(\d+\.\d+)", bytes(pdf_bytes[:32]))
+    return m.group(1).decode("ascii") if m else ""

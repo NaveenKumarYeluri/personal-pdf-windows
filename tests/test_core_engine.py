@@ -3527,3 +3527,15 @@ def test_doc_ops_page_dimensions_and_strip_links_validate_bytes():
         get_page_dimensions_report(b"")
     with pytest.raises(ValueError, match="non-empty bytes"):
         strip_pdf_links(None)  # type: ignore[arg-type]
+
+
+def test_get_pdf_version_parses_header_safely():
+    import re
+    from app.core.document_ops import get_pdf_version
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    ver = get_pdf_version(create_sample_pdf_bytes())
+    assert re.match(r"^\d+\.\d+$", ver)
+    assert get_pdf_version(b"%PDF-2.0\n") == "2.0"
+    assert get_pdf_version(b"not-a-pdf") == ""
+    assert get_pdf_version(None) == ""  # type: ignore[arg-type]
