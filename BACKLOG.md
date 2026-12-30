@@ -16,6 +16,7 @@ All tracked milestones `MS-001`..`MS-100` are complete (including `FEAT-040` and
 
 ## Fixed Bugs (Recent Commits)
 
+- `fe4067e` — `fix(icons): preserve lru_cache helpers on make_icon wrapper [BUG-123]`
 - `a4c1705` — `fix(doc-ops): validate bytes in dimensions report and strip_pdf_links [BUG-130, BUG-131]`
 - `344beac` — `fix(editor): guard color, align, size, and zoom inputs [BUG-127..129,132]`
 - `3677d9a` — `fix(floating-bar): guard non-string font/color/align and bad size [BUG-125, BUG-126]`
