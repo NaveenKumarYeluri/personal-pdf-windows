@@ -3285,3 +3285,28 @@ def export_page_range_text(pdf_bytes: bytes, range_str: str) -> str:
         return "\n\n".join(parts)
     finally:
         doc.close()
+
+
+def list_text_annotations(pdf_bytes: bytes) -> list[dict]:
+    """Return structured sticky-note ('Text') annotation dicts (page, author, content, rect)."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        items: list[dict] = []
+        for pno, page in enumerate(doc):
+            for annot in page.annots() or []:
+                if not annot.type or annot.type[0] != pymupdf.PDF_ANNOT_TEXT:
+                    continue
+                info = annot.info or {}
+                r = annot.rect
+                items.append(
+                    {
+                        "page": pno + 1,
+                        "author": str(info.get("title") or ""),
+                        "content": str(info.get("content") or ""),
+                        "subject": str(info.get("subject") or ""),
+                        "rect": [round(float(v), 2) for v in (r.x0, r.y0, r.x1, r.y1)],
+                    }
+                )
+        return items
+    finally:
+        doc.close()

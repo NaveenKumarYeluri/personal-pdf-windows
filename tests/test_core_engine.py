@@ -3616,3 +3616,23 @@ def test_export_page_range_text_extracts_selected_pages():
 
     txt = export_page_range_text(raw, "1, 3")
     assert "Alpha" in txt and "Gamma" in txt and "Beta" not in txt
+
+
+def test_list_text_annotations_filters_non_text_annots():
+    import pymupdf
+    from app.core.document_ops import list_text_annotations
+
+    d = pymupdf.open()
+    try:
+        p = d.new_page()
+        a = p.add_text_annot((40, 40), "Sticky text")
+        a.set_info(title="Alice")
+        a.update()
+        p.add_rect_annot(pymupdf.Rect(80, 80, 120, 120))
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    notes = list_text_annotations(raw)
+    assert len(notes) == 1
+    assert notes[0]["author"] == "Alice" and notes[0]["content"] == "Sticky text"
