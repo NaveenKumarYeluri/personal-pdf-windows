@@ -3217,3 +3217,24 @@ def test_export_text_markdown_uses_page_labels():
     md = export_text_markdown(labeled)
     assert "## Page i" in md and "Preface text" in md
     assert "## Page 1" in md and "Chapter body" in md
+
+
+def test_add_page_margins_expands_vector_pages():
+    import pymupdf
+    from app.core.document_ops import add_page_margins
+
+    d = pymupdf.open()
+    try:
+        d.new_page(width=200, height=300).insert_text((20, 40), "Vector")
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    padded = add_page_margins(raw, left=10, top=20, right=30, bottom=40)
+    d2 = pymupdf.open(stream=padded, filetype="pdf")
+    try:
+        assert abs(d2[0].rect.width - 240.0) < 0.5
+        assert abs(d2[0].rect.height - 360.0) < 0.5
+        assert "Vector" in d2[0].get_text("text")
+    finally:
+        d2.close()

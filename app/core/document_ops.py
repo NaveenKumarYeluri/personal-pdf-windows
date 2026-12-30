@@ -2826,3 +2826,38 @@ def export_text_markdown(pdf_bytes: bytes) -> str:
         return "\n".join(sections)
     finally:
         doc.close()
+
+
+def add_page_margins(
+    pdf_bytes: bytes,
+    *,
+    left: float = 0.0,
+    top: float = 0.0,
+    right: float = 0.0,
+    bottom: float = 0.0,
+    page_indices: list[int] | None = None,
+) -> bytes:
+    """Add white padding margins (pt) around selected pages while preserving vector content."""
+    ml, mt, mr, mb = _safe_margin(left), _safe_margin(top), _safe_margin(right), _safe_margin(bottom)
+    src = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    out = pymupdf.open()
+    try:
+        targets = (
+            {i for i in page_indices if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(src)}
+            if page_indices is not None
+            else set(range(len(src)))
+        )
+        for idx in range(len(src)):
+            if idx not in targets:
+                out.insert_pdf(src, from_page=idx, to_page=idx)
+                continue
+            sr = src[idx].rect
+            nw, nh = sr.width + ml + mr, sr.height + mt + mb
+            np = out.new_page(width=nw, height=nh)
+            np.show_pdf_page(pymupdf.Rect(ml, mt, ml + sr.width, mt + sr.height), src, idx)
+        if src.metadata:
+            out.set_metadata(dict(src.metadata))
+        return out.tobytes(deflate=True, garbage=3)
+    finally:
+        out.close()
+        src.close()
