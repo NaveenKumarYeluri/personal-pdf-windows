@@ -3776,3 +3776,19 @@ def test_title_from_filename_cleans_stems():
     assert title_from_filename(r"C:\docs\annual_report-2026.pdf") == "Annual Report 2026"
     assert title_from_filename("   .pdf  ") == "Document"
     assert title_from_filename(None) == "Document"  # type: ignore[arg-type]
+
+
+def test_export_links_report_formats():
+    import json
+    from app.core.document_ops import add_link, export_links_report
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = add_link(create_sample_pdf_bytes(), 0, (10, 10, 80, 30), uri="https://example.org")
+    rows = json.loads(export_links_report(raw, fmt="json"))
+    assert len(rows) == 1 and rows[0]["uri"] == "https://example.org"
+    md = export_links_report(raw, fmt="markdown")
+    assert "https://example.org" in md
+    csv_txt = export_links_report(raw, fmt="csv")
+    assert "page,kind,destination" in csv_txt and "https://example.org" in csv_txt
+    with pytest.raises(ValueError, match="Unsupported links report format"):
+        export_links_report(raw, fmt="xml")

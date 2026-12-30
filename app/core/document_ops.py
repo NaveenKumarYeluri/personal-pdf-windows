@@ -3440,3 +3440,33 @@ def title_from_filename(filename: str) -> str:
     cleaned = re.sub(r"[_-]+", " ", stem)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     return cleaned.title() if cleaned else "Document"
+
+
+def export_links_report(pdf_bytes: bytes, *, fmt: str = "json") -> str:
+    """Export all external URI and internal GoTo links as JSON, Markdown, or RFC-4180 CSV."""
+    import csv
+    import io
+
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    fmt_key = (fmt or "json").strip().lower() if isinstance(fmt, str) else ""
+    if fmt_key not in ("json", "markdown", "md", "csv"):
+        raise ValueError(f"Unsupported links report format: {fmt!r}. Use 'json', 'markdown', or 'csv'.")
+    links = list_links(bytes(pdf_bytes))
+    if fmt_key == "json":
+        return json.dumps(links, indent=2)
+    if fmt_key in ("markdown", "md"):
+        if not links:
+            return "# Hyperlinks\n\nNo links found.\n"
+        lines = ["# Hyperlinks", ""]
+        for lk in links:
+            dest = lk["uri"] if lk["kind"] == "uri" else (f"Page {lk['target_page'] + 1}" if lk["target_page"] is not None else lk["kind"])
+            lines.append(f"- **Page {lk['page_idx'] + 1} [{lk['kind'].upper()}]:** {dest}")
+        return "\n".join(lines) + "\n"
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["page", "kind", "destination"])
+    for lk in links:
+        dest = lk["uri"] if lk["kind"] == "uri" else (f"Page {lk['target_page'] + 1}" if lk["target_page"] is not None else lk["kind"])
+        writer.writerow([lk["page_idx"] + 1, lk["kind"], dest])
+    return buf.getvalue()
