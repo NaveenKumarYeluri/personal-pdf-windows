@@ -17,11 +17,15 @@ from app.core.document_ops import (
     compute_keyword_counts,
     compute_pdf_fingerprint,
     convert_pdf_grayscale,
+    delete_pages_by_range,
     detect_blank_pages,
     detect_image_only_pages,
     export_annotations_summary,
     export_images_zip,
+    export_links_report,
+    export_metadata_json,
     export_page_range_text,
+    export_page_tables_csv,
     export_text_markdown,
     export_toc_json,
     export_toc_markdown,
@@ -40,6 +44,7 @@ from app.core.document_ops import (
     optimize_pdf,
     remove_blank_pages,
     reverse_pdf_pages,
+    rotate_pages_by_range,
     run_pdf_preflight,
     sanitize_pdf,
     search_and_redact_pdf,
@@ -48,6 +53,7 @@ from app.core.document_ops import (
     strip_pdf_links,
     strip_pdf_metadata,
     strip_pdf_outline,
+    summarize_pdf_quick,
     verify_pdf_integrity,
     verify_redactions_absent,
     write_bytes_atomic,
@@ -372,6 +378,39 @@ def _tool_image_dpis(args: dict) -> dict:
 
 def _tool_range_text(args: dict) -> dict:
     return {"text": export_page_range_text(_read_pdf(str(args["pdf"])), str(args["ranges"]))}
+
+
+def _tool_summary(args: dict) -> dict:
+    return summarize_pdf_quick(_read_pdf(str(args["pdf"])))
+
+
+def _tool_rotate_range(args: dict) -> dict:
+    deg = _require_int_arg(args, "degrees", 90)
+    out = rotate_pages_by_range(_read_pdf(str(args["pdf"])), str(args["ranges"]), deg)
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "bytes": len(out)}
+
+
+def _tool_delete_range(args: dict) -> dict:
+    out, deleted = delete_pages_by_range(_read_pdf(str(args["pdf"])), str(args["ranges"]))
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "deleted": deleted}
+
+
+def _tool_export_links(args: dict) -> dict:
+    fmt = str(args.get("format") or "json")
+    return {"format": fmt, "report": export_links_report(_read_pdf(str(args["pdf"])), fmt=fmt)}
+
+
+def _tool_tables_csv(args: dict) -> dict:
+    csv_txt, count = export_page_tables_csv(_read_pdf(str(args["pdf"])))
+    return {"table_count": count, "csv": csv_txt}
+
+
+def _tool_meta_export(args: dict) -> dict:
+    import json
+
+    return {"metadata": json.loads(export_metadata_json(_read_pdf(str(args["pdf"]))))}
 
 
 TOOL_REGISTRY: dict[str, ToolSpec] = {
@@ -845,6 +884,75 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
                 "required": ["pdf", "ranges"],
             },
             handler=_tool_range_text,
+        ),
+        ToolSpec(
+            name="pdf_summary",
+            description="Return lightweight single-open summary (pages, version, size, metadata, counts).",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_summary,
+        ),
+        ToolSpec(
+            name="pdf_rotate_range",
+            description="Rotate specified 1-based page ranges by a multiple of 90 degrees.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "pdf": {"type": "string"},
+                    "ranges": {"type": "string"},
+                    "out_pdf": {"type": "string"},
+                    "degrees": {"type": "integer"},
+                },
+                "required": ["pdf", "ranges", "out_pdf"],
+            },
+            handler=_tool_rotate_range,
+        ),
+        ToolSpec(
+            name="pdf_delete_range",
+            description="Delete pages matching a 1-based range string (preserving at least one page).",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "pdf": {"type": "string"},
+                    "ranges": {"type": "string"},
+                    "out_pdf": {"type": "string"},
+                },
+                "required": ["pdf", "ranges", "out_pdf"],
+            },
+            handler=_tool_delete_range,
+        ),
+        ToolSpec(
+            name="pdf_export_links",
+            description="Export PDF links as JSON, Markdown, or CSV.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}, "format": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_export_links,
+        ),
+        ToolSpec(
+            name="pdf_tables_csv",
+            description="Extract detected PDF tables into RFC-4180 CSV text.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_tables_csv,
+        ),
+        ToolSpec(
+            name="pdf_meta_export",
+            description="Export classic PDF metadata dictionary as JSON.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_meta_export,
         ),
     )
 }

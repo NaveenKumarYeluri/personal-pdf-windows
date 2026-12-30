@@ -3815,3 +3815,39 @@ def test_delete_pages_by_range_enforces_single_page_invariant():
         d2.close()
     with pytest.raises(ValueError, match="at least one page"):
         delete_pages_by_range(raw, "1-3")
+
+
+def test_m16_automation_and_cli_subcommands(tmp_path, capsys):
+    import json
+    from app.cli import main as cli_main
+    from app.core.automation import execute_tool, list_tools
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    pdf_a = tmp_path / "m16.pdf"
+    pdf_a.write_bytes(create_sample_pdf_bytes())
+    out_rot = tmp_path / "rot.pdf"
+    out_del = tmp_path / "del.pdf"
+
+    names = {t["name"] for t in list_tools()}
+    assert {
+        "pdf_summary",
+        "pdf_rotate_range",
+        "pdf_delete_range",
+        "pdf_export_links",
+        "pdf_tables_csv",
+        "pdf_meta_export",
+    } <= names
+
+    assert execute_tool("pdf_summary", {"pdf": str(pdf_a)})["page_count"] == 2
+    assert cli_main(["summary", str(pdf_a), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["page_count"] == 2
+    assert cli_main(["rotate-range", str(pdf_a), "1", "90", str(out_rot)]) == 0
+    assert cli_main(["delete-range", str(pdf_a), "2", str(out_del)]) == 0
+    assert "Deleted 1 page(s)" in capsys.readouterr().out
+    assert cli_main(["export-links", str(pdf_a)]) == 0
+    assert isinstance(json.loads(capsys.readouterr().out), list)
+    assert cli_main(["tables-csv", str(pdf_a)]) == 0
+    capsys.readouterr()
+    assert cli_main(["meta-export", str(pdf_a)]) == 0
+    assert json.loads(capsys.readouterr().out)["pageCount"] == 2
+    assert out_rot.exists() and out_del.exists()

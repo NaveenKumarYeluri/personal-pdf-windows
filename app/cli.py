@@ -24,12 +24,16 @@ from app.core.document_ops import (
     compute_pdf_fingerprint,
     convert_pdf_grayscale,
     crop_pages,
+    delete_pages_by_range,
     detect_blank_pages,
     detect_image_only_pages,
     export_annotations_summary,
     export_images_zip,
+    export_links_report,
+    export_metadata_json,
     export_page_image,
     export_page_range_text,
+    export_page_tables_csv,
     export_text_markdown,
     export_toc_json,
     export_toc_markdown,
@@ -52,6 +56,7 @@ from app.core.document_ops import (
     remove_blank_pages,
     resize_pages,
     reverse_pdf_pages,
+    rotate_pages_by_range,
     run_pdf_preflight,
     sanitize_pdf,
     search_and_redact_pdf,
@@ -61,6 +66,7 @@ from app.core.document_ops import (
     strip_pdf_links,
     strip_pdf_metadata,
     strip_pdf_outline,
+    summarize_pdf_quick,
     unlock_pdf,
     update_metadata,
     verify_pdf_integrity,
@@ -343,6 +349,32 @@ def build_parser() -> argparse.ArgumentParser:
     p_rtx.add_argument("pdf")
     p_rtx.add_argument("ranges")
     p_rtx.add_argument("out_txt", nargs="?")
+
+    p_sum = sub.add_parser("summary", help="Quick single-open summary of a PDF")
+    p_sum.add_argument("pdf")
+    p_sum.add_argument("--json", action="store_true")
+
+    p_rrg = sub.add_parser("rotate-range", help="Rotate specified 1-based page ranges")
+    p_rrg.add_argument("pdf")
+    p_rrg.add_argument("ranges")
+    p_rrg.add_argument("degrees", type=int)
+    p_rrg.add_argument("out_pdf")
+
+    p_drg = sub.add_parser("delete-range", help="Delete pages matching 1-based ranges")
+    p_drg.add_argument("pdf")
+    p_drg.add_argument("ranges")
+    p_drg.add_argument("out_pdf")
+
+    p_elk = sub.add_parser("export-links", help="Export hyperlinks as JSON, Markdown, or CSV")
+    p_elk.add_argument("pdf")
+    p_elk.add_argument("--fmt", choices=["json", "markdown", "md", "csv"], default="json")
+
+    p_tbl = sub.add_parser("tables-csv", help="Extract detected PDF tables as CSV")
+    p_tbl.add_argument("pdf")
+    p_tbl.add_argument("out_csv", nargs="?")
+
+    p_mxe = sub.add_parser("meta-export", help="Export PDF metadata dictionary as JSON")
+    p_mxe.add_argument("pdf")
 
     return parser
 
@@ -709,6 +741,37 @@ def main(argv: list[str] | None = None) -> int:
             write_bytes_atomic(args.out_txt, txt.encode("utf-8"))
         else:
             print(txt)
+        return 0
+
+    if cmd == "summary":
+        s = summarize_pdf_quick(_read_bytes(args.pdf))
+        print(json.dumps(s, indent=2) if args.json else f"{s['page_count']} page(s), PDF-{s['version']}, {s['bytes']} B")
+        return 0
+
+    if cmd == "rotate-range":
+        write_bytes_atomic(args.out_pdf, rotate_pages_by_range(_read_bytes(args.pdf), args.ranges, args.degrees))
+        return 0
+
+    if cmd == "delete-range":
+        out, deleted = delete_pages_by_range(_read_bytes(args.pdf), args.ranges)
+        write_bytes_atomic(args.out_pdf, out)
+        print(f"Deleted {deleted} page(s)")
+        return 0
+
+    if cmd == "export-links":
+        print(export_links_report(_read_bytes(args.pdf), fmt=args.fmt))
+        return 0
+
+    if cmd == "tables-csv":
+        csv_txt, cnt = export_page_tables_csv(_read_bytes(args.pdf))
+        if args.out_csv:
+            write_bytes_atomic(args.out_csv, csv_txt.encode("utf-8"))
+        else:
+            print(csv_txt)
+        return 0
+
+    if cmd == "meta-export":
+        print(export_metadata_json(_read_bytes(args.pdf)))
         return 0
 
     return 1
