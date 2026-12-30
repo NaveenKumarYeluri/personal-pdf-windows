@@ -2983,7 +2983,9 @@ def verify_pdf_integrity(pdf_bytes: bytes) -> dict:
 
 def get_page_dimensions_report(pdf_bytes: bytes) -> list[dict]:
     """Return geometry info (pt, in, mm, orientation, rotation, label) for every page."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         report: list[dict] = []
         for idx, page in enumerate(doc):
@@ -3016,7 +3018,9 @@ def get_page_dimensions_report(pdf_bytes: bytes) -> list[dict]:
 
 def strip_pdf_links(pdf_bytes: bytes, *, external_only: bool = True) -> tuple[bytes, int]:
     """Remove external URI links (or all links) across every page of pdf_bytes."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         removed = 0
         for page in doc:

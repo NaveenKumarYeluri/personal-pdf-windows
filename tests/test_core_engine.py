@@ -3518,3 +3518,12 @@ def test_m14_automation_and_cli_subcommands(tmp_path, capsys):
     assert cli_main(["strip-annots", str(pdf_a), str(out_san)]) == 0
     assert cli_main(["strip-toc", str(pdf_a), str(out_sto)]) == 0
     assert all(p.exists() and p.stat().st_size > 0 for p in (out_slk, out_san, out_sto))
+
+
+def test_doc_ops_page_dimensions_and_strip_links_validate_bytes():
+    from app.core.document_ops import get_page_dimensions_report, strip_pdf_links
+
+    with pytest.raises(ValueError, match="non-empty bytes"):
+        get_page_dimensions_report(b"")
+    with pytest.raises(ValueError, match="non-empty bytes"):
+        strip_pdf_links(None)  # type: ignore[arg-type]
