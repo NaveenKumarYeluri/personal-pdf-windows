@@ -18,7 +18,9 @@ def extract_signature_ink_bytes(
     Samples border pixels to estimate paper luminance, strips paper background
     to alpha=0, and enhances blue or dark ink with smooth antialiasing.
     """
-    im = Image.open(io.BytesIO(image_bytes)).convert("RGBA")
+    if not isinstance(image_bytes, (bytes, bytearray)) or not image_bytes:
+        raise ValueError("Signature image bytes cannot be empty.")
+    im = Image.open(io.BytesIO(bytes(image_bytes))).convert("RGBA")
     max_dim = 1400
     if max(im.width, im.height) > max_dim:
         im.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
@@ -127,7 +129,8 @@ def render_typed_signature_png(
             r"C:\Windows\Fonts\segoesc.ttf",
         ),
     }
-    candidates = style_map.get(font_style, style_map["script"])
+    style_key = font_style.strip().lower() if isinstance(font_style, str) else "script"
+    candidates = style_map.get(style_key, style_map["script"])
 
     font = None
     for candidate in candidates:
