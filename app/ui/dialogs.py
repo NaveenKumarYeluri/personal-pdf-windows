@@ -4361,3 +4361,64 @@ class AddMarginsDialog(QDialog):
             QMessageBox.warning(self, "Add Page Margins", str(err))
             return
         self.accept()
+
+
+class PageInfoDialog(QDialog):
+    """Tabbed dialog showing per-page geometry/orientation and top keyword frequencies."""
+
+    def __init__(self, pdf_bytes: bytes, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Page Dimensions & Keywords")
+        self.resize(560, 400)
+        from app.core.document_ops import compute_keyword_counts, get_page_dimensions_report
+
+        self._dims = get_page_dimensions_report(pdf_bytes)
+        self._keywords = compute_keyword_counts(pdf_bytes, top_n=30)
+
+        root = QVBoxLayout(self)
+        self.tabs = QTabWidget()
+
+        dims_w = QWidget()
+        dl = QVBoxLayout(dims_w)
+        self.dims_list = QListWidget()
+        for r in self._dims:
+            self.dims_list.addItem(
+                f"Page {r['page']} ({r['label']}) — {r['width_pt']}×{r['height_pt']} pt "
+                f"({r['width_in']}×{r['height_in']} in / {r['width_mm']}×{r['height_mm']} mm) "
+                f"• {r['orientation']} • {r['rotation']}°"
+            )
+        dl.addWidget(self.dims_list)
+        self.tabs.addTab(dims_w, f"Pages ({len(self._dims)})")
+
+        kw_w = QWidget()
+        kl = QVBoxLayout(kw_w)
+        self.kw_list = QListWidget()
+        for kw in self._keywords:
+            self.kw_list.addItem(f"{kw['word']} — {kw['count']}")
+        if not self._keywords:
+            it = QListWidgetItem("No keywords extracted")
+            it.setFlags(Qt.NoItemFlags)
+            self.kw_list.addItem(it)
+        kl.addWidget(self.kw_list)
+        self.tabs.addTab(kw_w, f"Keywords ({len(self._keywords)})")
+
+        root.addWidget(self.tabs, stretch=1)
+        btn_row = QHBoxLayout()
+        self.btn_export = QPushButton("Export JSON...")
+        self.btn_export.clicked.connect(self._export_json)
+        btn_row.addWidget(self.btn_export)
+        btn_row.addStretch(1)
+        btn_row.addWidget(_make_ok_cancel_buttons(self.accept, self.reject, "Close"))
+        root.addLayout(btn_row)
+
+    def _export_json(self) -> None:
+        from app.core.document_ops import write_bytes_atomic
+
+        path, _ = QFileDialog.getSaveFileName(self, "Export Page Info JSON", "page_info.json", "JSON Files (*.json)")
+        if not path:
+            return
+        try:
+            payload = json.dumps({"pages": self._dims, "keywords": self._keywords}, indent=2)
+            write_bytes_atomic(path, payload.encode("utf-8"))
+        except OSError as err:
+            QMessageBox.warning(self, "Export Page Info", f"Could not save report:\n{err}")

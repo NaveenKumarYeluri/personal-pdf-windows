@@ -108,6 +108,7 @@ from app.ui.dialogs import (
     OrganizerDialog,
     OutlineEditorDialog,
     PageBoxesDialog,
+    PageInfoDialog,
     PageLabelsDialog,
     PdfPrintDialog,
     PreflightDialog,
@@ -3308,6 +3309,7 @@ class MainWindow(QMainWindow):
             ("Document Audit (Fonts, Images & Links)...", "Document", self.open_document_audit_dialog),
             ("Annotations Summary Export...", "Review", self.open_annotations_summary_dialog),
             ("Document Preflight & Statistics...", "Document", self.open_preflight_dialog),
+            ("Page Dimensions & Keywords...", "Document", self.open_page_info_dialog),
             ("Interleave Odd/Even PDFs...", "Pages", self.open_interleave_dialog),
             ("Page Labels Editor...", "Pages", self.open_page_labels_dialog),
             ("Corner / Margin Text Stamp...", "Pages", self.open_corner_stamp_dialog),
@@ -3564,6 +3566,14 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Preflight & Statistics", "Please open a PDF document first.")
             return
         dlg = PreflightDialog(tab.engine.build_final_pdf_bytes(), parent=self)
+        dlg.exec()
+
+    def open_page_info_dialog(self) -> None:
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Page Info", "Please open a PDF document first.")
+            return
+        dlg = PageInfoDialog(tab.engine.build_final_pdf_bytes(), parent=self)
         dlg.exec()
 
     def open_interleave_dialog(self) -> None:
