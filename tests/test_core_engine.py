@@ -3350,3 +3350,21 @@ def test_sticky_note_pos_setter_guards_bool_and_non_finite():
             n.pos = bad  # type: ignore[assignment]
     n.pos = (30.5, 40.5)
     assert n.pos == (30.5, 40.5)
+
+
+def test_get_page_dimensions_report():
+    import pymupdf
+    from app.core.document_ops import get_page_dimensions_report
+
+    d = pymupdf.open()
+    try:
+        d.new_page(width=612, height=792)  # portrait Letter
+        d.new_page(width=792, height=612)  # landscape
+        d.new_page(width=300, height=300)  # square
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    rep = get_page_dimensions_report(raw)
+    assert [r["orientation"] for r in rep] == ["portrait", "landscape", "square"]
+    assert rep[0]["width_in"] == 8.5 and rep[0]["height_in"] == 11.0
