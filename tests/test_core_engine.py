@@ -3439,3 +3439,22 @@ def test_compute_keyword_counts_ranks_and_filters_stopwords():
     top = compute_keyword_counts(raw, top_n=5)
     assert top[0] == {"word": "invoice", "count": 2}
     assert all(row["word"] != "the" for row in top)
+
+
+def test_find_pages_matching_plain_and_regex():
+    import pymupdf
+    from app.core.document_ops import find_pages_matching
+
+    d = pymupdf.open()
+    try:
+        d.new_page().insert_text((50, 60), "Summary section")
+        d.new_page().insert_text((50, 60), "Invoice #1042")
+        d.new_page().insert_text((50, 60), "Appendix notes")
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    assert find_pages_matching(raw, "invoice") == [1]
+    assert find_pages_matching(raw, r"#\d{4}", is_regex=True) == [1]
+    assert find_pages_matching(raw, "Invoice", case_sensitive=True) == [1]
+    assert find_pages_matching(raw, "invoice", case_sensitive=True) == []

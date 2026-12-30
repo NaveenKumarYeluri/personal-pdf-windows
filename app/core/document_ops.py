@@ -3087,3 +3087,26 @@ def compute_keyword_counts(
         if len(w) >= safe_min and (not exclude_stop_words or w not in _STOP_WORDS)
     ]
     return [{"word": w, "count": c} for w, c in Counter(words).most_common(safe_top)]
+
+
+def find_pages_matching(
+    pdf_bytes: bytes,
+    pattern: str,
+    *,
+    is_regex: bool = False,
+    case_sensitive: bool = False,
+) -> list[int]:
+    """Return 0-based indices of pages whose healed text matches pattern."""
+    if not isinstance(pattern, str) or not pattern:
+        raise ValueError("Search pattern cannot be empty.")
+    flags = 0 if case_sensitive else re.IGNORECASE
+    compiled = re.compile(pattern if is_regex else re.escape(pattern), flags)
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        matches: list[int] = []
+        for idx, page in enumerate(doc):
+            if compiled.search(_extract_page_clean_text(page)):
+                matches.append(idx)
+        return matches
+    finally:
+        doc.close()
