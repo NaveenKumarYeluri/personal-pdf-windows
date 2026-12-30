@@ -3470,3 +3470,22 @@ def export_links_report(pdf_bytes: bytes, *, fmt: str = "json") -> str:
         dest = lk["uri"] if lk["kind"] == "uri" else (f"Page {lk['target_page'] + 1}" if lk["target_page"] is not None else lk["kind"])
         writer.writerow([lk["page_idx"] + 1, lk["kind"], dest])
     return buf.getvalue()
+
+
+def delete_pages_by_range(pdf_bytes: bytes, range_str: str) -> tuple[bytes, int]:
+    """Delete pages matching a validated 1-based range string while enforcing the single-page invariant."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
+    try:
+        total = len(doc)
+    finally:
+        doc.close()
+    ranges = parse_page_ranges(range_str, total)
+    drop_set: set[int] = set()
+    for s, e in ranges:
+        drop_set.update(range(s - 1, e))
+    keep_indices = [i for i in range(total) if i not in drop_set]
+    if not keep_indices:
+        raise ValueError("Cannot delete all pages; at least one page must remain.")
+    return extract_pdf_pages(bytes(pdf_bytes), keep_indices), len(drop_set)

@@ -3792,3 +3792,26 @@ def test_export_links_report_formats():
     assert "page,kind,destination" in csv_txt and "https://example.org" in csv_txt
     with pytest.raises(ValueError, match="Unsupported links report format"):
         export_links_report(raw, fmt="xml")
+
+
+def test_delete_pages_by_range_enforces_single_page_invariant():
+    import pymupdf
+    from app.core.document_ops import delete_pages_by_range
+
+    d = pymupdf.open()
+    try:
+        for lbl in ("P1", "P2", "P3"):
+            d.new_page().insert_text((50, 60), lbl)
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    after, deleted = delete_pages_by_range(raw, "2")
+    assert deleted == 1
+    d2 = pymupdf.open(stream=after, filetype="pdf")
+    try:
+        assert [p.get_text("text").strip() for p in d2] == ["P1", "P3"]
+    finally:
+        d2.close()
+    with pytest.raises(ValueError, match="at least one page"):
+        delete_pages_by_range(raw, "1-3")
