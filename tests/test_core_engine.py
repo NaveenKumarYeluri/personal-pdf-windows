@@ -3423,3 +3423,19 @@ def test_strip_pdf_outline_clears_bookmarks():
         d.close()
     _same, removed2 = strip_pdf_outline(cleaned)
     assert removed2 == 0
+
+
+def test_compute_keyword_counts_ranks_and_filters_stopwords():
+    import pymupdf
+    from app.core.document_ops import compute_keyword_counts
+
+    d = pymupdf.open()
+    try:
+        d.new_page().insert_text((50, 60), "the the the invoice invoice report contract")
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    top = compute_keyword_counts(raw, top_n=5)
+    assert top[0] == {"word": "invoice", "count": 2}
+    assert all(row["word"] != "the" for row in top)

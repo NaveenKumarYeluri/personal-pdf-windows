@@ -3056,3 +3056,34 @@ def strip_pdf_outline(pdf_bytes: bytes) -> tuple[bytes, int]:
         return doc.tobytes(deflate=True, garbage=3), len(old_toc)
     finally:
         doc.close()
+
+
+_STOP_WORDS: frozenset[str] = frozenset(
+    {
+        "the", "and", "for", "that", "this", "with", "from", "are", "was", "were",
+        "have", "has", "had", "not", "but", "you", "your", "can", "will", "all",
+        "any", "into", "out", "about", "there", "their", "then", "than", "when",
+        "what", "which", "who", "how", "more", "some", "also", "been", "being",
+    }
+)
+
+
+def compute_keyword_counts(
+    pdf_bytes: bytes,
+    *,
+    top_n: int = 20,
+    min_length: int = 3,
+    exclude_stop_words: bool = True,
+) -> list[dict]:
+    """Return top_n frequent words [{word, count}] across healed document text."""
+    from collections import Counter
+
+    safe_top = 20 if isinstance(top_n, bool) or not isinstance(top_n, int) else max(1, min(200, top_n))
+    safe_min = 3 if isinstance(min_length, bool) or not isinstance(min_length, int) else max(1, min(30, min_length))
+    text = extract_clean_text(pdf_bytes).lower()
+    words = [
+        w
+        for w in re.findall(r"[a-z0-9]+", text)
+        if len(w) >= safe_min and (not exclude_stop_words or w not in _STOP_WORDS)
+    ]
+    return [{"word": w, "count": c} for w, c in Counter(words).most_common(safe_top)]
