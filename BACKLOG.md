@@ -10,12 +10,14 @@ None currently queued.
 
 ## Planned Features
 
-> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-100`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
+> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-110`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
 
-All tracked milestones `MS-001`..`MS-100` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
+All tracked milestones `MS-001`..`MS-110` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
 
 ## Fixed Bugs (Recent Commits)
 
+- `89876c9` — `fix(doc-ops): validate bytes and outline hierarchy jumps [BUG-140..142]`
+- `fbb43d4` — `fix(ribbon): guard non-string color/accent/recent/page/width inputs [BUG-133..139]`
 - `fe4067e` — `fix(icons): preserve lru_cache helpers on make_icon wrapper [BUG-123]`
 - `a4c1705` — `fix(doc-ops): validate bytes in dimensions report and strip_pdf_links [BUG-130, BUG-131]`
 - `344beac` — `fix(editor): guard color, align, size, and zoom inputs [BUG-127..129,132]`
@@ -145,6 +147,16 @@ All tracked milestones `MS-001`..`MS-100` are complete (including `FEAT-040` and
 
 ## Added Features (Recent Commits)
 
+- `6c5fc72` — `feat(cli+automation): add summary, rotate-range, delete-range, export-links, tables-csv, meta-export [MS-110]`
+- `9324525` — `feat(ui): add Export Metadata JSON and Export Tables CSV actions [MS-109]`
+- `3daf7a6` — `feat(ui): add range rotate, delete, and links report actions [MS-108]`
+- `9e51631` — `feat(pages): add delete_pages_by_range with single-page guard [MS-107]`
+- `cb4d4a8` — `feat(links): add export_links_report (json/md/csv) [MS-106]`
+- `61e9a57` — `feat(metadata): add title_from_filename helper [MS-105]`
+- `9591867` — `feat(info): add summarize_pdf_quick single-open helper [MS-104]`
+- `0c16a7a` — `feat(pages): add rotate_pages_by_range helper [MS-103]`
+- `d23a373` — `feat(metadata): add export_metadata_json and import_metadata_json [MS-102]`
+- `f65adf5` — `feat(export): add export_page_tables_csv table extractor [MS-101]`
 - `3a4bbeb` — `feat(cli+automation): add fingerprint, verify-redact, audit-outline, image-dpis, range-text [MS-100]`
 - `3bdb748` — `feat(mcp): handle resources/list and prompts/list [MS-099]`
 - `978e0c7` — `feat(preflight): show PDF version and SHA-256 fingerprint [MS-098]`

@@ -279,23 +279,23 @@ Do **not** re-implement these PdfCraft capabilities; they already exist in Perso
 
 ## M16 — Table/Link/Metadata Export, Range Rotate/Delete & Quick Summary
 
-- [ ] **MS-101** **Table CSV Export (`export_page_tables_csv`)** — `app/core/document_ops.py`
+- [x] **MS-101** **Table CSV Export (`export_page_tables_csv`)** (`f65adf5`) — `app/core/document_ops.py`
   Extract detected PDF tables using PyMuPDF `find_tables()` into RFC-4180 CSV text.
-- [ ] **MS-102** **Metadata JSON Export / Import (`export_metadata_json`, `import_metadata_json`)** — `app/core/document_ops.py`
+- [x] **MS-102** **Metadata JSON Export / Import (`export_metadata_json`, `import_metadata_json`)** (`d23a373`) — `app/core/document_ops.py`
   Export classic PDF metadata to JSON and apply JSON updates cleanly back to a PDF.
-- [ ] **MS-103** **Rotate Pages by Range (`rotate_pages_by_range`)** — `app/core/document_ops.py`
+- [x] **MS-103** **Rotate Pages by Range (`rotate_pages_by_range`)** (`0c16a7a`) — `app/core/document_ops.py`
   Rotate validated 1-based page ranges by a multiple of 90° while preserving metadata and TOC.
-- [ ] **MS-104** **Single-Open Quick Summary (`summarize_pdf_quick`)** — `app/core/document_ops.py`
+- [x] **MS-104** **Single-Open Quick Summary (`summarize_pdf_quick`)** (`9591867`) — `app/core/document_ops.py`
   Compute lightweight pages/version/encrypted/size/title/author/has_toc/annot_count/image_count in one open.
-- [ ] **MS-105** **Title From Filename Helper (`title_from_filename`)** — `app/core/document_ops.py`
+- [x] **MS-105** **Title From Filename Helper (`title_from_filename`)** (`61e9a57`) — `app/core/document_ops.py`
   Derive a readable document title from a PDF filename stem cleanly.
-- [ ] **MS-106** **Export Hyperlinks Report (`export_links_report`)** — `app/core/document_ops.py`
+- [x] **MS-106** **Export Hyperlinks Report (`export_links_report`)** (`cb4d4a8`) — `app/core/document_ops.py`
   Export external URI and internal GoTo links to JSON, Markdown, or RFC-4180 CSV.
-- [ ] **MS-107** **Delete Pages by Range (`delete_pages_by_range`)** — `app/core/document_ops.py`
+- [x] **MS-107** **Delete Pages by Range (`delete_pages_by_range`)** (`9e51631`) — `app/core/document_ops.py`
   Delete pages matching a validated 1-based range string while enforcing the single-page invariant.
-- [ ] **MS-108** **Range Rotate / Delete / Links Report UI Actions** — `app/ui/main_window.py`
+- [x] **MS-108** **Range Rotate / Delete / Links Report UI Actions** (`3daf7a6`) — `app/ui/main_window.py`
   Wire `Rotate Page Range...`, `Delete Page Range...`, and `Export Links Report...` into the Command Palette.
-- [ ] **MS-109** **Metadata JSON & Tables CSV Export UI Actions** — `app/ui/main_window.py`
+- [x] **MS-109** **Metadata JSON & Tables CSV Export UI Actions** (`9324525`) — `app/ui/main_window.py`
   Wire `Export Metadata (JSON)...` and `Export Tables (CSV)...` into the Command Palette with atomic saves.
-- [ ] **MS-110** **Expand CLI & Automation Registry (`summary`, `rotate-range`, `delete-range`, `export-links`, `tables-csv`, `meta-export`)** — `app/core/automation.py`, `app/cli.py`
+- [x] **MS-110** **Expand CLI & Automation Registry (`summary`, `rotate-range`, `delete-range`, `export-links`, `tables-csv`, `meta-export`)** (`6c5fc72`) — `app/core/automation.py`, `app/cli.py`
   Expose M16 operations in headless CLI (`--json`) and the shared MCP tool table (`MS-001`–`MS-110`).
