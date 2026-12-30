@@ -3361,3 +3361,25 @@ def export_page_tables_csv(pdf_bytes: bytes, *, page_indices: list[int] | None =
     finally:
         doc.close()
     return buf.getvalue(), table_count
+
+
+def export_metadata_json(pdf_bytes: bytes) -> str:
+    """Export classic PDF metadata dictionary as formatted JSON."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    meta = get_metadata(bytes(pdf_bytes))
+    return json.dumps(meta, indent=2, ensure_ascii=False)
+
+
+def import_metadata_json(pdf_bytes: bytes, json_text: str) -> bytes:
+    """Apply metadata updates from a JSON object string back into pdf_bytes."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    if not isinstance(json_text, str) or not json_text.strip():
+        raise ValueError("Metadata JSON text cannot be empty.")
+    data = json.loads(json_text)
+    if not isinstance(data, dict):
+        raise ValueError("Metadata JSON must be a JSON object.")
+    allowed = {"title", "author", "subject", "keywords", "creator", "producer"}
+    updates = {k: ("" if v is None else str(v)) for k, v in data.items() if k in allowed}
+    return update_metadata(bytes(pdf_bytes), updates)

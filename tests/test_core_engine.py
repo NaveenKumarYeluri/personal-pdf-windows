@@ -3729,3 +3729,16 @@ def test_export_page_tables_csv_extracts_drawn_grid():
     csv_txt, count = export_page_tables_csv(raw)
     assert count >= 1
     assert "Name" in csv_txt and "Alice" in csv_txt and "95" in csv_txt
+
+
+def test_export_and_import_metadata_json():
+    import json
+    from app.core.document_ops import export_metadata_json, get_metadata, import_metadata_json
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    payload = json.dumps({"title": "Spec v2", "author": "Team", "ignoredKey": 123})
+    updated = import_metadata_json(raw, payload)
+    meta = json.loads(export_metadata_json(updated))
+    assert meta["title"] == "Spec v2" and meta["author"] == "Team"
+    assert get_metadata(updated)["pageCount"] == 2
