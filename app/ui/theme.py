@@ -2,8 +2,17 @@
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
+
+_HEX6_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def _safe_accent(value: object, fallback: str) -> str:
+    if isinstance(value, str) and _HEX6_RE.match(value.strip()):
+        return value.strip()
+    return fallback
 
 ACCENT_PRESETS: list[tuple[str, str, str]] = [
     ("Acrobat Red", "#ea2e3f", "#d22333"),
@@ -22,6 +31,8 @@ def _icon_url(filename: str) -> str:
 
 
 def build_stylesheet(dark: bool = False, accent: str = "#ea2e3f", accent_hover: str = "#d22333") -> str:
+    accent = _safe_accent(accent, "#ea2e3f")
+    accent_hover = _safe_accent(accent_hover, "#d22333")
     mode = "dark" if dark else "light"
     chev_down = _icon_url(f"chevron-down-{mode}.svg")
     chev_up = _icon_url(f"chevron-up-{mode}.svg")
