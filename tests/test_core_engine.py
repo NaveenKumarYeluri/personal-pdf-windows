@@ -3383,3 +3383,26 @@ def test_strip_pdf_links_external_and_all():
 
     no_any, cnt2 = strip_pdf_links(no_ext, external_only=False)
     assert cnt2 == 1 and list_links(no_any) == []
+
+
+def test_strip_pdf_annotations_keeps_form_widgets():
+    import pymupdf
+    from app.core.document_ops import add_form_field, strip_pdf_annotations
+
+    d = pymupdf.open()
+    try:
+        p = d.new_page()
+        p.add_text_annot((40, 40), "Comment")
+        raw = d.tobytes()
+    finally:
+        d.close()
+    raw = add_form_field(raw, 0, "text", "F1", (40, 90, 160, 115), value="keep")
+
+    cleaned, removed = strip_pdf_annotations(raw)
+    assert removed == 1
+    d2 = pymupdf.open(stream=cleaned, filetype="pdf")
+    try:
+        assert list(d2[0].annots() or []) == []
+        assert len(list(d2[0].widgets() or [])) == 1
+    finally:
+        d2.close()
