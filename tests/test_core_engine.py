@@ -3273,3 +3273,30 @@ def test_verify_pdf_integrity_valid_and_corrupt():
 
     bad_rep = verify_pdf_integrity(b"not-a-pdf")
     assert bad_rep["ok"] is False and bad_rep["errors"]
+
+
+def test_m13_automation_and_cli_subcommands(tmp_path, capsys):
+    import json
+    from app.cli import main as cli_main
+    from app.core.automation import execute_tool, list_tools
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    pdf_a = tmp_path / "m13.pdf"
+    pdf_a.write_bytes(create_sample_pdf_bytes())
+    out_mrg = tmp_path / "margins.pdf"
+    out_stp = tmp_path / "stripped.pdf"
+    out_md = tmp_path / "out.md"
+
+    names = {t["name"] for t in list_tools()}
+    assert {"pdf_verify", "pdf_margins", "pdf_strip_meta", "pdf_export_md", "pdf_label_rules"} <= names
+    assert execute_tool("pdf_verify", {"pdf": str(pdf_a)})["ok"] is True
+    assert "## Page" in execute_tool("pdf_export_md", {"pdf": str(pdf_a)})["markdown"]
+
+    assert cli_main(["verify", str(pdf_a), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["ok"] is True
+    assert cli_main(["margins", str(pdf_a), str(out_mrg)]) == 0
+    assert cli_main(["strip-meta", str(pdf_a), str(out_stp)]) == 0
+    assert cli_main(["export-md", str(pdf_a), str(out_md)]) == 0
+    assert cli_main(["label-rules", str(pdf_a), "--json"]) == 0
+    assert isinstance(json.loads(capsys.readouterr().out), list)
+    assert all(p.exists() and p.stat().st_size > 0 for p in (out_mrg, out_stp, out_md))

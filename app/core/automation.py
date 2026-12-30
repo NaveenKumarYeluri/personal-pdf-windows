@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from app.core.document_ops import (
+    add_page_margins,
     audit_pdf_fonts,
     auto_generate_toc,
     burst_pdf_pages,
@@ -16,11 +17,13 @@ from app.core.document_ops import (
     detect_image_only_pages,
     export_annotations_summary,
     export_images_zip,
+    export_text_markdown,
     export_toc_json,
     export_toc_markdown,
     extract_clean_text,
     flatten_pdf_all,
     get_metadata,
+    get_page_label_rules,
     inspect_digital_signatures,
     inspect_security,
     interleave_pdfs,
@@ -34,6 +37,8 @@ from app.core.document_ops import (
     sanitize_pdf,
     search_and_redact_pdf,
     stamp_pages_text,
+    strip_pdf_metadata,
+    verify_pdf_integrity,
     write_bytes_atomic,
 )
 from app.core.pdf_engine import PDFDocumentEngine
@@ -256,6 +261,32 @@ def _tool_images_zip(args: dict) -> dict:
     zbytes, count = export_images_zip(_read_pdf(str(args["pdf"])), as_png=bool(args.get("as_png", False)))
     write_bytes_atomic(str(args["out_zip"]), zbytes)
     return {"out_zip": str(args["out_zip"]), "count": count, "bytes": len(zbytes)}
+
+
+def _tool_verify(args: dict) -> dict:
+    return verify_pdf_integrity(_read_pdf(str(args["pdf"])))
+
+
+def _tool_margins(args: dict) -> dict:
+    pad = float(args.get("padding", 18.0))
+    out = add_page_margins(_read_pdf(str(args["pdf"])), left=pad, top=pad, right=pad, bottom=pad)
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "bytes": len(out)}
+
+
+def _tool_strip_meta(args: dict) -> dict:
+    out = strip_pdf_metadata(_read_pdf(str(args["pdf"])))
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "bytes": len(out)}
+
+
+def _tool_export_md(args: dict) -> dict:
+    return {"markdown": export_text_markdown(_read_pdf(str(args["pdf"])))}
+
+
+def _tool_label_rules(args: dict) -> dict:
+    rules = get_page_label_rules(_read_pdf(str(args["pdf"])))
+    return {"count": len(rules), "rules": rules}
 
 
 TOOL_REGISTRY: dict[str, ToolSpec] = {
@@ -555,6 +586,56 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
                 "required": ["pdf", "out_zip"],
             },
             handler=_tool_images_zip,
+        ),
+        ToolSpec(
+            name="pdf_verify",
+            description="Verify PDF catalog, page-tree loadability, and xref integrity.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_verify,
+        ),
+        ToolSpec(
+            name="pdf_margins",
+            description="Add uniform white padding margins (pt) around vector PDF pages.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}, "out_pdf": {"type": "string"}, "padding": {"type": "number"}},
+                "required": ["pdf", "out_pdf"],
+            },
+            handler=_tool_margins,
+        ),
+        ToolSpec(
+            name="pdf_strip_meta",
+            description="Clear Info dictionary metadata and XML/XMP stream.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}, "out_pdf": {"type": "string"}},
+                "required": ["pdf", "out_pdf"],
+            },
+            handler=_tool_strip_meta,
+        ),
+        ToolSpec(
+            name="pdf_export_md",
+            description="Export healed document text grouped into Markdown page sections.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_export_md,
+        ),
+        ToolSpec(
+            name="pdf_label_rules",
+            description="Return raw PDF /PageLabels rule dicts sorted by startpage.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_label_rules,
         ),
     )
 }

@@ -10,6 +10,7 @@ import sys
 from app.core.document_ops import (
     PAGE_SIZE_PRESETS,
     PageOp,
+    add_page_margins,
     apply_bates_numbering,
     apply_watermark,
     audit_pdf_fonts,
@@ -24,11 +25,13 @@ from app.core.document_ops import (
     export_annotations_summary,
     export_images_zip,
     export_page_image,
+    export_text_markdown,
     export_toc_json,
     export_toc_markdown,
     extract_clean_text,
     flatten_pdf_all,
     get_metadata,
+    get_page_label_rules,
     impose_pages,
     inspect_digital_signatures,
     inspect_security,
@@ -47,8 +50,10 @@ from app.core.document_ops import (
     search_and_redact_pdf,
     split_pdf_by_ranges,
     stamp_pages_text,
+    strip_pdf_metadata,
     unlock_pdf,
     update_metadata,
+    verify_pdf_integrity,
     write_bytes_atomic,
 )
 from app.core.pdf_engine import PDFDocumentEngine
@@ -250,6 +255,30 @@ def build_parser() -> argparse.ArgumentParser:
     p_izp.add_argument("pdf")
     p_izp.add_argument("out_zip")
     p_izp.add_argument("--png", action="store_true")
+
+    p_vrf = sub.add_parser("verify", help="Verify PDF catalog, page tree, and xref integrity")
+    p_vrf.add_argument("pdf")
+    p_vrf.add_argument("--json", action="store_true")
+
+    p_mrg_pad = sub.add_parser("margins", help="Add white padding margins (pt) around vector pages")
+    p_mrg_pad.add_argument("pdf")
+    p_mrg_pad.add_argument("out_pdf")
+    p_mrg_pad.add_argument("--left", type=float, default=18.0)
+    p_mrg_pad.add_argument("--top", type=float, default=18.0)
+    p_mrg_pad.add_argument("--right", type=float, default=18.0)
+    p_mrg_pad.add_argument("--bottom", type=float, default=18.0)
+
+    p_stm_meta = sub.add_parser("strip-meta", help="Clear Info dictionary and XMP metadata")
+    p_stm_meta.add_argument("pdf")
+    p_stm_meta.add_argument("out_pdf")
+
+    p_emd = sub.add_parser("export-md", help="Export healed text as Markdown page sections")
+    p_emd.add_argument("pdf")
+    p_emd.add_argument("out_md", nargs="?")
+
+    p_lbl = sub.add_parser("label-rules", help="Inspect raw /PageLabels rule dicts")
+    p_lbl.add_argument("pdf")
+    p_lbl.add_argument("--json", action="store_true")
 
     return parser
 
@@ -517,6 +546,39 @@ def main(argv: list[str] | None = None) -> int:
         zbytes, cnt = export_images_zip(_read_bytes(args.pdf), as_png=args.png)
         write_bytes_atomic(args.out_zip, zbytes)
         print(f"Exported {cnt} image(s)")
+        return 0
+
+    if cmd == "verify":
+        rep = verify_pdf_integrity(_read_bytes(args.pdf))
+        print(json.dumps(rep, indent=2) if args.json else f"ok={rep['ok']} pages={rep['page_count']}")
+        return 0
+
+    if cmd == "margins":
+        out = add_page_margins(
+            _read_bytes(args.pdf),
+            left=args.left,
+            top=args.top,
+            right=args.right,
+            bottom=args.bottom,
+        )
+        write_bytes_atomic(args.out_pdf, out)
+        return 0
+
+    if cmd == "strip-meta":
+        write_bytes_atomic(args.out_pdf, strip_pdf_metadata(_read_bytes(args.pdf)))
+        return 0
+
+    if cmd == "export-md":
+        md = export_text_markdown(_read_bytes(args.pdf))
+        if args.out_md:
+            write_bytes_atomic(args.out_md, md.encode("utf-8"))
+        else:
+            print(md)
+        return 0
+
+    if cmd == "label-rules":
+        rules = get_page_label_rules(_read_bytes(args.pdf))
+        print(json.dumps(rules, indent=2) if args.json else f"{len(rules)} rule(s)")
         return 0
 
     return 1
