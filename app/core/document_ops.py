@@ -3324,3 +3324,40 @@ def list_text_annotations(pdf_bytes: bytes) -> list[dict]:
         return items
     finally:
         doc.close()
+
+
+def export_page_tables_csv(pdf_bytes: bytes, *, page_indices: list[int] | None = None) -> tuple[str, int]:
+    """Extract detected PDF tables using PyMuPDF find_tables() into RFC-4180 CSV text."""
+    import csv
+    import io
+
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    table_count = 0
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
+    try:
+        targets = (
+            [i for i in page_indices if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(doc)]
+            if page_indices is not None
+            else list(range(len(doc)))
+        )
+        for pno in targets:
+            page = doc[pno]
+            if not hasattr(page, "find_tables"):
+                continue
+            finder = page.find_tables()
+            for tbl in getattr(finder, "tables", None) or []:
+                rows = tbl.extract() or []
+                if not rows:
+                    continue
+                if table_count > 0:
+                    writer.writerow([])
+                writer.writerow([f"# Page {pno + 1} Table {table_count + 1}"])
+                for row in rows:
+                    writer.writerow(["" if c is None else str(c).replace("\r\n", " ").replace("\n", " ").strip() for c in row])
+                table_count += 1
+    finally:
+        doc.close()
+    return buf.getvalue(), table_count

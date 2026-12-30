@@ -3704,3 +3704,28 @@ def test_m15_doc_ops_validate_bytes_and_outline_hierarchy():
     ):
         with pytest.raises(ValueError, match="non-empty bytes"):
             fn()
+
+
+def test_export_page_tables_csv_extracts_drawn_grid():
+    import pymupdf
+    from app.core.document_ops import export_page_tables_csv
+
+    d = pymupdf.open()
+    try:
+        p = d.new_page()
+        # Draw a crisp 2x2 table grid
+        for x in (50, 150, 250):
+            p.draw_line((x, 50), (x, 110))
+        for y in (50, 80, 110):
+            p.draw_line((50, y), (250, y))
+        p.insert_text((65, 70), "Name")
+        p.insert_text((165, 70), "Score")
+        p.insert_text((65, 100), "Alice")
+        p.insert_text((165, 100), "95")
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    csv_txt, count = export_page_tables_csv(raw)
+    assert count >= 1
+    assert "Name" in csv_txt and "Alice" in csv_txt and "95" in csv_txt
