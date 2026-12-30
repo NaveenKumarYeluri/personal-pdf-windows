@@ -230,3 +230,26 @@ Do **not** re-implement these PdfCraft capabilities; they already exist in Perso
   Wire `Verify PDF Integrity` and `Strip Metadata & XMP` actions into the Command Palette.
 - [x] **MS-080** **Expand CLI & Automation Registry (`verify`, `margins`, `strip-meta`, `export-md`, `label-rules`)** (`c986d56`) — `app/core/automation.py`, `app/cli.py`
   Expose M13 operations in headless CLI (`--json`) and the shared MCP automation tool table.
+
+## M14 — Page Geometry Report, Keyword Analysis, Cleanup Helpers & Selective Split
+
+- [ ] **MS-081** **Per-Page Geometry Report (`get_page_dimensions_report`)** — `app/core/document_ops.py`
+  Return width/height (pt, in, mm), orientation, rotation, and label for every page.
+- [ ] **MS-082** **Strip Links (`strip_pdf_links`)** — `app/core/document_ops.py`
+  Remove external URI links or all links while preserving page content.
+- [ ] **MS-083** **Strip Annotations (`strip_pdf_annotations`)** — `app/core/document_ops.py`
+  Remove all non-widget PDF annotations cleanly with GC rewrite.
+- [ ] **MS-084** **Strip Bookmarks / Outline (`strip_pdf_outline`)** — `app/core/document_ops.py`
+  Clear the document outline/bookmarks tree cleanly.
+- [ ] **MS-085** **Top Keywords / Word Frequency (`compute_keyword_counts`)** — `app/core/document_ops.py`
+  Compute top N words across healed PDF text with stop-word exclusion.
+- [ ] **MS-086** **Find Pages Matching Text/Regex (`find_pages_matching`)** — `app/core/document_ops.py`
+  Return 0-based page indices whose text matches a query or regex.
+- [ ] **MS-087** **Page Dimensions & Keywords Dialog (`PageInfoDialog`)** — `app/ui/dialogs.py`, `app/ui/main_window.py`
+  Tabbed dialog showing per-page dimensions/orientation/rotation and top keywords.
+- [ ] **MS-088** **Quick Cleanup UI Actions** — `app/ui/main_window.py`
+  Wire `Strip External Links`, `Strip All Annotations`, and `Strip Bookmarks` into the Command Palette.
+- [ ] **MS-089** **Split PDF by Matching Keyword (`split_pdf_by_keyword`)** — `app/core/document_ops.py`
+  Partition a PDF into matching vs non-matching page buffers for fast triage.
+- [ ] **MS-090** **Expand CLI & Automation Registry (`page-info`, `keywords`, `find-pages`, `strip-links`, `strip-annots`, `strip-toc`)** — `app/core/automation.py`, `app/cli.py`
+  Expose M14 operations in headless CLI (`--json`) and the shared MCP automation tool table.
