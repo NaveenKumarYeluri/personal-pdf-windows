@@ -3322,6 +3322,9 @@ class MainWindow(QMainWindow):
             ("Strip External Links", "Security", self.strip_current_pdf_links),
             ("Strip All Annotations", "Security", self.strip_current_pdf_annotations),
             ("Strip Bookmarks / Outline", "Outline", self.strip_current_pdf_outline),
+            ("Rotate Page Range...", "Pages", self.rotate_page_range_action),
+            ("Delete Page Range...", "Pages", self.delete_page_range_action),
+            ("Export Links Report...", "Export", self.export_links_report_action),
             ("Run Local OCR (Tesseract)", "OCR", self.run_local_ocr),
             ("Calibrated Measurements...", "Tools", self.open_measurements_dialog),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
@@ -3726,6 +3729,68 @@ class MainWindow(QMainWindow):
             return
         self._replace_tab_document(tab, cleaned)
         self.status_bar.showMessage(f"Removed {removed} bookmark(s)")
+
+    def rotate_page_range_action(self) -> None:
+        from app.core.document_ops import rotate_pages_by_range
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Rotate Page Range", "Please open a PDF document first.")
+            return
+        rng, ok = QInputDialog.getText(
+            self, "Rotate Page Range", f"Pages to rotate 90° CW (1–{tab.engine.page_count}):", text=f"1-{tab.engine.page_count}"
+        )
+        if not ok or not rng.strip():
+            return
+        try:
+            updated = rotate_pages_by_range(tab.engine.build_final_pdf_bytes(), rng, 90)
+        except ValueError as err:
+            QMessageBox.warning(self, "Rotate Page Range", str(err))
+            return
+        self._replace_tab_document(tab, updated)
+        self.status_bar.showMessage(f"Rotated pages {rng.strip()} by 90° CW")
+
+    def delete_page_range_action(self) -> None:
+        from app.core.document_ops import delete_pages_by_range
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Delete Page Range", "Please open a PDF document first.")
+            return
+        rng, ok = QInputDialog.getText(
+            self, "Delete Page Range", f"Pages to delete (1–{tab.engine.page_count}):"
+        )
+        if not ok or not rng.strip():
+            return
+        try:
+            updated, deleted = delete_pages_by_range(tab.engine.build_final_pdf_bytes(), rng)
+        except ValueError as err:
+            QMessageBox.warning(self, "Delete Page Range", str(err))
+            return
+        self._replace_tab_document(tab, updated)
+        self.status_bar.showMessage(f"Deleted {deleted} page(s)")
+
+    def export_links_report_action(self) -> None:
+        from app.core.document_ops import export_links_report
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Export Links Report", "Please open a PDF document first.")
+            return
+        stem = self._document_stem(tab.engine.name)
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export Links Report", f"{stem}_links.csv", "CSV Files (*.csv);;Markdown Files (*.md);;JSON Files (*.json)"
+        )
+        if not path:
+            return
+        ext = os.path.splitext(path)[1].lower()
+        fmt = "markdown" if ext == ".md" else ("json" if ext == ".json" else "csv")
+        try:
+            write_bytes_atomic(path, export_links_report(tab.engine.build_final_pdf_bytes(), fmt=fmt).encode("utf-8"))
+        except OSError as err:
+            QMessageBox.warning(self, "Export Links Report", f"Could not save report:\n{err}")
+            return
+        self.status_bar.showMessage(f"Exported links report to {path}")
 
     def run_local_ocr(self) -> None:
         tab = self.current_tab()

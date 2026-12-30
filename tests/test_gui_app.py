@@ -8323,3 +8323,33 @@ def test_ribbon_guards_non_string_and_invalid_inputs(qtbot):
     rib.set_width_indicator(True)  # type: ignore[arg-type]
     rib.set_color_indicator(123)  # type: ignore[arg-type]
     assert rib._active_color_hex == "#ef4444"
+
+
+def test_main_window_range_rotate_delete_and_links_export(qtbot, tmp_path, monkeypatch):
+    import pymupdf
+    from app.core.document_ops import add_link
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.main_window import MainWindow, QFileDialog, QInputDialog
+
+    raw = add_link(create_sample_pdf_bytes(), 0, (10, 10, 80, 30), uri="https://example.net")
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.open_pdf_bytes(raw, "ops.pdf")
+
+    monkeypatch.setattr(QInputDialog, "getText", lambda *_a, **_kw: ("2", True))
+    win.rotate_page_range_action()
+    tab = win.current_tab()
+    assert tab is not None
+    d = pymupdf.open(stream=tab.engine.build_final_pdf_bytes(), filetype="pdf")
+    try:
+        assert d[0].rotation == 0 and d[1].rotation == 90
+    finally:
+        d.close()
+
+    win.delete_page_range_action()
+    assert tab.engine.page_count == 1
+
+    out_csv = tmp_path / "links.csv"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_kw: (str(out_csv), "CSV Files (*.csv)"))
+    win.export_links_report_action()
+    assert out_csv.exists() and "https://example.net" in out_csv.read_text(encoding="utf-8")
