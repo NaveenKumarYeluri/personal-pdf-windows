@@ -3768,3 +3768,11 @@ def test_summarize_pdf_quick_single_open_report():
     assert s["page_count"] == 2
     assert s["title"] == "Quick" and s["author"] == "Bob"
     assert s["is_encrypted"] is False and s["bytes"] == len(raw)
+
+
+def test_title_from_filename_cleans_stems():
+    from app.core.document_ops import title_from_filename
+
+    assert title_from_filename(r"C:\docs\annual_report-2026.pdf") == "Annual Report 2026"
+    assert title_from_filename("   .pdf  ") == "Document"
+    assert title_from_filename(None) == "Document"  # type: ignore[arg-type]

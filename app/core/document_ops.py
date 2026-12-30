@@ -3432,3 +3432,11 @@ def summarize_pdf_quick(pdf_bytes: bytes) -> dict:
         }
     finally:
         doc.close()
+
+
+def title_from_filename(filename: str) -> str:
+    """Derive a clean readable document title from a PDF filename stem."""
+    stem = _clean_pdf_stem(filename)
+    cleaned = re.sub(r"[_-]+", " ", stem)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned.title() if cleaned else "Document"
