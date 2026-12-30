@@ -3231,3 +3231,39 @@ def audit_pdf_outline(pdf_bytes: bytes) -> dict:
         "invalid_pages": invalid_pages,
         "healthy": empty_titles == 0 and invalid_pages == 0,
     }
+
+
+def audit_image_dpis(pdf_bytes: bytes) -> list[dict]:
+    """Calculate effective rendered DPI of every placed image instance across all pages."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        items: list[dict] = []
+        for pno, page in enumerate(doc):
+            for info in page.get_images(full=True) or []:
+                xref = int(info[0])
+                px_w = int(info[2]) if len(info) > 2 else 0
+                px_h = int(info[3]) if len(info) > 3 else 0
+                if xref <= 0 or px_w <= 0 or px_h <= 0:
+                    continue
+                for r in page.get_image_rects(xref) or []:
+                    if r.width <= 0.5 or r.height <= 0.5:
+                        continue
+                    dpi_x = px_w / (r.width / 72.0)
+                    dpi_y = px_h / (r.height / 72.0)
+                    eff = min(dpi_x, dpi_y)
+                    status = "low" if eff < 150.0 else ("high" if eff > 300.0 else "ok")
+                    items.append(
+                        {
+                            "page": pno + 1,
+                            "xref": xref,
+                            "pixel_width": px_w,
+                            "pixel_height": px_h,
+                            "dpi_x": round(dpi_x, 1),
+                            "dpi_y": round(dpi_y, 1),
+                            "effective_dpi": round(eff, 1),
+                            "status": status,
+                        }
+                    )
+        return items
+    finally:
+        doc.close()

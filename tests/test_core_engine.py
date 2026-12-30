@@ -3580,3 +3580,23 @@ def test_audit_pdf_outline_reports_depth_and_health():
     raw = set_toc_entries(create_sample_pdf_bytes(), [[1, "Ch 1", 1], [2, "Sec 1.1", 2]])
     rep = audit_pdf_outline(raw)
     assert rep == {"count": 2, "max_depth": 2, "empty_titles": 0, "invalid_pages": 0, "healthy": True}
+
+
+def test_audit_image_dpis_computes_effective_resolution():
+    import pymupdf
+    from app.core.document_ops import audit_image_dpis
+
+    # 72x72 px image drawn into 72x72 pt rect -> exactly 72 DPI ("low")
+    pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 72, 72), False)
+    pix.clear_with(200)
+    d = pymupdf.open()
+    try:
+        d.new_page().insert_image(pymupdf.Rect(20, 20, 92, 92), stream=pix.tobytes("png"))
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    dpis = audit_image_dpis(raw)
+    assert len(dpis) == 1
+    assert abs(dpis[0]["effective_dpi"] - 72.0) < 2.0
+    assert dpis[0]["status"] == "low"
