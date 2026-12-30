@@ -39,9 +39,13 @@ from app.ui.icons import make_icon
 from app.ui.theme import ACCENT_PRESETS
 
 
-def _safe_qcolor(color_hex: str) -> QColor:
-    col = QColor(color_hex or "#000000")
-    return col if col.isValid() else QColor("#000000")
+def _safe_qcolor(color_hex: str, fallback: str = "#000000") -> QColor:
+    if isinstance(color_hex, str) and color_hex.strip():
+        col = QColor(color_hex.strip())
+        if col.isValid():
+            return col
+    fb = QColor(fallback)
+    return fb if fb.isValid() else QColor("#000000")
 
 
 def _make_swatch_icon(color_hex: str, size: int = 12) -> QIcon:
@@ -241,7 +245,7 @@ class SelectionPropertiesBar(QFrame):
         return wrap, sb
 
     def _set_color_btn(self, color_hex: str) -> None:
-        self._current_color = color_hex or "#000000"
+        self._current_color = _safe_qcolor(color_hex).name()
         self.btn_color.setIcon(_make_swatch_icon(self._current_color))
         self.btn_color.setIconSize(QSize(12, 12))
         self.btn_color.setText(self._current_color.upper())
@@ -605,17 +609,18 @@ class RibbonHeader(QWidget):
 
     def sync_theme_menu(self, dark: bool, accent_color: str) -> None:
         self.act_theme.setChecked(bool(dark))
-        target = (accent_color or "").lower()
+        target = accent_color.strip().lower() if isinstance(accent_color, str) else ""
         for col_key, act in self._accent_actions.items():
             act.setChecked(col_key == target)
 
     def update_recent_files(self, paths: list[str]) -> None:
         self.recent_menu.clear()
-        if not paths:
+        clean_paths = [fp for fp in (paths or []) if isinstance(fp, str) and fp.strip()]
+        if not clean_paths:
             empty = self.recent_menu.addAction("No recent files")
             empty.setEnabled(False)
             return
-        for fp in paths:
+        for fp in clean_paths:
             act = self.recent_menu.addAction(fp.replace("&", "&&"))
             act.triggered.connect(lambda _chk=False, p=fp: self.recentFileClicked.emit(p))
         self.recent_menu.addSeparator()
@@ -705,18 +710,20 @@ class RibbonHeader(QWidget):
             act.setEnabled(enabled)
 
     def update_page_info(self, current_zero: int, total: int, page_label: str = "") -> None:
-        self._total_pages = max(0, total)
-        cur = min(max(1, current_zero + 1), max(1, total)) if total > 0 else 0
+        safe_total = 0 if isinstance(total, bool) or not isinstance(total, int) else max(0, total)
+        safe_cur0 = 0 if isinstance(current_zero, bool) or not isinstance(current_zero, int) else current_zero
+        self._total_pages = safe_total
+        cur = min(max(1, safe_cur0 + 1), max(1, safe_total)) if safe_total > 0 else 0
         self._current_page_one = cur
-        self.page_input.setText(str(cur) if total > 0 else "0")
-        self.lbl_page_total.setText(f"/ {total}")
-        clean_lbl = (page_label or "").strip()
+        self.page_input.setText(str(cur) if safe_total > 0 else "0")
+        self.lbl_page_total.setText(f"/ {safe_total}")
+        clean_lbl = page_label.strip() if isinstance(page_label, str) else ""
         if clean_lbl and clean_lbl != str(cur):
             self.page_input.setToolTip(f"Logical page label: {clean_lbl} (physical page {cur})")
         else:
             self.page_input.setToolTip("Current page number (Ctrl+G)")
-        self.btn_prev.setEnabled(total > 0 and cur > 1)
-        self.btn_next.setEnabled(total > 0 and cur < total)
+        self.btn_prev.setEnabled(safe_total > 0 and cur > 1)
+        self.btn_next.setEnabled(safe_total > 0 and cur < safe_total)
 
     def _on_search_text_edited(self, _text: str) -> None:
         self._typing_search = True
@@ -770,7 +777,15 @@ class RibbonHeader(QWidget):
         return super().eventFilter(watched, event)
 
     def set_width_indicator(self, width_pt: float) -> None:
-        self._active_width_pt = float(width_pt)
+        if isinstance(width_pt, bool):
+            return
+        try:
+            w_val = float(width_pt)
+        except (TypeError, ValueError):
+            return
+        if not math.isfinite(w_val) or w_val <= 0.0:
+            return
+        self._active_width_pt = w_val
         cb = self._width_combo
         if cb is None:
             return
@@ -796,7 +811,7 @@ class RibbonHeader(QWidget):
                     self._width_combo = None
 
     def set_color_indicator(self, color_hex: str) -> None:
-        self._active_color_hex = color_hex or "#ef4444"
+        self._active_color_hex = _safe_qcolor(color_hex, "#ef4444").name()
         btn = self._color_btn
         if btn is None:
             return

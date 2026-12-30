@@ -8299,3 +8299,27 @@ def test_ui_helpers_icons_theme_floating_bar_and_text_editor_guards(qtbot):
     ed.sync_zoom(0.0)
     ed.sync_zoom(True)  # type: ignore[arg-type]
     assert ed.zoom == 1.0
+
+
+def test_ribbon_guards_non_string_and_invalid_inputs(qtbot):
+    from app.ui.ribbon import RibbonHeader, SelectionPropertiesBar, _safe_qcolor
+
+    assert _safe_qcolor(123).name() == "#000000"  # type: ignore[arg-type]
+    assert _safe_qcolor("bad", "#ef4444").name() == "#ef4444"
+
+    bar = SelectionPropertiesBar()
+    qtbot.addWidget(bar)
+    bar._set_color_btn(123)  # type: ignore[arg-type]
+    assert bar._current_color == "#000000"
+
+    rib = RibbonHeader()
+    qtbot.addWidget(rib)
+    rib.sync_theme_menu(True, 123)  # type: ignore[arg-type]
+    rib.update_recent_files([None, "   ", "C:/a.pdf"])  # type: ignore[list-item]
+    assert len(rib.recent_menu.actions()) == 3  # file + separator + clear
+    rib.update_page_info(True, False, 123)  # type: ignore[arg-type]
+    assert rib.lbl_page_total.text() == "/ 0"
+    rib.set_width_indicator(float("nan"))
+    rib.set_width_indicator(True)  # type: ignore[arg-type]
+    rib.set_color_indicator(123)  # type: ignore[arg-type]
+    assert rib._active_color_hex == "#ef4444"
