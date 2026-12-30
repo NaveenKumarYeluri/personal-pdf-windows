@@ -3175,3 +3175,27 @@ def test_grayscale_preserves_metadata_and_duplicate_validates_indices():
         duplicate_pdf_pages(raw, [99])
     with pytest.raises(ValueError, match="list or tuple"):
         duplicate_pdf_pages(raw, None)  # type: ignore[arg-type]
+
+
+def test_get_page_label_rules_roundtrip():
+    import pymupdf
+    from app.core.document_ops import get_page_label_rules, set_page_labels
+
+    d = pymupdf.open()
+    try:
+        for _ in range(3):
+            d.new_page()
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    labeled = set_page_labels(
+        raw,
+        [
+            {"startpage": 0, "style": "r", "prefix": "", "firstpagenum": 1},
+            {"startpage": 2, "style": "D", "prefix": "Ch-", "firstpagenum": 1},
+        ],
+    )
+    rules = get_page_label_rules(labeled)
+    assert len(rules) == 2
+    assert rules[0]["style"] == "r" and rules[1]["prefix"] == "Ch-"

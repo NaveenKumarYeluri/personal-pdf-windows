@@ -2789,3 +2789,26 @@ def export_images_zip(pdf_bytes: bytes, *, as_png: bool = False) -> tuple[bytes,
         for fname, data in images:
             zf.writestr(fname, data)
     return buf.getvalue(), len(images)
+
+
+def get_page_label_rules(pdf_bytes: bytes) -> list[dict]:
+    """Return raw /PageLabels rule dicts sorted by startpage."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        raw = doc.get_page_labels() or []
+        rules: list[dict] = []
+        for r in raw:
+            if not isinstance(r, dict):
+                continue
+            rules.append(
+                {
+                    "startpage": int(r.get("startpage", 0)),
+                    "style": str(r.get("style", "D") or ""),
+                    "prefix": str(r.get("prefix", "") or ""),
+                    "firstpagenum": int(r.get("firstpagenum", 1)),
+                }
+            )
+        rules.sort(key=lambda x: x["startpage"])
+        return rules
+    finally:
+        doc.close()
