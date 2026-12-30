@@ -10,12 +10,15 @@ None currently queued.
 
 ## Planned Features
 
-> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-080`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
+> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-090`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
 
-All tracked milestones `MS-001`..`MS-080` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
+All tracked milestones `MS-001`..`MS-090` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
 
 ## Fixed Bugs (Recent Commits)
 
+- `410d0a3` — `fix(sidebar): guard bool indices and locked note_reply [BUG-118, BUG-119]`
+- `685cb1e` — `fix(models): validate StickyNote.pos coords [BUG-117]`
+- `24a7a75` — `fix(doc-ops): preserve metadata/TOC and guard bool/non-string args [BUG-113..116,120..122]`
 - `53d28cc` — `fix(labels): preserve earlier rules in PageLabelsDialog [BUG-110]`
 - `02d3f58` — `fix(stamp): reject invalid hex color in CornerStampDialog [BUG-111]`
 - `5d10732` — `fix(pages+color): validate grayscale/duplicate args and preserve metadata [BUG-107..109,112]`
@@ -136,6 +139,16 @@ All tracked milestones `MS-001`..`MS-080` are complete (including `FEAT-040` and
 
 ## Added Features (Recent Commits)
 
+- `0522833` — `feat(cli+automation): add page-info, keywords, find-pages, strip-* [MS-090]`
+- `f37183a` — `feat(ui): add Strip Links, Annotations, and Bookmarks actions [MS-088]`
+- `bff6682` — `feat(info): add PageInfoDialog with dimensions and keywords [MS-087]`
+- `17c35c1` — `feat(split): add split_pdf_by_keyword helper [MS-089]`
+- `6ca0b4e` — `feat(search): add find_pages_matching helper [MS-086]`
+- `f1f10ec` — `feat(stats): add compute_keyword_counts helper [MS-085]`
+- `293c3e2` — `feat(toc): add strip_pdf_outline cleaner [MS-084]`
+- `be0d3e7` — `feat(annots): add strip_pdf_annotations cleaner [MS-083]`
+- `8dc4a1f` — `feat(links): add strip_pdf_links cleaner [MS-082]`
+- `3b21978` — `feat(pages): add get_page_dimensions_report helper [MS-081]`
 - `c986d56` — `feat(cli+automation): add verify, margins, strip-meta, export-md, label-rules [MS-080]`
 - `6851c71` — `feat(ui): add Verify Integrity and Strip Metadata actions [MS-079]`
 - `cda5893` — `feat(pages): add AddMarginsDialog padding workflow [MS-078]`
