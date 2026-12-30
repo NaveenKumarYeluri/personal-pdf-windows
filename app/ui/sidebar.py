@@ -636,7 +636,7 @@ class SidebarPanel(QFrame):
     def _on_annot_clicked(self, item: QListWidgetItem) -> None:
         pno = item.data(Qt.UserRole)
         meta = item.data(Qt.UserRole + 1) or {}
-        if isinstance(pno, int):
+        if not isinstance(pno, bool) and isinstance(pno, int):
             rect = meta.get("rect") if isinstance(meta, dict) else None
             if rect is not None:
                 self.annotationJumpRequested.emit(pno, rect)
@@ -651,7 +651,7 @@ class SidebarPanel(QFrame):
             return
         pno = item.data(Qt.UserRole)
         meta = item.data(Qt.UserRole + 1)
-        if not isinstance(pno, int) or not isinstance(meta, dict) or not meta.get("kind"):
+        if isinstance(pno, bool) or not isinstance(pno, int) or not isinstance(meta, dict) or not meta.get("kind"):
             return
         kind = meta["kind"]
         payload = meta.get("payload")
@@ -679,7 +679,7 @@ class SidebarPanel(QFrame):
     def _can_delete_annotation(kind: str, payload: object) -> bool:
         if not kind:
             return False
-        if kind in ("stamp", "textbox", "whiteout", "redact", "note") and getattr(payload, "locked", False):
+        if kind in ("stamp", "textbox", "whiteout", "redact", "note", "note_reply") and getattr(payload, "locked", False):
             return False
         return True
 
@@ -691,7 +691,7 @@ class SidebarPanel(QFrame):
             return
         pno = item.data(Qt.UserRole)
         meta = item.data(Qt.UserRole + 1)
-        if not isinstance(pno, int) or not isinstance(meta, dict):
+        if isinstance(pno, bool) or not isinstance(pno, int) or not isinstance(meta, dict):
             return
         kind = str(meta.get("kind") or "")
         payload = meta.get("payload")
@@ -717,7 +717,7 @@ class SidebarPanel(QFrame):
         if item is None:
             return
         bm_idx = item.data(Qt.UserRole + 1)
-        if not isinstance(bm_idx, int) or not (0 <= bm_idx < len(self._engine.custom_bookmarks)):
+        if isinstance(bm_idx, bool) or not isinstance(bm_idx, int) or not (0 <= bm_idx < len(self._engine.custom_bookmarks)):
             return
         menu = QMenu(self)
         act_ren = menu.addAction("Rename Bookmark...")
@@ -744,7 +744,7 @@ class SidebarPanel(QFrame):
 
     def _on_outline_double_clicked(self, item: QListWidgetItem) -> None:
         bm_idx = item.data(Qt.UserRole + 1)
-        if isinstance(bm_idx, int):
+        if not isinstance(bm_idx, bool) and isinstance(bm_idx, int):
             self._rename_bookmark_at(bm_idx)
 
     def _rename_selected_bookmark(self) -> None:
@@ -766,5 +766,5 @@ class SidebarPanel(QFrame):
         if item is None:
             return
         bm_idx = item.data(Qt.UserRole + 1)
-        if isinstance(bm_idx, int):
+        if not isinstance(bm_idx, bool) and isinstance(bm_idx, int):
             self._delete_bookmark_at(bm_idx)

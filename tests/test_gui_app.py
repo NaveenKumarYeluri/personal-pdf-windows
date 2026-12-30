@@ -8184,3 +8184,11 @@ def test_main_window_verify_integrity_and_strip_metadata_actions(qtbot, monkeypa
     tab = win.current_tab()
     assert tab is not None
     assert get_metadata(tab.engine.build_final_pdf_bytes())["title"] == ""
+
+
+def test_sidebar_guards_bool_indices_and_locked_note_reply():
+    from types import SimpleNamespace
+    from app.ui.sidebar import SidebarPanel
+
+    assert SidebarPanel._can_delete_annotation("note_reply", SimpleNamespace(locked=True)) is False
+    assert SidebarPanel._can_delete_annotation("note_reply", SimpleNamespace(locked=False)) is True
