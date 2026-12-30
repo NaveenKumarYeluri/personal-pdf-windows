@@ -77,6 +77,11 @@ def make_icon(name: str, color: str = "#334155", size: int = 18) -> QIcon:
     return _make_icon_cached(safe_name, safe_color, safe_size)
 
 
+make_icon.cache_clear = _make_icon_cached.cache_clear  # type: ignore[attr-defined]
+make_icon.cache_info = _make_icon_cached.cache_info  # type: ignore[attr-defined]
+make_icon.cache_parameters = _make_icon_cached.cache_parameters  # type: ignore[attr-defined]
+
+
 _ERASER_CURSOR_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
   <path d="M13.5 3.5 20.5 10.5 10 21H5l-2.5-2.5a2 2 0 0 1 0-2.83z" fill="#ffffff" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round"/>
   <path d="M13.5 3.5 20.5 10.5 14 17 7 10z" fill="#f472b6" stroke="#0f172a" stroke-width="1.5" stroke-linejoin="round"/>
