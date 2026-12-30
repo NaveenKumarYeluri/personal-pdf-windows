@@ -253,3 +253,26 @@ Do **not** re-implement these PdfCraft capabilities; they already exist in Perso
   Partition a PDF into matching vs non-matching page buffers for fast triage.
 - [x] **MS-090** **Expand CLI & Automation Registry (`page-info`, `keywords`, `find-pages`, `strip-links`, `strip-annots`, `strip-toc`)** (`0522833`) — `app/core/automation.py`, `app/cli.py`
   Expose M14 operations in headless CLI (`--json`) and the shared MCP automation tool table.
+
+## M15 — Fingerprints, Redaction Verification, Outline/DPI Audit & `MS-100`
+
+- [ ] **MS-091** **PDF Fingerprint Helper (`compute_pdf_fingerprint`)** — `app/core/document_ops.py`
+  Compute SHA-256 hash, byte size, PDF header version, page count, and trailer `/ID` presence.
+- [ ] **MS-092** **Redaction Verification Audit (`verify_redactions_absent`)** — `app/core/document_ops.py`
+  Verify that specified sensitive strings/regex patterns no longer appear in extracted text or metadata.
+- [ ] **MS-093** **Bookmark / Outline Integrity Check (`audit_pdf_outline`)** — `app/core/document_ops.py`
+  Report total bookmarks, max nesting depth, empty titles, and out-of-range page targets.
+- [ ] **MS-094** **Image Effective DPI Audit (`audit_image_dpis`)** — `app/core/document_ops.py`
+  Calculate rendered DPI of placed images to flag low-resolution (<150 DPI) or bloated (>300 DPI) assets.
+- [ ] **MS-095** **Extract Text by Page Range (`export_page_range_text`)** — `app/core/document_ops.py`
+  Extract healed reading-order text only for validated 1-based page ranges (e.g. `"1-2, 5"`).
+- [ ] **MS-096** **PDF Header Version Reader (`get_pdf_version`)** — `app/core/document_ops.py`
+  Safely parse the PDF header version string (`"1.4"`–`"2.0"`) from raw bytes.
+- [ ] **MS-097** **Text Annotations Extractor (`list_text_annotations`)** — `app/core/document_ops.py`
+  Return structured sticky-note (`Text`) annotation dicts (page, author, content, rect).
+- [ ] **MS-098** **Fingerprint & Version in `PreflightDialog`** — `app/ui/dialogs.py`
+  Display PDF version and SHA-256 short fingerprint inside `PreflightDialog` and include in exported reports.
+- [ ] **MS-099** **Strict MCP Client Compatibility (`resources/list`, `prompts/list`)** — `app/mcp_server.py`
+  Handle `resources/list` and `prompts/list` cleanly in the local stdio MCP server.
+- [ ] **MS-100** **Expand CLI & Automation Registry (`fingerprint`, `verify-redact`, `audit-outline`, `image-dpis`, `range-text`)** — `app/core/automation.py`, `app/cli.py`
+  Expose M15 verification/audit tools in headless CLI (`--json`) and the shared MCP tool table (`MS-001`–`MS-100`).
