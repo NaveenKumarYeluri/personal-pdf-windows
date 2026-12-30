@@ -284,6 +284,14 @@ class InPlaceTextEditor(QTextEdit):
 
     def sync_zoom(self, new_zoom: float) -> None:
         """Update visual font sizing and bounds when user zooms without polluting Undo or wiping Redo."""
+        import math
+
+        if isinstance(new_zoom, bool) or not isinstance(new_zoom, (int, float)):
+            return
+        nz = float(new_zoom)
+        if not math.isfinite(nz) or nz <= 0.0:
+            return
+        new_zoom = nz
         was_modified = self.document().isModified()
         old_scale = self._doc_scale_zoom
         ratio = new_zoom / max(0.1, old_scale)
@@ -422,14 +430,19 @@ class InPlaceTextEditor(QTextEdit):
                 self.pdf_block.font_family = family
 
     def set_font_size_pt(self, size_pt: int) -> None:
+        import math
+
+        if isinstance(size_pt, bool) or not isinstance(size_pt, (int, float)) or not math.isfinite(float(size_pt)):
+            return
+        safe_pt = max(2.0, float(size_pt))
         with self._atomic_format_edit():
             covers_all = self._selection_covers_all()
             cur = self._target_cursor()
             fmt = QTextCharFormat()
-            fmt.setFontPointSize(max(2.0, float(size_pt) * self.zoom))
+            fmt.setFontPointSize(max(2.0, safe_pt * self.zoom))
             cur.mergeCharFormat(fmt)
             if covers_all:
-                self.pdf_block.font_size = float(size_pt)
+                self.pdf_block.font_size = safe_pt
             self._on_contents_changed()
 
     def toggle_bold(self, active: bool | None = None) -> None:
@@ -469,16 +482,30 @@ class InPlaceTextEditor(QTextEdit):
             cur.mergeCharFormat(fmt)
 
     def set_text_color(self, color_hex: str) -> None:
+        raw_col = color_hex if isinstance(color_hex, str) and color_hex.strip() else "#000000"
+        qcol = QColor(raw_col)
+        if not qcol.isValid():
+            qcol = QColor("#000000")
+        safe_hex = qcol.name()
         with self._atomic_format_edit():
             covers_all = self._selection_covers_all()
             cur = self._target_cursor()
             fmt = QTextCharFormat()
-            fmt.setForeground(QColor(color_hex))
+            fmt.setForeground(qcol)
             cur.mergeCharFormat(fmt)
             if covers_all:
-                self.pdf_block.color_hex = color_hex
+                self.pdf_block.color_hex = safe_hex
 
     def set_alignment(self, align: str) -> None:
+        align_key = align.strip().lower() if isinstance(align, str) else "left"
+        mapping = {
+            "left": Qt.AlignLeft,
+            "center": Qt.AlignHCenter,
+            "right": Qt.AlignRight,
+            "justify": Qt.AlignJustify,
+        }
+        if align_key not in mapping:
+            align_key = "left"
         with self._atomic_format_edit():
             cur = self.textCursor()
             covers_all = (self.document().blockCount() <= 1) or (
@@ -486,17 +513,11 @@ class InPlaceTextEditor(QTextEdit):
             )
             if not cur.hasSelection():
                 cur.select(QTextCursor.BlockUnderCursor)
-            mapping = {
-                "left": Qt.AlignLeft,
-                "center": Qt.AlignHCenter,
-                "right": Qt.AlignRight,
-                "justify": Qt.AlignJustify,
-            }
             bfmt = QTextBlockFormat()
-            bfmt.setAlignment(mapping.get(align, Qt.AlignLeft))
+            bfmt.setAlignment(mapping[align_key])
             cur.mergeBlockFormat(bfmt)
             if covers_all:
-                self.pdf_block.align = align
+                self.pdf_block.align = align_key
 
     def clear_formatting(self) -> None:
         """Reset character formatting to this block's baseline font, size, color, and normal style."""
