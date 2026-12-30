@@ -2875,3 +2875,47 @@ def strip_pdf_metadata(pdf_bytes: bytes) -> bytes:
         return doc.tobytes(deflate=True, garbage=4, clean=True)
     finally:
         doc.close()
+
+
+def import_text_annotations_json(pdf_bytes: bytes, json_text: str) -> tuple[bytes, int]:
+    """Import sticky-note ('Text') annotations from JSON records matching export_annotations_summary."""
+    if not isinstance(json_text, str) or not json_text.strip():
+        raise ValueError("Annotations JSON text cannot be empty.")
+    data = json.loads(json_text)
+    if not isinstance(data, list):
+        raise ValueError("Annotations JSON must be a list of annotation objects.")
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        added = 0
+        for rec in data:
+            if not isinstance(rec, dict):
+                continue
+            raw_page = rec.get("page", 1)
+            if isinstance(raw_page, bool) or not isinstance(raw_page, int):
+                continue
+            pidx = raw_page - 1
+            if not (0 <= pidx < len(doc)):
+                continue
+            content = str(rec.get("content") or "").strip()
+            if not content:
+                continue
+            rect = rec.get("rect")
+            if isinstance(rect, (list, tuple)) and len(rect) >= 2:
+                try:
+                    x, y = float(rect[0]), float(rect[1])
+                except (TypeError, ValueError):
+                    x, y = 40.0, 40.0
+                if not (math.isfinite(x) and math.isfinite(y)):
+                    x, y = 40.0, 40.0
+            else:
+                x, y = 40.0, 40.0
+            annot = doc[pidx].add_text_annot(pymupdf.Point(x, y), content)
+            author = str(rec.get("author") or "")
+            subject = str(rec.get("subject") or "")
+            if author or subject:
+                annot.set_info(title=author, subject=subject)
+            annot.update()
+            added += 1
+        return (doc.tobytes(deflate=True, garbage=3) if added else pdf_bytes), added
+    finally:
+        doc.close()

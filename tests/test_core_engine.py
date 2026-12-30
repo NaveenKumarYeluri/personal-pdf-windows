@@ -3248,3 +3248,17 @@ def test_strip_pdf_metadata_clears_info_and_xmp():
     cleaned = strip_pdf_metadata(raw)
     meta = get_metadata(cleaned)
     assert meta["title"] == "" and meta["author"] == ""
+
+
+def test_import_text_annotations_json_roundtrip():
+    import json
+    from app.core.document_ops import export_annotations_summary, import_text_annotations_json
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    payload = json.dumps(
+        [{"page": 1, "content": "Check totals", "author": "QA", "rect": [50, 60, 74, 84]}]
+    )
+    updated, added = import_text_annotations_json(create_sample_pdf_bytes(), payload)
+    assert added == 1
+    exported = json.loads(str(export_annotations_summary(updated, fmt="json")))
+    assert len(exported) == 1 and exported[0]["content"] == "Check totals" and exported[0]["author"] == "QA"
