@@ -175,7 +175,8 @@ class FloatingFormatBar(QFrame):
             self.colorChanged.emit(col.name())
 
     def set_color_preview(self, color_hex: str) -> None:
-        col = QColor(color_hex or "#000000")
+        raw = color_hex if isinstance(color_hex, str) and color_hex.strip() else "#000000"
+        col = QColor(raw)
         if not col.isValid():
             col = QColor("#000000")
         self._current_color = col.name()
@@ -197,21 +198,28 @@ class FloatingFormatBar(QFrame):
         reflow_enabled: bool = True,
         align: str = "left",
     ) -> None:
+        import math
+
         self._syncing = True
         try:
-            idx = self.font_combo.findText(font_family, Qt.MatchFixedString)
-            if idx >= 0:
-                self.font_combo.setCurrentIndex(idx)
-            self.size_spin.setValue(max(6, min(96, int(round(size_pt)))))
-            self.btn_bold.setChecked(bold)
-            self.btn_italic.setChecked(italic)
-            self.btn_underline.setChecked(underline)
-            self.btn_strike.setChecked(strike)
-            al = (align or "left").lower()
+            if isinstance(font_family, str) and font_family:
+                idx = self.font_combo.findText(font_family, Qt.MatchFixedString)
+                if idx >= 0:
+                    self.font_combo.setCurrentIndex(idx)
+            if isinstance(size_pt, bool) or not isinstance(size_pt, (int, float)) or not math.isfinite(float(size_pt)):
+                safe_pt = 12
+            else:
+                safe_pt = max(6, min(96, int(round(float(size_pt)))))
+            self.size_spin.setValue(safe_pt)
+            self.btn_bold.setChecked(bool(bold))
+            self.btn_italic.setChecked(bool(italic))
+            self.btn_underline.setChecked(bool(underline))
+            self.btn_strike.setChecked(bool(strike))
+            al = align.strip().lower() if isinstance(align, str) else "left"
             self.btn_align_l.setChecked(al not in ("center", "right"))
             self.btn_align_c.setChecked(al == "center")
             self.btn_align_r.setChecked(al == "right")
             self.set_color_preview(color_hex)
-            self.chk_reflow.setChecked(reflow_enabled)
+            self.chk_reflow.setChecked(bool(reflow_enabled))
         finally:
             self._syncing = False
