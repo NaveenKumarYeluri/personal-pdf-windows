@@ -3579,7 +3579,14 @@ def test_audit_pdf_outline_reports_depth_and_health():
 
     raw = set_toc_entries(create_sample_pdf_bytes(), [[1, "Ch 1", 1], [2, "Sec 1.1", 2]])
     rep = audit_pdf_outline(raw)
-    assert rep == {"count": 2, "max_depth": 2, "empty_titles": 0, "invalid_pages": 0, "healthy": True}
+    assert rep == {
+        "count": 2,
+        "max_depth": 2,
+        "empty_titles": 0,
+        "invalid_pages": 0,
+        "hierarchy_errors": 0,
+        "healthy": True,
+    }
 
 
 def test_audit_image_dpis_computes_effective_resolution():
@@ -3679,3 +3686,21 @@ def test_m15_automation_and_cli_subcommands(tmp_path, capsys):
     assert isinstance(json.loads(capsys.readouterr().out), list)
     assert cli_main(["range-text", str(pdf_a), "1"]) == 0
     assert capsys.readouterr().out is not None
+
+
+def test_m15_doc_ops_validate_bytes_and_outline_hierarchy():
+    from app.core.document_ops import (
+        audit_pdf_outline,
+        export_page_range_text,
+        list_text_annotations,
+        verify_redactions_absent,
+    )
+
+    for fn in (
+        lambda: verify_redactions_absent(b"", ["x"]),
+        lambda: audit_pdf_outline(b""),
+        lambda: export_page_range_text(b"", "1"),
+        lambda: list_text_annotations(None),  # type: ignore[arg-type]
+    ):
+        with pytest.raises(ValueError, match="non-empty bytes"):
+            fn()

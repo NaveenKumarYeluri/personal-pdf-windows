@@ -3179,6 +3179,8 @@ def verify_redactions_absent(
     case_sensitive: bool = False,
 ) -> dict:
     """Verify none of the sensitive strings/regex patterns remain in text or classic metadata."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
     if not isinstance(patterns, (list, tuple)) or not patterns:
         raise ValueError("Provide a non-empty list of patterns to verify.")
     flags = 0 if case_sensitive else re.IGNORECASE
@@ -3198,8 +3200,10 @@ def verify_redactions_absent(
 
 
 def audit_pdf_outline(pdf_bytes: bytes) -> dict:
-    """Inspect outline/bookmarks for count, max nesting depth, empty titles, and invalid page targets."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    """Inspect outline/bookmarks for count, max nesting depth, empty titles, invalid pages, and hierarchy jumps."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         total_pages = len(doc)
         toc = doc.get_toc(simple=True) or []
@@ -3208,7 +3212,9 @@ def audit_pdf_outline(pdf_bytes: bytes) -> dict:
 
     empty_titles = 0
     invalid_pages = 0
+    hierarchy_errors = 0
     max_depth = 0
+    prev_lvl = 0
     for item in toc:
         if not isinstance(item, (list, tuple)) or len(item) < 3:
             continue
@@ -3218,6 +3224,9 @@ def audit_pdf_outline(pdf_bytes: bytes) -> dict:
         except (TypeError, ValueError):
             invalid_pages += 1
             continue
+        if lvl < 1 or (prev_lvl > 0 and lvl > prev_lvl + 1):
+            hierarchy_errors += 1
+        prev_lvl = max(1, lvl)
         if lvl > max_depth:
             max_depth = lvl
         if not str(item[1] or "").strip():
@@ -3229,7 +3238,8 @@ def audit_pdf_outline(pdf_bytes: bytes) -> dict:
         "max_depth": max_depth,
         "empty_titles": empty_titles,
         "invalid_pages": invalid_pages,
-        "healthy": empty_titles == 0 and invalid_pages == 0,
+        "hierarchy_errors": hierarchy_errors,
+        "healthy": empty_titles == 0 and invalid_pages == 0 and hierarchy_errors == 0,
     }
 
 
@@ -3271,7 +3281,9 @@ def audit_image_dpis(pdf_bytes: bytes) -> list[dict]:
 
 def export_page_range_text(pdf_bytes: bytes, range_str: str) -> str:
     """Extract healed reading-order text only for validated 1-based page ranges."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         ranges = parse_page_ranges(range_str, len(doc))
         seen: set[int] = set()
@@ -3289,7 +3301,9 @@ def export_page_range_text(pdf_bytes: bytes, range_str: str) -> str:
 
 def list_text_annotations(pdf_bytes: bytes) -> list[dict]:
     """Return structured sticky-note ('Text') annotation dicts (page, author, content, rect)."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         items: list[dict] = []
         for pno, page in enumerate(doc):
