@@ -2861,3 +2861,17 @@ def add_page_margins(
     finally:
         out.close()
         src.close()
+
+
+def strip_pdf_metadata(pdf_bytes: bytes) -> bytes:
+    """Clear classic Info dictionary fields and XML/XMP metadata stream with GC rewrite."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        doc.set_metadata({})
+        try:
+            doc.del_xml_metadata()
+        except Exception:
+            pass
+        return doc.tobytes(deflate=True, garbage=4, clean=True)
+    finally:
+        doc.close()

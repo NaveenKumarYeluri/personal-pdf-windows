@@ -3238,3 +3238,13 @@ def test_add_page_margins_expands_vector_pages():
         assert "Vector" in d2[0].get_text("text")
     finally:
         d2.close()
+
+
+def test_strip_pdf_metadata_clears_info_and_xmp():
+    from app.core.document_ops import get_metadata, strip_pdf_metadata, update_metadata
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = update_metadata(create_sample_pdf_bytes(), {"title": "Secret", "author": "Alice"})
+    cleaned = strip_pdf_metadata(raw)
+    meta = get_metadata(cleaned)
+    assert meta["title"] == "" and meta["author"] == ""
