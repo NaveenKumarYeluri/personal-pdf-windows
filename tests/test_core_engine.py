@@ -3406,3 +3406,20 @@ def test_strip_pdf_annotations_keeps_form_widgets():
         assert len(list(d2[0].widgets() or [])) == 1
     finally:
         d2.close()
+
+
+def test_strip_pdf_outline_clears_bookmarks():
+    import pymupdf
+    from app.core.document_ops import set_toc_entries, strip_pdf_outline
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = set_toc_entries(create_sample_pdf_bytes(), [[1, "One", 1], [1, "Two", 2]])
+    cleaned, removed = strip_pdf_outline(raw)
+    assert removed == 2
+    d = pymupdf.open(stream=cleaned, filetype="pdf")
+    try:
+        assert d.get_toc(simple=True) == []
+    finally:
+        d.close()
+    _same, removed2 = strip_pdf_outline(cleaned)
+    assert removed2 == 0
