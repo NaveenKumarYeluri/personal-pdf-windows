@@ -3742,3 +3742,18 @@ def test_export_and_import_metadata_json():
     meta = json.loads(export_metadata_json(updated))
     assert meta["title"] == "Spec v2" and meta["author"] == "Team"
     assert get_metadata(updated)["pageCount"] == 2
+
+
+def test_rotate_pages_by_range_rotates_only_selected_pages():
+    import pymupdf
+    from app.core.document_ops import rotate_pages_by_range
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    rot = rotate_pages_by_range(create_sample_pdf_bytes(), "2", 90)
+    d = pymupdf.open(stream=rot, filetype="pdf")
+    try:
+        assert d[0].rotation == 0 and d[1].rotation == 90
+    finally:
+        d.close()
+    with pytest.raises(ValueError, match="multiple of 90"):
+        rotate_pages_by_range(create_sample_pdf_bytes(), "1", 45)

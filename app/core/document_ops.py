@@ -3383,3 +3383,22 @@ def import_metadata_json(pdf_bytes: bytes, json_text: str) -> bytes:
     allowed = {"title", "author", "subject", "keywords", "creator", "producer"}
     updates = {k: ("" if v is None else str(v)) for k, v in data.items() if k in allowed}
     return update_metadata(bytes(pdf_bytes), updates)
+
+
+def rotate_pages_by_range(pdf_bytes: bytes, range_str: str, degrees: int = 90) -> bytes:
+    """Rotate specified 1-based page ranges by a multiple of 90 degrees while preserving metadata/TOC."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    if isinstance(degrees, bool) or not isinstance(degrees, int) or degrees % 90 != 0:
+        raise ValueError("Rotation degrees must be an integer multiple of 90.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
+    try:
+        total = len(doc)
+    finally:
+        doc.close()
+    ranges = parse_page_ranges(range_str, total)
+    target_set: set[int] = set()
+    for s, e in ranges:
+        target_set.update(range(s - 1, e))
+    ops = [PageOp(original_index=i, rotation_delta=(degrees if i in target_set else 0)) for i in range(total)]
+    return organize_pages(bytes(pdf_bytes), ops)
