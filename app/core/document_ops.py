@@ -2812,3 +2812,17 @@ def get_page_label_rules(pdf_bytes: bytes) -> list[dict]:
         return rules
     finally:
         doc.close()
+
+
+def export_text_markdown(pdf_bytes: bytes) -> str:
+    """Export healed document text grouped into '## Page <label>' Markdown sections."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        sections: list[str] = []
+        for idx, page in enumerate(doc):
+            lbl = str(page.get_label() or str(idx + 1))
+            body = _extract_page_clean_text(page).strip()
+            sections.append(f"## Page {lbl}\n\n{body}\n" if body else f"## Page {lbl}\n")
+        return "\n".join(sections)
+    finally:
+        doc.close()

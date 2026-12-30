@@ -3199,3 +3199,21 @@ def test_get_page_label_rules_roundtrip():
     rules = get_page_label_rules(labeled)
     assert len(rules) == 2
     assert rules[0]["style"] == "r" and rules[1]["prefix"] == "Ch-"
+
+
+def test_export_text_markdown_uses_page_labels():
+    import pymupdf
+    from app.core.document_ops import export_text_markdown, set_page_labels
+
+    d = pymupdf.open()
+    try:
+        d.new_page().insert_text((50, 60), "Preface text")
+        d.new_page().insert_text((50, 60), "Chapter body")
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    labeled = set_page_labels(raw, [{"startpage": 0, "style": "r"}, {"startpage": 1, "style": "D"}])
+    md = export_text_markdown(labeled)
+    assert "## Page i" in md and "Preface text" in md
+    assert "## Page 1" in md and "Chapter body" in md
