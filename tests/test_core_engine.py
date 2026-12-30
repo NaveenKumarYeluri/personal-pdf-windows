@@ -3300,3 +3300,53 @@ def test_m13_automation_and_cli_subcommands(tmp_path, capsys):
     assert cli_main(["label-rules", str(pdf_a), "--json"]) == 0
     assert isinstance(json.loads(capsys.readouterr().out), list)
     assert all(p.exists() and p.stat().st_size > 0 for p in (out_mrg, out_stp, out_md))
+
+
+def test_organize_and_margins_preserve_metadata_and_toc():
+    import pymupdf
+    from app.core.document_ops import (
+        PageOp,
+        add_page_margins,
+        get_metadata,
+        organize_pages,
+        set_toc_entries,
+        update_metadata,
+    )
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = update_metadata(create_sample_pdf_bytes(), {"title": "KeepMeta"})
+    raw = set_toc_entries(raw, [[1, "Intro", 1]])
+    org = organize_pages(raw, [PageOp(original_index=0, rotation_delta=True), PageOp(original_index=True)])  # type: ignore[arg-type]
+    assert get_metadata(org)["title"] == "KeepMeta"
+    d = pymupdf.open(stream=org, filetype="pdf")
+    try:
+        assert len(d) == 1 and d[0].rotation == 0
+    finally:
+        d.close()
+
+    padded = add_page_margins(raw, left=10, right=10, top=10, bottom=10)
+    assert get_metadata(padded)["title"] == "KeepMeta"
+    d2 = pymupdf.open(stream=padded, filetype="pdf")
+    try:
+        assert d2.get_toc(simple=True)[0][1] == "Intro"
+    finally:
+        d2.close()
+
+
+def test_watermark_guards_non_string_text_and_font():
+    from app.core.document_ops import apply_watermark
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    out = apply_watermark(create_sample_pdf_bytes(), text=123, font_family=["bad"])  # type: ignore[arg-type]
+    assert len(out) > 0
+
+
+def test_sticky_note_pos_setter_guards_bool_and_non_finite():
+    from app.core.models import StickyNote
+
+    n = StickyNote(page_idx=0, x=10.0, y=20.0)
+    for bad in ((True, 10), (10, float("nan")), (float("inf"), 0), (1,)):
+        with pytest.raises(ValueError, match="StickyNote pos"):
+            n.pos = bad  # type: ignore[assignment]
+    n.pos = (30.5, 40.5)
+    assert n.pos == (30.5, 40.5)
