@@ -3315,6 +3315,8 @@ class MainWindow(QMainWindow):
             ("Burst PDF to Single Pages...", "Split", self.open_burst_pdf_dialog),
             ("Extract Pages to New Tab...", "Pages", self.open_extract_pages_dialog),
             ("Add Page Margins / Padding...", "Pages", self.open_add_margins_dialog),
+            ("Verify PDF Integrity", "Document", self.verify_current_pdf_integrity),
+            ("Strip Metadata & XMP", "Security", self.strip_current_pdf_metadata),
             ("Run Local OCR (Tesseract)", "OCR", self.run_local_ocr),
             ("Calibrated Measurements...", "Tools", self.open_measurements_dialog),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
@@ -3643,6 +3645,32 @@ class MainWindow(QMainWindow):
         if dlg.exec() == AddMarginsDialog.Accepted and dlg.modified_bytes:
             self._replace_tab_document(tab, dlg.modified_bytes)
             self.status_bar.showMessage("Added padding margins to all pages")
+
+    def verify_current_pdf_integrity(self) -> None:
+        from app.core.document_ops import verify_pdf_integrity
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Verify Integrity", "Please open a PDF document first.")
+            return
+        rep = verify_pdf_integrity(tab.engine.build_final_pdf_bytes())
+        if rep["ok"]:
+            msg = f"PDF OK — {rep['page_count']} page(s), {rep['xref_count']} xrefs."
+            self.status_bar.showMessage(msg)
+            QMessageBox.information(self, "Verify PDF Integrity", msg)
+        else:
+            QMessageBox.warning(self, "Verify PDF Integrity", "\n".join(rep["errors"]))
+
+    def strip_current_pdf_metadata(self) -> None:
+        from app.core.document_ops import strip_pdf_metadata
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Strip Metadata", "Please open a PDF document first.")
+            return
+        cleaned = strip_pdf_metadata(tab.engine.build_final_pdf_bytes())
+        self._replace_tab_document(tab, cleaned)
+        self.status_bar.showMessage("Cleared document metadata and XMP stream")
 
     def run_local_ocr(self) -> None:
         tab = self.current_tab()

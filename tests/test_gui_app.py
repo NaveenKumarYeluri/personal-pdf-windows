@@ -8163,3 +8163,24 @@ def test_add_margins_dialog_pads_pages(qtbot):
         assert abs(d1[0].rect.height - (orig_h + 20.0)) < 0.5
     finally:
         d1.close()
+
+
+def test_main_window_verify_integrity_and_strip_metadata_actions(qtbot, monkeypatch):
+    from app.core.document_ops import get_metadata, update_metadata
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.main_window import MainWindow, QMessageBox
+
+    info_msgs: list[str] = []
+    monkeypatch.setattr(QMessageBox, "information", lambda _p, _t, msg: info_msgs.append(str(msg)))
+    win = MainWindow()
+    qtbot.addWidget(win)
+    raw = update_metadata(create_sample_pdf_bytes(), {"title": "StripMe"})
+    win.open_pdf_bytes(raw, "test.pdf")
+
+    win.verify_current_pdf_integrity()
+    assert info_msgs and "PDF OK" in info_msgs[-1]
+
+    win.strip_current_pdf_metadata()
+    tab = win.current_tab()
+    assert tab is not None
+    assert get_metadata(tab.engine.build_final_pdf_bytes())["title"] == ""
