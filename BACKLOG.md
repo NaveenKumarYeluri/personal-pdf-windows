@@ -10,12 +10,17 @@ None currently queued.
 
 ## Planned Features
 
-> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-090`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
+> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-100`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
 
-All tracked milestones `MS-001`..`MS-090` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
+All tracked milestones `MS-001`..`MS-100` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
 
 ## Fixed Bugs (Recent Commits)
 
+- `a4c1705` — `fix(doc-ops): validate bytes in dimensions report and strip_pdf_links [BUG-130, BUG-131]`
+- `344beac` — `fix(editor): guard color, align, size, and zoom inputs [BUG-127..129,132]`
+- `3677d9a` — `fix(floating-bar): guard non-string font/color/align and bad size [BUG-125, BUG-126]`
+- `d8d4456` — `fix(theme): validate hex accent colors against CSS injection [BUG-124]`
+- `1faae9a` — `fix(icons): normalize args before lru_cache and cap size [BUG-123]`
 - `410d0a3` — `fix(sidebar): guard bool indices and locked note_reply [BUG-118, BUG-119]`
 - `685cb1e` — `fix(models): validate StickyNote.pos coords [BUG-117]`
 - `24a7a75` — `fix(doc-ops): preserve metadata/TOC and guard bool/non-string args [BUG-113..116,120..122]`
@@ -139,6 +144,16 @@ All tracked milestones `MS-001`..`MS-090` are complete (including `FEAT-040` and
 
 ## Added Features (Recent Commits)
 
+- `3a4bbeb` — `feat(cli+automation): add fingerprint, verify-redact, audit-outline, image-dpis, range-text [MS-100]`
+- `3bdb748` — `feat(mcp): handle resources/list and prompts/list [MS-099]`
+- `978e0c7` — `feat(preflight): show PDF version and SHA-256 fingerprint [MS-098]`
+- `d9141fe` — `feat(annots): add list_text_annotations extractor [MS-097]`
+- `f18348c` — `feat(export): add export_page_range_text helper [MS-095]`
+- `e3ed99a` — `feat(images): add audit_image_dpis effective DPI calculator [MS-094]`
+- `9ded9c5` — `feat(toc): add audit_pdf_outline health checker [MS-093]`
+- `1fbc91a` — `feat(redact): add verify_redactions_absent leak checker [MS-092]`
+- `cced2ce` — `feat(info): add compute_pdf_fingerprint SHA-256 helper [MS-091]`
+- `8ac04a0` — `feat(info): add get_pdf_version header parser [MS-096]`
 - `0522833` — `feat(cli+automation): add page-info, keywords, find-pages, strip-* [MS-090]`
 - `f37183a` — `feat(ui): add Strip Links, Annotations, and Bookmarks actions [MS-088]`
 - `bff6682` — `feat(info): add PageInfoDialog with dimensions and keywords [MS-087]`
