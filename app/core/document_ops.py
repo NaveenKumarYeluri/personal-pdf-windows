@@ -3110,3 +3110,24 @@ def find_pages_matching(
         return matches
     finally:
         doc.close()
+
+
+def split_pdf_by_keyword(
+    pdf_bytes: bytes,
+    pattern: str,
+    *,
+    is_regex: bool = False,
+    case_sensitive: bool = False,
+) -> tuple[bytes | None, bytes | None, list[int]]:
+    """Partition a PDF into (matching_pdf, other_pdf, matching_indices_0based)."""
+    matched = find_pages_matching(pdf_bytes, pattern, is_regex=is_regex, case_sensitive=case_sensitive)
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        total = len(doc)
+    finally:
+        doc.close()
+    matched_set = set(matched)
+    others = [i for i in range(total) if i not in matched_set]
+    match_pdf = extract_pdf_pages(pdf_bytes, matched) if matched else None
+    other_pdf = extract_pdf_pages(pdf_bytes, others) if others else None
+    return match_pdf, other_pdf, matched

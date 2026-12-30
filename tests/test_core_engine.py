@@ -3458,3 +3458,28 @@ def test_find_pages_matching_plain_and_regex():
     assert find_pages_matching(raw, r"#\d{4}", is_regex=True) == [1]
     assert find_pages_matching(raw, "Invoice", case_sensitive=True) == [1]
     assert find_pages_matching(raw, "invoice", case_sensitive=True) == []
+
+
+def test_split_pdf_by_keyword_partitions_pages():
+    import pymupdf
+    from app.core.document_ops import split_pdf_by_keyword
+
+    d = pymupdf.open()
+    try:
+        d.new_page().insert_text((50, 60), "Cover")
+        d.new_page().insert_text((50, 60), "CONFIDENTIAL memo")
+        d.new_page().insert_text((50, 60), "Public notes")
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    m_pdf, o_pdf, idxs = split_pdf_by_keyword(raw, "confidential")
+    assert idxs == [1]
+    assert m_pdf is not None and o_pdf is not None
+    dm = pymupdf.open(stream=m_pdf, filetype="pdf")
+    do = pymupdf.open(stream=o_pdf, filetype="pdf")
+    try:
+        assert len(dm) == 1 and len(do) == 2
+    finally:
+        do.close()
+        dm.close()
