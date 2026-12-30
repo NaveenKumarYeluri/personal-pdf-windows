@@ -10,12 +10,17 @@ None currently queued.
 
 ## Planned Features
 
-> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-070`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
+> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-080`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
 
-All tracked milestones `MS-001`..`MS-070` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
+All tracked milestones `MS-001`..`MS-080` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
 
 ## Fixed Bugs (Recent Commits)
 
+- `53d28cc` — `fix(labels): preserve earlier rules in PageLabelsDialog [BUG-110]`
+- `02d3f58` — `fix(stamp): reject invalid hex color in CornerStampDialog [BUG-111]`
+- `5d10732` — `fix(pages+color): validate grayscale/duplicate args and preserve metadata [BUG-107..109,112]`
+- `06f1726` — `fix(fonts): guard non-string font names, flags, and HTML [BUG-105, BUG-106]`
+- `310b0e9` — `fix(signature): guard empty bytes and non-string style [BUG-103, BUG-104]`
 - `36abe7e` — `fix(measure): guard invalid item scale and page_idx in dialog [BUG-102]`
 - `5be6e3b` — `fix(burst): catch burst_pdf_pages exceptions in UI action [BUG-100]`
 - `a59af11` — `fix(automation): validate optional bool and int schema args [BUG-099]`
@@ -131,6 +136,16 @@ All tracked milestones `MS-001`..`MS-070` are complete (including `FEAT-040` and
 
 ## Added Features (Recent Commits)
 
+- `c986d56` — `feat(cli+automation): add verify, margins, strip-meta, export-md, label-rules [MS-080]`
+- `6851c71` — `feat(ui): add Verify Integrity and Strip Metadata actions [MS-079]`
+- `cda5893` — `feat(pages): add AddMarginsDialog padding workflow [MS-078]`
+- `25462b5` — `feat(pages): add ExtractPagesDialog wired to new tab [MS-077]`
+- `2bcb85c` — `feat(verify): add verify_pdf_integrity health checker [MS-076]`
+- `8e81965` — `feat(annots): add import_text_annotations_json helper [MS-075]`
+- `8234ec0` — `feat(metadata): add strip_pdf_metadata info and XMP scrubber [MS-074]`
+- `9f7bc28` — `feat(pages): add add_page_margins vector padding helper [MS-073]`
+- `64b09cb` — `feat(export): add export_text_markdown helper [MS-072]`
+- `cd7bc9a` — `feat(labels): add get_page_label_rules helper [MS-071]`
 - `cfa79e1` — `feat(cli+automation): add grayscale, reverse, flatten, remove-blanks, stamp, images-zip [MS-070]`
 - `9f9a3c1` — `feat(pages): add CornerStampDialog and remove blank pages action [MS-069]`
 - `de77f0e` — `feat(labels): add PageLabelsDialog editor [MS-068]`
