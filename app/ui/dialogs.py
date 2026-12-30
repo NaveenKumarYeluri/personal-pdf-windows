@@ -4270,3 +4270,51 @@ class CornerStampDialog(QDialog):
             QMessageBox.warning(self, "Corner Stamp", str(err))
             return
         self.accept()
+
+
+class ExtractPagesDialog(QDialog):
+    """Select page ranges (e.g. '1-2, 4') and extract them into a new PDF buffer."""
+
+    def __init__(self, pdf_bytes: bytes, total_pages: int, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Extract Pages")
+        self.resize(390, 170)
+        self._pdf_bytes = pdf_bytes
+        self._total = 1 if isinstance(total_pages, bool) or not isinstance(total_pages, int) else max(1, total_pages)
+        self.extracted_bytes: bytes | None = None
+        form = QFormLayout(self)
+
+        self.range_input = QLineEdit(f"1-{self._total}")
+        self.lbl_preview = QLabel(f"{self._total} page(s) selected")
+        self.lbl_preview.setStyleSheet("font-size: 11px; color: #64748b;")
+        self.range_input.textChanged.connect(self._update_preview)
+
+        form.addRow(f"Page Ranges (1–{self._total}):", self.range_input)
+        form.addRow("Selection:", self.lbl_preview)
+        form.addRow(_make_ok_cancel_buttons(self._do_extract, self.reject, "Extract"))
+
+    def _selected_indices(self) -> list[int]:
+        ranges = parse_page_ranges(self.range_input.text(), self._total)
+        out: list[int] = []
+        for s, e in ranges:
+            out.extend(range(s - 1, e))
+        return out
+
+    def _update_preview(self) -> None:
+        try:
+            idxs = self._selected_indices()
+        except ValueError:
+            self.lbl_preview.setText("Invalid page range")
+            return
+        self.lbl_preview.setText(f"{len(idxs)} page(s) selected")
+
+    def _do_extract(self) -> None:
+        from app.core.document_ops import extract_pdf_pages
+
+        try:
+            idxs = self._selected_indices()
+            self.extracted_bytes = extract_pdf_pages(self._pdf_bytes, idxs)
+        except ValueError as err:
+            QMessageBox.warning(self, "Extract Pages", str(err))
+            return
+        self.accept()

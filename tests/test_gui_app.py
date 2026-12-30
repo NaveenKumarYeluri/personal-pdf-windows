@@ -8117,3 +8117,21 @@ def test_page_labels_dialog_preserves_prior_rules(qtbot):
     dlg._apply_labels()
     assert dlg.modified_bytes is not None
     assert get_page_labels(dlg.modified_bytes) == ["i", "ii", "A-1"]
+
+
+def test_extract_pages_dialog_extracts_range(qtbot):
+    import pymupdf
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import ExtractPagesDialog
+
+    dlg = ExtractPagesDialog(create_sample_pdf_bytes(), 2)
+    qtbot.addWidget(dlg)
+    dlg.range_input.setText("2")
+    assert "1 page(s)" in dlg.lbl_preview.text()
+    dlg._do_extract()
+    assert dlg.extracted_bytes is not None
+    d = pymupdf.open(stream=dlg.extracted_bytes, filetype="pdf")
+    try:
+        assert len(d) == 1
+    finally:
+        d.close()
