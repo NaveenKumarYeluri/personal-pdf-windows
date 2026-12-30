@@ -219,17 +219,26 @@ def organize_pages(pdf_bytes: bytes, operations: list[PageOp]) -> bytes:
                 bw = ref_rect.width if ref_rect is not None else A4_WIDTH
                 bh = ref_rect.height if ref_rect is not None else A4_HEIGHT
                 page = out_doc.new_page(width=bw, height=bh)
-                if op.rotation_delta:
-                    page.set_rotation(op.rotation_delta % 360)
-            elif 0 <= op.original_index < len(src):
+                rot_d = 0 if isinstance(op.rotation_delta, bool) or not isinstance(op.rotation_delta, int) else op.rotation_delta
+                if rot_d:
+                    page.set_rotation(rot_d % 360)
+            elif (
+                not isinstance(op.original_index, bool)
+                and isinstance(op.original_index, int)
+                and 0 <= op.original_index < len(src)
+            ):
                 out_doc.insert_pdf(src, from_page=op.original_index, to_page=op.original_index)
                 page = out_doc[-1]
-                if op.rotation_delta:
-                    page.set_rotation((page.rotation + op.rotation_delta) % 360)
+                rot_d = 0 if isinstance(op.rotation_delta, bool) or not isinstance(op.rotation_delta, int) else op.rotation_delta
+                if rot_d:
+                    page.set_rotation((page.rotation + rot_d) % 360)
                 old_to_new.setdefault(op.original_index + 1, len(out_doc))
 
         if len(out_doc) == 0:
             out_doc.new_page(width=A4_WIDTH, height=A4_HEIGHT)
+
+        if src.metadata:
+            out_doc.set_metadata(dict(src.metadata))
 
         if old_toc and old_to_new:
             remapped_toc: list[list] = []
@@ -288,7 +297,7 @@ def apply_watermark(
     """Apply a centered vector text watermark across every page of the document."""
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     try:
-        label = (text or "CONFIDENTIAL").strip() or "CONFIDENTIAL"
+        label = (text.strip() if isinstance(text, str) else "") or "CONFIDENTIAL"
         rgb = _hex_to_rgb01(color_hex)
         try:
             raw_opac = float(opacity) if not isinstance(opacity, bool) else 0.25
@@ -310,10 +319,11 @@ def apply_watermark(
         else:
             fsize = max(10, min(160, int(font_size)))
 
+        fam_str = font_family if isinstance(font_family, str) else ""
         font = (
             pymupdf.Font("helv")
-            if (font_family or "").lower() in ("helv", "helvetica")
-            else resolve_mupdf_font(font_family, bold=True)
+            if fam_str.lower() in ("helv", "helvetica")
+            else resolve_mupdf_font(fam_str or "Helvetica", bold=True)
         )
         text_w = font.text_length(label, fontsize=fsize)
         text_h = fsize * 0.72
@@ -2687,6 +2697,9 @@ def convert_pdf_grayscale(pdf_bytes: bytes, *, dpi: int = 150) -> bytes:
             np.insert_image(np.rect, stream=pix.tobytes("png"))
         if src.metadata:
             out.set_metadata(dict(src.metadata))
+        toc = src.get_toc(simple=True) or []
+        if toc:
+            out.set_toc(toc)
         return out.tobytes(deflate=True, garbage=3)
     finally:
         out.close()
@@ -2800,12 +2813,21 @@ def get_page_label_rules(pdf_bytes: bytes) -> list[dict]:
         for r in raw:
             if not isinstance(r, dict):
                 continue
+            sp = r.get("startpage", 0)
+            fp = r.get("firstpagenum", 1)
+            if isinstance(sp, bool) or isinstance(fp, bool):
+                continue
+            try:
+                sp_i = max(0, int(sp))
+                fp_i = max(1, int(fp))
+            except (TypeError, ValueError):
+                continue
             rules.append(
                 {
-                    "startpage": int(r.get("startpage", 0)),
+                    "startpage": sp_i,
                     "style": str(r.get("style", "D") or ""),
                     "prefix": str(r.get("prefix", "") or ""),
-                    "firstpagenum": int(r.get("firstpagenum", 1)),
+                    "firstpagenum": fp_i,
                 }
             )
         rules.sort(key=lambda x: x["startpage"])
@@ -2857,6 +2879,9 @@ def add_page_margins(
             np.show_pdf_page(pymupdf.Rect(ml, mt, ml + sr.width, mt + sr.height), src, idx)
         if src.metadata:
             out.set_metadata(dict(src.metadata))
+        toc = src.get_toc(simple=True) or []
+        if toc:
+            out.set_toc(toc)
         return out.tobytes(deflate=True, garbage=3)
     finally:
         out.close()
@@ -2900,7 +2925,7 @@ def import_text_annotations_json(pdf_bytes: bytes, json_text: str) -> tuple[byte
             if not content:
                 continue
             rect = rec.get("rect")
-            if isinstance(rect, (list, tuple)) and len(rect) >= 2:
+            if isinstance(rect, (list, tuple)) and len(rect) >= 2 and not isinstance(rect[0], bool) and not isinstance(rect[1], bool):
                 try:
                     x, y = float(rect[0]), float(rect[1])
                 except (TypeError, ValueError):
