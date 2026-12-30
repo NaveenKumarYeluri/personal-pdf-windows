@@ -3571,3 +3571,12 @@ def test_verify_redactions_absent_detects_leaks_and_passes():
     assert hits == 1
     after = verify_redactions_absent(redacted, [r"\b\d{3}-\d{2}-\d{4}\b"], is_regex=True)
     assert after["clean"] is True and after["leaks"] == []
+
+
+def test_audit_pdf_outline_reports_depth_and_health():
+    from app.core.document_ops import audit_pdf_outline, set_toc_entries
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = set_toc_entries(create_sample_pdf_bytes(), [[1, "Ch 1", 1], [2, "Sec 1.1", 2]])
+    rep = audit_pdf_outline(raw)
+    assert rep == {"count": 2, "max_depth": 2, "empty_titles": 0, "invalid_pages": 0, "healthy": True}
