@@ -4201,12 +4201,13 @@ class PageLabelsDialog(QDialog):
         form.addRow(_make_ok_cancel_buttons(self._apply_labels, self.reject, "Apply Labels"))
 
     def _apply_labels(self) -> None:
-        from app.core.document_ops import set_page_labels
+        from app.core.document_ops import get_page_label_rules, set_page_labels
 
         start_idx = self.start_spin.value() - 1
-        rules: list[dict] = []
-        if start_idx > 0:
-            rules.append({"startpage": 0, "style": "D", "prefix": "", "firstpagenum": 1})
+        existing = [r for r in get_page_label_rules(self._pdf_bytes) if r["startpage"] < start_idx]
+        rules: list[dict] = list(existing)
+        if start_idx > 0 and not any(r["startpage"] == 0 for r in rules):
+            rules.insert(0, {"startpage": 0, "style": "D", "prefix": "", "firstpagenum": 1})
         rules.append(
             {
                 "startpage": start_idx,

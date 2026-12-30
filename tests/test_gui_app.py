@@ -8093,3 +8093,27 @@ def test_corner_stamp_dialog_rejects_invalid_color(qtbot, monkeypatch):
     dlg._apply_stamp()
     assert dlg.modified_bytes is None
     assert warned and "Invalid color" in warned[0]
+
+
+def test_page_labels_dialog_preserves_prior_rules(qtbot):
+    import pymupdf
+    from app.core.document_ops import get_page_labels, set_page_labels
+    from app.ui.dialogs import PageLabelsDialog
+
+    d = pymupdf.open()
+    try:
+        for _ in range(3):
+            d.new_page()
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    raw = set_page_labels(raw, [{"startpage": 0, "style": "r", "prefix": "", "firstpagenum": 1}])
+    dlg = PageLabelsDialog(raw)
+    qtbot.addWidget(dlg)
+    dlg.start_spin.setValue(3)  # page index 2
+    dlg.style_combo.setCurrentIndex(0)  # decimal
+    dlg.prefix_input.setText("A-")
+    dlg._apply_labels()
+    assert dlg.modified_bytes is not None
+    assert get_page_labels(dlg.modified_bytes) == ["i", "ii", "A-1"]
