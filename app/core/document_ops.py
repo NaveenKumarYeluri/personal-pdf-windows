@@ -3143,3 +3143,29 @@ def get_pdf_version(pdf_bytes: bytes) -> str:
         return ""
     m = re.match(rb"%PDF-(\d+\.\d+)", bytes(pdf_bytes[:32]))
     return m.group(1).decode("ascii") if m else ""
+
+
+def compute_pdf_fingerprint(pdf_bytes: bytes) -> dict:
+    """Compute SHA-256 fingerprint, byte size, PDF header version, page count, and trailer /ID status."""
+    import hashlib
+
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    raw = bytes(pdf_bytes)
+    sha = hashlib.sha256(raw).hexdigest()
+    ver = get_pdf_version(raw)
+    doc = pymupdf.open(stream=raw, filetype="pdf")
+    try:
+        page_count = len(doc)
+        id_kind, _id_val = doc.xref_get_key(-1, "ID")
+        has_id = id_kind == "array"
+    finally:
+        doc.close()
+    return {
+        "sha256": sha,
+        "sha256_short": sha[:12],
+        "bytes": len(raw),
+        "version": ver,
+        "page_count": page_count,
+        "has_trailer_id": has_id,
+    }

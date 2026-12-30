@@ -3539,3 +3539,15 @@ def test_get_pdf_version_parses_header_safely():
     assert get_pdf_version(b"%PDF-2.0\n") == "2.0"
     assert get_pdf_version(b"not-a-pdf") == ""
     assert get_pdf_version(None) == ""  # type: ignore[arg-type]
+
+
+def test_compute_pdf_fingerprint_reports_sha_and_version():
+    from app.core.document_ops import compute_pdf_fingerprint
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = create_sample_pdf_bytes()
+    fp = compute_pdf_fingerprint(raw)
+    assert len(fp["sha256"]) == 64 and fp["sha256_short"] == fp["sha256"][:12]
+    assert fp["bytes"] == len(raw)
+    assert fp["page_count"] == 2
+    assert isinstance(fp["version"], str) and fp["version"]
