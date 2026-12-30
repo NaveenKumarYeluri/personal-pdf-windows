@@ -4252,13 +4252,18 @@ class CornerStampDialog(QDialog):
     def _apply_stamp(self) -> None:
         from app.core.document_ops import stamp_pages_text
 
+        col_txt = self.color_input.text().strip()
+        qcol = QColor(col_txt)
+        if not qcol.isValid():
+            QMessageBox.warning(self, "Corner Stamp", f"Invalid color value: {col_txt!r}. Use a hex color like #334155.")
+            return
         try:
             self.modified_bytes = stamp_pages_text(
                 self._pdf_bytes,
                 self.text_input.text(),
                 position=self.pos_combo.currentText(),
                 font_size=float(self.size_spin.value()),
-                color_hex=self.color_input.text(),
+                color_hex=qcol.name(),
             )
         except ValueError as err:
             QMessageBox.warning(self, "Corner Stamp", str(err))
