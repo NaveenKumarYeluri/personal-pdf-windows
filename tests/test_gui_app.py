@@ -8135,3 +8135,31 @@ def test_extract_pages_dialog_extracts_range(qtbot):
         assert len(d) == 1
     finally:
         d.close()
+
+
+def test_add_margins_dialog_pads_pages(qtbot):
+    import pymupdf
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.dialogs import AddMarginsDialog
+
+    raw = create_sample_pdf_bytes()
+    d0 = pymupdf.open(stream=raw, filetype="pdf")
+    try:
+        orig_w, orig_h = d0[0].rect.width, d0[0].rect.height
+    finally:
+        d0.close()
+
+    dlg = AddMarginsDialog(raw)
+    qtbot.addWidget(dlg)
+    dlg.left_spin.setValue(20)
+    dlg.right_spin.setValue(20)
+    dlg.top_spin.setValue(10)
+    dlg.bottom_spin.setValue(10)
+    dlg._apply_margins()
+    assert dlg.modified_bytes is not None
+    d1 = pymupdf.open(stream=dlg.modified_bytes, filetype="pdf")
+    try:
+        assert abs(d1[0].rect.width - (orig_w + 40.0)) < 0.5
+        assert abs(d1[0].rect.height - (orig_h + 20.0)) < 0.5
+    finally:
+        d1.close()

@@ -87,6 +87,7 @@ from app.core.pdf_engine import (
 )
 from app.ui.dialogs import (
     AddFormFieldDialog,
+    AddMarginsDialog,
     AnnotationSummaryDialog,
     AttachmentsDialog,
     BatesDialog,
@@ -3313,6 +3314,7 @@ class MainWindow(QMainWindow):
             ("Remove Blank Pages", "Pages", self.remove_blank_pages_action),
             ("Burst PDF to Single Pages...", "Split", self.open_burst_pdf_dialog),
             ("Extract Pages to New Tab...", "Pages", self.open_extract_pages_dialog),
+            ("Add Page Margins / Padding...", "Pages", self.open_add_margins_dialog),
             ("Run Local OCR (Tesseract)", "OCR", self.run_local_ocr),
             ("Calibrated Measurements...", "Tools", self.open_measurements_dialog),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
@@ -3631,6 +3633,16 @@ class MainWindow(QMainWindow):
             stem = self._document_stem(tab.engine.name)
             self.open_pdf_bytes(dlg.extracted_bytes, f"{stem}_extracted.pdf")
             self.status_bar.showMessage("Opened extracted pages in new tab")
+
+    def open_add_margins_dialog(self) -> None:
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Add Margins", "Please open a PDF document first.")
+            return
+        dlg = AddMarginsDialog(tab.engine.build_final_pdf_bytes(), parent=self)
+        if dlg.exec() == AddMarginsDialog.Accepted and dlg.modified_bytes:
+            self._replace_tab_document(tab, dlg.modified_bytes)
+            self.status_bar.showMessage("Added padding margins to all pages")
 
     def run_local_ocr(self) -> None:
         tab = self.current_tab()

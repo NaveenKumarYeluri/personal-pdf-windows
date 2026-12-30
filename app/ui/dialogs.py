@@ -4318,3 +4318,46 @@ class ExtractPagesDialog(QDialog):
             QMessageBox.warning(self, "Extract Pages", str(err))
             return
         self.accept()
+
+
+class AddMarginsDialog(QDialog):
+    """Add white padding margins (pt) around all pages while preserving vector content."""
+
+    def __init__(self, pdf_bytes: bytes, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Add Page Margins / Padding")
+        self.resize(360, 220)
+        self._pdf_bytes = pdf_bytes
+        self.modified_bytes: bytes | None = None
+        form = QFormLayout(self)
+
+        self.left_spin = QSpinBox()
+        self.top_spin = QSpinBox()
+        self.right_spin = QSpinBox()
+        self.bottom_spin = QSpinBox()
+        for sb in (self.left_spin, self.top_spin, self.right_spin, self.bottom_spin):
+            sb.setRange(0, 300)
+            sb.setValue(18)
+            sb.setSuffix(" pt")
+
+        form.addRow("Left:", self.left_spin)
+        form.addRow("Top:", self.top_spin)
+        form.addRow("Right:", self.right_spin)
+        form.addRow("Bottom:", self.bottom_spin)
+        form.addRow(_make_ok_cancel_buttons(self._apply_margins, self.reject, "Add Margins"))
+
+    def _apply_margins(self) -> None:
+        from app.core.document_ops import add_page_margins
+
+        try:
+            self.modified_bytes = add_page_margins(
+                self._pdf_bytes,
+                left=float(self.left_spin.value()),
+                top=float(self.top_spin.value()),
+                right=float(self.right_spin.value()),
+                bottom=float(self.bottom_spin.value()),
+            )
+        except ValueError as err:
+            QMessageBox.warning(self, "Add Page Margins", str(err))
+            return
+        self.accept()
