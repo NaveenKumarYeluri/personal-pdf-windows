@@ -3319,6 +3319,9 @@ class MainWindow(QMainWindow):
             ("Add Page Margins / Padding...", "Pages", self.open_add_margins_dialog),
             ("Verify PDF Integrity", "Document", self.verify_current_pdf_integrity),
             ("Strip Metadata & XMP", "Security", self.strip_current_pdf_metadata),
+            ("Strip External Links", "Security", self.strip_current_pdf_links),
+            ("Strip All Annotations", "Security", self.strip_current_pdf_annotations),
+            ("Strip Bookmarks / Outline", "Outline", self.strip_current_pdf_outline),
             ("Run Local OCR (Tesseract)", "OCR", self.run_local_ocr),
             ("Calibrated Measurements...", "Tools", self.open_measurements_dialog),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
@@ -3681,6 +3684,48 @@ class MainWindow(QMainWindow):
         cleaned = strip_pdf_metadata(tab.engine.build_final_pdf_bytes())
         self._replace_tab_document(tab, cleaned)
         self.status_bar.showMessage("Cleared document metadata and XMP stream")
+
+    def strip_current_pdf_links(self) -> None:
+        from app.core.document_ops import strip_pdf_links
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Strip Links", "Please open a PDF document first.")
+            return
+        cleaned, removed = strip_pdf_links(tab.engine.build_final_pdf_bytes(), external_only=True)
+        if removed == 0:
+            self.status_bar.showMessage("No external links found")
+            return
+        self._replace_tab_document(tab, cleaned)
+        self.status_bar.showMessage(f"Removed {removed} external link(s)")
+
+    def strip_current_pdf_annotations(self) -> None:
+        from app.core.document_ops import strip_pdf_annotations
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Strip Annotations", "Please open a PDF document first.")
+            return
+        cleaned, removed = strip_pdf_annotations(tab.engine.build_final_pdf_bytes())
+        if removed == 0:
+            self.status_bar.showMessage("No annotations found")
+            return
+        self._replace_tab_document(tab, cleaned)
+        self.status_bar.showMessage(f"Removed {removed} annotation(s)")
+
+    def strip_current_pdf_outline(self) -> None:
+        from app.core.document_ops import strip_pdf_outline
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Strip Bookmarks", "Please open a PDF document first.")
+            return
+        cleaned, removed = strip_pdf_outline(tab.engine.build_final_pdf_bytes())
+        if removed == 0:
+            self.status_bar.showMessage("No bookmarks found")
+            return
+        self._replace_tab_document(tab, cleaned)
+        self.status_bar.showMessage(f"Removed {removed} bookmark(s)")
 
     def run_local_ocr(self) -> None:
         tab = self.current_tab()

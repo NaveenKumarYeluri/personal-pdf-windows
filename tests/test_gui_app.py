@@ -8216,3 +8216,37 @@ def test_page_info_dialog_tabs_and_export(qtbot, tmp_path, monkeypatch):
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **kw: (str(out_json), "JSON Files (*.json)"))
     dlg._export_json()
     assert out_json.exists() and "keywords" in out_json.read_text(encoding="utf-8")
+
+
+def test_main_window_quick_cleanup_actions(qtbot):
+    import pymupdf
+    from app.core.document_ops import add_link, list_links, set_toc_entries
+    from app.ui.main_window import MainWindow
+
+    d = pymupdf.open()
+    try:
+        p = d.new_page()
+        p.add_text_annot((40, 40), "Temp note")
+        raw = d.tobytes()
+    finally:
+        d.close()
+    raw = add_link(raw, 0, (10, 10, 80, 30), uri="https://example.org")
+    raw = set_toc_entries(raw, [[1, "Bookmark", 1]])
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.open_pdf_bytes(raw, "cleanup.pdf")
+
+    win.strip_current_pdf_links()
+    win.strip_current_pdf_annotations()
+    win.strip_current_pdf_outline()
+    tab = win.current_tab()
+    assert tab is not None
+    final_b = tab.engine.build_final_pdf_bytes()
+    assert list_links(final_b) == []
+    d2 = pymupdf.open(stream=final_b, filetype="pdf")
+    try:
+        assert list(d2[0].annots() or []) == []
+        assert d2.get_toc(simple=True) == []
+    finally:
+        d2.close()
