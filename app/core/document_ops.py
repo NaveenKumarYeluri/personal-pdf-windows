@@ -3267,3 +3267,21 @@ def audit_image_dpis(pdf_bytes: bytes) -> list[dict]:
         return items
     finally:
         doc.close()
+
+
+def export_page_range_text(pdf_bytes: bytes, range_str: str) -> str:
+    """Extract healed reading-order text only for validated 1-based page ranges."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        ranges = parse_page_ranges(range_str, len(doc))
+        seen: set[int] = set()
+        parts: list[str] = []
+        for s, e in ranges:
+            for pno in range(s - 1, e):
+                if pno in seen:
+                    continue
+                seen.add(pno)
+                parts.append(_extract_page_clean_text(doc[pno]))
+        return "\n\n".join(parts)
+    finally:
+        doc.close()

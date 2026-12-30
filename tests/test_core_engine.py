@@ -3600,3 +3600,19 @@ def test_audit_image_dpis_computes_effective_resolution():
     assert len(dpis) == 1
     assert abs(dpis[0]["effective_dpi"] - 72.0) < 2.0
     assert dpis[0]["status"] == "low"
+
+
+def test_export_page_range_text_extracts_selected_pages():
+    import pymupdf
+    from app.core.document_ops import export_page_range_text
+
+    d = pymupdf.open()
+    try:
+        for lbl in ("Alpha", "Beta", "Gamma"):
+            d.new_page().insert_text((50, 60), lbl)
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    txt = export_page_range_text(raw, "1, 3")
+    assert "Alpha" in txt and "Gamma" in txt and "Beta" not in txt
