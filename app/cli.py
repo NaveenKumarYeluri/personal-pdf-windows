@@ -13,12 +13,15 @@ from app.core.document_ops import (
     add_page_margins,
     apply_bates_numbering,
     apply_watermark,
+    audit_image_dpis,
     audit_pdf_fonts,
+    audit_pdf_outline,
     auto_generate_toc,
     burst_pdf_pages,
     compare_pdfs,
     compute_document_stats,
     compute_keyword_counts,
+    compute_pdf_fingerprint,
     convert_pdf_grayscale,
     crop_pages,
     detect_blank_pages,
@@ -26,6 +29,7 @@ from app.core.document_ops import (
     export_annotations_summary,
     export_images_zip,
     export_page_image,
+    export_page_range_text,
     export_text_markdown,
     export_toc_json,
     export_toc_markdown,
@@ -60,6 +64,7 @@ from app.core.document_ops import (
     unlock_pdf,
     update_metadata,
     verify_pdf_integrity,
+    verify_redactions_absent,
     write_bytes_atomic,
 )
 from app.core.pdf_engine import PDFDocumentEngine
@@ -314,6 +319,30 @@ def build_parser() -> argparse.ArgumentParser:
     p_sto = sub.add_parser("strip-toc", help="Clear bookmarks/outline tree")
     p_sto.add_argument("pdf")
     p_sto.add_argument("out_pdf")
+
+    p_fng = sub.add_parser("fingerprint", help="Compute SHA-256 fingerprint, size, and PDF version")
+    p_fng.add_argument("pdf")
+    p_fng.add_argument("--json", action="store_true")
+
+    p_vrd = sub.add_parser("verify-redact", help="Verify pattern(s) no longer appear in text or metadata")
+    p_vrd.add_argument("pdf")
+    p_vrd.add_argument("patterns", nargs="+")
+    p_vrd.add_argument("--regex", action="store_true")
+    p_vrd.add_argument("--case", action="store_true")
+    p_vrd.add_argument("--json", action="store_true")
+
+    p_aol = sub.add_parser("audit-outline", help="Audit outline count, depth, and validity")
+    p_aol.add_argument("pdf")
+    p_aol.add_argument("--json", action="store_true")
+
+    p_idp = sub.add_parser("image-dpis", help="Calculate effective rendered DPI of placed images")
+    p_idp.add_argument("pdf")
+    p_idp.add_argument("--json", action="store_true")
+
+    p_rtx = sub.add_parser("range-text", help="Extract healed text for 1-based page ranges")
+    p_rtx.add_argument("pdf")
+    p_rtx.add_argument("ranges")
+    p_rtx.add_argument("out_txt", nargs="?")
 
     return parser
 
@@ -650,6 +679,36 @@ def main(argv: list[str] | None = None) -> int:
         out, removed = strip_pdf_outline(_read_bytes(args.pdf))
         write_bytes_atomic(args.out_pdf, out)
         print(f"Removed {removed} bookmark(s)")
+        return 0
+
+    if cmd == "fingerprint":
+        fp = compute_pdf_fingerprint(_read_bytes(args.pdf))
+        print(json.dumps(fp, indent=2) if args.json else f"{fp['sha256_short']} PDF-{fp['version']} ({fp['bytes']} B)")
+        return 0
+
+    if cmd == "verify-redact":
+        rep = verify_redactions_absent(
+            _read_bytes(args.pdf), args.patterns, is_regex=args.regex, case_sensitive=args.case
+        )
+        print(json.dumps(rep, indent=2) if args.json else f"clean={rep['clean']} leaks={len(rep['leaks'])}")
+        return 0
+
+    if cmd == "audit-outline":
+        rep = audit_pdf_outline(_read_bytes(args.pdf))
+        print(json.dumps(rep, indent=2) if args.json else f"count={rep['count']} depth={rep['max_depth']} healthy={rep['healthy']}")
+        return 0
+
+    if cmd == "image-dpis":
+        items = audit_image_dpis(_read_bytes(args.pdf))
+        print(json.dumps(items, indent=2) if args.json else f"{len(items)} image placement(s)")
+        return 0
+
+    if cmd == "range-text":
+        txt = export_page_range_text(_read_bytes(args.pdf), args.ranges)
+        if args.out_txt:
+            write_bytes_atomic(args.out_txt, txt.encode("utf-8"))
+        else:
+            print(txt)
         return 0
 
     return 1

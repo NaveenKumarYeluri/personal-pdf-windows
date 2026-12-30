@@ -7,17 +7,21 @@ from typing import Callable
 
 from app.core.document_ops import (
     add_page_margins,
+    audit_image_dpis,
     audit_pdf_fonts,
+    audit_pdf_outline,
     auto_generate_toc,
     burst_pdf_pages,
     compare_pdfs,
     compute_document_stats,
     compute_keyword_counts,
+    compute_pdf_fingerprint,
     convert_pdf_grayscale,
     detect_blank_pages,
     detect_image_only_pages,
     export_annotations_summary,
     export_images_zip,
+    export_page_range_text,
     export_text_markdown,
     export_toc_json,
     export_toc_markdown,
@@ -45,6 +49,7 @@ from app.core.document_ops import (
     strip_pdf_metadata,
     strip_pdf_outline,
     verify_pdf_integrity,
+    verify_redactions_absent,
     write_bytes_atomic,
 )
 from app.core.pdf_engine import PDFDocumentEngine
@@ -334,6 +339,39 @@ def _tool_strip_toc(args: dict) -> dict:
     out, removed = strip_pdf_outline(_read_pdf(str(args["pdf"])))
     write_bytes_atomic(str(args["out_pdf"]), out)
     return {"out_pdf": str(args["out_pdf"]), "removed": removed}
+
+
+def _tool_fingerprint(args: dict) -> dict:
+    return compute_pdf_fingerprint(_read_pdf(str(args["pdf"])))
+
+
+def _tool_verify_redact(args: dict) -> dict:
+    raw_patterns = args.get("patterns")
+    if isinstance(raw_patterns, str):
+        patterns = [raw_patterns]
+    elif isinstance(raw_patterns, list):
+        patterns = [str(p) for p in raw_patterns if isinstance(p, str) and p]
+    else:
+        raise ValueError("Argument 'patterns' must be a list of strings.")
+    return verify_redactions_absent(
+        _read_pdf(str(args["pdf"])),
+        patterns,
+        is_regex=bool(args.get("is_regex", False)),
+        case_sensitive=bool(args.get("case_sensitive", False)),
+    )
+
+
+def _tool_audit_outline(args: dict) -> dict:
+    return audit_pdf_outline(_read_pdf(str(args["pdf"])))
+
+
+def _tool_image_dpis(args: dict) -> dict:
+    items = audit_image_dpis(_read_pdf(str(args["pdf"])))
+    return {"count": len(items), "images": items}
+
+
+def _tool_range_text(args: dict) -> dict:
+    return {"text": export_page_range_text(_read_pdf(str(args["pdf"])), str(args["ranges"]))}
 
 
 TOOL_REGISTRY: dict[str, ToolSpec] = {
@@ -752,6 +790,61 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
                 "required": ["pdf", "out_pdf"],
             },
             handler=_tool_strip_toc,
+        ),
+        ToolSpec(
+            name="pdf_fingerprint",
+            description="Compute SHA-256 hash, byte size, PDF version, page count, and trailer /ID presence.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_fingerprint,
+        ),
+        ToolSpec(
+            name="pdf_verify_redact",
+            description="Verify sensitive strings or regex patterns no longer appear in text or metadata.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "pdf": {"type": "string"},
+                    "patterns": {"type": "array"},
+                    "is_regex": {"type": "boolean"},
+                    "case_sensitive": {"type": "boolean"},
+                },
+                "required": ["pdf", "patterns"],
+            },
+            handler=_tool_verify_redact,
+        ),
+        ToolSpec(
+            name="pdf_audit_outline",
+            description="Check outline bookmark count, max depth, empty titles, and invalid page targets.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_audit_outline,
+        ),
+        ToolSpec(
+            name="pdf_image_dpis",
+            description="Calculate effective rendered DPI of placed images across all pages.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_image_dpis,
+        ),
+        ToolSpec(
+            name="pdf_range_text",
+            description="Extract healed reading-order text for a 1-based page range string.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}, "ranges": {"type": "string"}},
+                "required": ["pdf", "ranges"],
+            },
+            handler=_tool_range_text,
         ),
     )
 }

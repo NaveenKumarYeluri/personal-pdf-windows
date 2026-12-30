@@ -3645,3 +3645,37 @@ def test_mcp_server_lists_empty_resources_and_prompts():
     assert r_res is not None and r_res["result"] == {"resources": []}
     r_prm = handle_request({"jsonrpc": "2.0", "id": 11, "method": "prompts/list"})
     assert r_prm is not None and r_prm["result"] == {"prompts": []}
+
+
+def test_m15_automation_and_cli_subcommands(tmp_path, capsys):
+    import json
+    from app.cli import main as cli_main
+    from app.core.automation import execute_tool, list_tools
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    pdf_a = tmp_path / "m15.pdf"
+    pdf_a.write_bytes(create_sample_pdf_bytes())
+
+    names = {t["name"] for t in list_tools()}
+    assert {
+        "pdf_fingerprint",
+        "pdf_verify_redact",
+        "pdf_audit_outline",
+        "pdf_image_dpis",
+        "pdf_range_text",
+    } <= names
+
+    assert len(execute_tool("pdf_fingerprint", {"pdf": str(pdf_a)})["sha256"]) == 64
+    assert execute_tool("pdf_verify_redact", {"pdf": str(pdf_a), "patterns": ["ZZZ_ABSENT"]})["clean"] is True
+    assert execute_tool("pdf_audit_outline", {"pdf": str(pdf_a)})["healthy"] is True
+
+    assert cli_main(["fingerprint", str(pdf_a), "--json"]) == 0
+    assert "sha256" in json.loads(capsys.readouterr().out)
+    assert cli_main(["verify-redact", str(pdf_a), "ZZZ_ABSENT", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["clean"] is True
+    assert cli_main(["audit-outline", str(pdf_a), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["healthy"] is True
+    assert cli_main(["image-dpis", str(pdf_a), "--json"]) == 0
+    assert isinstance(json.loads(capsys.readouterr().out), list)
+    assert cli_main(["range-text", str(pdf_a), "1"]) == 0
+    assert capsys.readouterr().out is not None
