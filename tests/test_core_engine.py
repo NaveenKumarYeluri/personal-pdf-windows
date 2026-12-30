@@ -3757,3 +3757,14 @@ def test_rotate_pages_by_range_rotates_only_selected_pages():
         d.close()
     with pytest.raises(ValueError, match="multiple of 90"):
         rotate_pages_by_range(create_sample_pdf_bytes(), "1", 45)
+
+
+def test_summarize_pdf_quick_single_open_report():
+    from app.core.document_ops import summarize_pdf_quick, update_metadata
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = update_metadata(create_sample_pdf_bytes(), {"title": "Quick", "author": "Bob"})
+    s = summarize_pdf_quick(raw)
+    assert s["page_count"] == 2
+    assert s["title"] == "Quick" and s["author"] == "Bob"
+    assert s["is_encrypted"] is False and s["bytes"] == len(raw)

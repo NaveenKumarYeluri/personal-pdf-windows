@@ -3402,3 +3402,33 @@ def rotate_pages_by_range(pdf_bytes: bytes, range_str: str, degrees: int = 90) -
         target_set.update(range(s - 1, e))
     ops = [PageOp(original_index=i, rotation_delta=(degrees if i in target_set else 0)) for i in range(total)]
     return organize_pages(bytes(pdf_bytes), ops)
+
+
+def summarize_pdf_quick(pdf_bytes: bytes) -> dict:
+    """Single-open lightweight summary (pages, version, encrypted, size, metadata, counts)."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    raw = bytes(pdf_bytes)
+    doc = pymupdf.open(stream=raw, filetype="pdf")
+    try:
+        meta = doc.metadata or {}
+        annot_count = 0
+        image_xrefs: set[int] = set()
+        for page in doc:
+            annot_count += len(list(page.annots() or []))
+            for info in page.get_images(full=False) or []:
+                if info and int(info[0]) > 0:
+                    image_xrefs.add(int(info[0]))
+        return {
+            "page_count": len(doc),
+            "version": get_pdf_version(raw),
+            "bytes": len(raw),
+            "is_encrypted": bool(doc.is_encrypted),
+            "title": str(meta.get("title") or ""),
+            "author": str(meta.get("author") or ""),
+            "has_toc": bool(doc.get_toc(simple=True)),
+            "annot_count": annot_count,
+            "image_count": len(image_xrefs),
+        }
+    finally:
+        doc.close()
