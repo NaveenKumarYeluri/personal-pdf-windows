@@ -207,3 +207,26 @@ Do **not** re-implement these PdfCraft capabilities; they already exist in Perso
   Add `CornerStampDialog` (`{page}`/`{total}` tokens, position, size, color) and `Remove Blank Pages` action in Command Palette.
 - [x] **MS-070** **Expand CLI & Automation Registry (`grayscale`, `reverse`, `flatten`, `remove-blanks`, `stamp`, `images-zip`)** (`cfa79e1`) — `app/core/automation.py`, `app/cli.py`
   Expose M12 operations in headless CLI (`--json`) and the shared MCP automation tool table.
+
+## M13 — Page Label Rules, Margins, Markdown Export, Integrity & Metadata Scrub
+
+- [ ] **MS-071** **Read Raw Page Label Rules (`get_page_label_rules`)** — `app/core/document_ops.py`
+  Return raw `/PageLabels` rule dicts (`[{startpage, style, prefix, firstpagenum}]`) so editors preserve prior ranges.
+- [ ] **MS-072** **Export PDF Text as Markdown (`export_text_markdown`)** — `app/core/document_ops.py`
+  Export healed document text grouped into `## Page <label>` Markdown sections.
+- [ ] **MS-073** **Add Page Padding Margins (`add_page_margins`)** — `app/core/document_ops.py`
+  Add white padding margins around vector pages using `show_pdf_page` without rasterizing.
+- [ ] **MS-074** **Strip Metadata & XMP Stream (`strip_pdf_metadata`)** — `app/core/document_ops.py`
+  Clear classic Info dictionary fields and XML/XMP metadata stream with garbage-collected rewrite.
+- [ ] **MS-075** **Text Annotations JSON Import (`import_text_annotations_json`)** — `app/core/document_ops.py`
+  Re-import sticky-note (`Text`) annotations from JSON records produced by `export_annotations_summary`.
+- [ ] **MS-076** **Verify PDF Integrity (`verify_pdf_integrity`)** — `app/core/document_ops.py`
+  Validate catalog, page tree loading, and xref count into a structured `{ok, page_count, errors}` report.
+- [ ] **MS-077** **Extract Pages Dialog (`ExtractPagesDialog`)** — `app/ui/dialogs.py`, `app/ui/main_window.py`
+  Enter page ranges (e.g. `1-3, 5`), preview page count, and open extracted subset in a new tab.
+- [ ] **MS-078** **Add Page Margins Dialog (`AddMarginsDialog`)** — `app/ui/dialogs.py`, `app/ui/main_window.py`
+  Add white padding margins (pt) around pages via Command Palette.
+- [ ] **MS-079** **Verify Integrity & Strip Metadata UI Actions** — `app/ui/main_window.py`
+  Wire `Verify PDF Integrity` and `Strip Metadata & XMP` actions into the Command Palette.
+- [ ] **MS-080** **Expand CLI & Automation Registry (`verify`, `margins`, `strip-meta`, `export-md`, `label-rules`)** — `app/core/automation.py`, `app/cli.py`
+  Expose M13 operations in headless CLI (`--json`) and the shared MCP automation tool table.
