@@ -8353,3 +8353,24 @@ def test_main_window_range_rotate_delete_and_links_export(qtbot, tmp_path, monke
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_kw: (str(out_csv), "CSV Files (*.csv)"))
     win.export_links_report_action()
     assert out_csv.exists() and "https://example.net" in out_csv.read_text(encoding="utf-8")
+
+
+def test_main_window_export_metadata_json_and_tables_csv(qtbot, tmp_path, monkeypatch):
+    import json
+    from app.core.document_ops import update_metadata
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.main_window import MainWindow, QFileDialog
+
+    raw = update_metadata(create_sample_pdf_bytes(), {"title": "MetaExport"})
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.open_pdf_bytes(raw, "meta.pdf")
+
+    out_json = tmp_path / "m.json"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_kw: (str(out_json), "JSON Files (*.json)"))
+    win.export_metadata_json_action()
+    assert json.loads(out_json.read_text(encoding="utf-8"))["title"] == "MetaExport"
+
+    # No tables in sample PDF -> reports status cleanly without crashing
+    win.export_tables_csv_action()
+    assert "No tables" in win.status_bar.currentMessage()

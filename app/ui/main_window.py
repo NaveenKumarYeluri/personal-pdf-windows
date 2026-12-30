@@ -3325,6 +3325,8 @@ class MainWindow(QMainWindow):
             ("Rotate Page Range...", "Pages", self.rotate_page_range_action),
             ("Delete Page Range...", "Pages", self.delete_page_range_action),
             ("Export Links Report...", "Export", self.export_links_report_action),
+            ("Export Metadata (JSON)...", "Export", self.export_metadata_json_action),
+            ("Export Tables (CSV)...", "Export", self.export_tables_csv_action),
             ("Run Local OCR (Tesseract)", "OCR", self.run_local_ocr),
             ("Calibrated Measurements...", "Tools", self.open_measurements_dialog),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
@@ -3791,6 +3793,46 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Export Links Report", f"Could not save report:\n{err}")
             return
         self.status_bar.showMessage(f"Exported links report to {path}")
+
+    def export_metadata_json_action(self) -> None:
+        from app.core.document_ops import export_metadata_json
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Export Metadata", "Please open a PDF document first.")
+            return
+        stem = self._document_stem(tab.engine.name)
+        path, _ = QFileDialog.getSaveFileName(self, "Export Metadata JSON", f"{stem}_metadata.json", "JSON Files (*.json)")
+        if not path:
+            return
+        try:
+            write_bytes_atomic(path, export_metadata_json(tab.engine.build_final_pdf_bytes()).encode("utf-8"))
+        except OSError as err:
+            QMessageBox.warning(self, "Export Metadata", f"Could not save JSON:\n{err}")
+            return
+        self.status_bar.showMessage(f"Exported metadata JSON to {path}")
+
+    def export_tables_csv_action(self) -> None:
+        from app.core.document_ops import export_page_tables_csv
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Export Tables", "Please open a PDF document first.")
+            return
+        csv_txt, tbl_cnt = export_page_tables_csv(tab.engine.build_final_pdf_bytes())
+        if tbl_cnt == 0:
+            self.status_bar.showMessage("No tables detected")
+            return
+        stem = self._document_stem(tab.engine.name)
+        path, _ = QFileDialog.getSaveFileName(self, "Export Tables CSV", f"{stem}_tables.csv", "CSV Files (*.csv)")
+        if not path:
+            return
+        try:
+            write_bytes_atomic(path, csv_txt.encode("utf-8"))
+        except OSError as err:
+            QMessageBox.warning(self, "Export Tables", f"Could not save CSV:\n{err}")
+            return
+        self.status_bar.showMessage(f"Exported {tbl_cnt} table(s) to {path}")
 
     def run_local_ocr(self) -> None:
         tab = self.current_tab()
