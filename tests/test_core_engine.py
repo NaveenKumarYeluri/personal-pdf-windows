@@ -3636,3 +3636,12 @@ def test_list_text_annotations_filters_non_text_annots():
     notes = list_text_annotations(raw)
     assert len(notes) == 1
     assert notes[0]["author"] == "Alice" and notes[0]["content"] == "Sticky text"
+
+
+def test_mcp_server_lists_empty_resources_and_prompts():
+    from app.mcp_server import handle_request
+
+    r_res = handle_request({"jsonrpc": "2.0", "id": 10, "method": "resources/list"})
+    assert r_res is not None and r_res["result"] == {"resources": []}
+    r_prm = handle_request({"jsonrpc": "2.0", "id": 11, "method": "prompts/list"})
+    assert r_prm is not None and r_prm["result"] == {"prompts": []}

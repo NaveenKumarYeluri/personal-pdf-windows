@@ -50,6 +50,10 @@ def handle_request(message: dict) -> dict | None:
         return _ok(req_id, {})
     if method == "tools/list":
         return _ok(req_id, {"tools": list_tools()})
+    if method == "resources/list":
+        return _ok(req_id, {"resources": []})
+    if method == "prompts/list":
+        return _ok(req_id, {"prompts": []})
     if method == "tools/call":
         tool_name = params.get("name")
         arguments = params.get("arguments")
