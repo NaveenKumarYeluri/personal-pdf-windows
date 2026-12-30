@@ -2672,10 +2672,12 @@ def burst_pdf_pages(pdf_bytes: bytes, base_name: str = "document") -> list[tuple
 
 
 def convert_pdf_grayscale(pdf_bytes: bytes, *, dpi: int = 150) -> bytes:
-    """Render every page to grayscale and assemble a compact grayscale PDF preserving page sizes."""
+    """Render every page to grayscale and assemble a compact grayscale PDF preserving page sizes and metadata."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
     if isinstance(dpi, bool) or not isinstance(dpi, int) or dpi < 36 or dpi > 600:
         raise ValueError("Grayscale export DPI must be an integer between 36 and 600.")
-    src = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    src = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     out = pymupdf.open()
     try:
         for page in src:
@@ -2683,6 +2685,8 @@ def convert_pdf_grayscale(pdf_bytes: bytes, *, dpi: int = 150) -> bytes:
             pix = page.get_pixmap(dpi=dpi, colorspace=pymupdf.csGRAY, alpha=False)
             np = out.new_page(width=r.width, height=r.height)
             np.insert_image(np.rect, stream=pix.tobytes("png"))
+        if src.metadata:
+            out.set_metadata(dict(src.metadata))
         return out.tobytes(deflate=True, garbage=3)
     finally:
         out.close()
@@ -2733,12 +2737,20 @@ def duplicate_pdf_pages(pdf_bytes: bytes, page_indices: list[int], *, copies: in
     """Duplicate selected 0-based page indices in-place by `copies` extra copies."""
     if isinstance(copies, bool) or not isinstance(copies, int) or copies < 1 or copies > 50:
         raise ValueError("copies must be an integer between 1 and 50.")
-    dup_set = {i for i in page_indices if not isinstance(i, bool) and isinstance(i, int)}
+    if not isinstance(page_indices, (list, tuple)):
+        raise ValueError("page_indices must be a list or tuple of page indices.")
+    if not page_indices:
+        return pdf_bytes
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     try:
         total = len(doc)
     finally:
         doc.close()
+    dup_set: set[int] = set()
+    for idx in page_indices:
+        if isinstance(idx, bool) or not isinstance(idx, int) or not (0 <= idx < total):
+            raise ValueError(f"Page index {idx!r} out of range (0..{total - 1}).")
+        dup_set.add(idx)
     ops: list[PageOp] = []
     for i in range(total):
         ops.append(PageOp(original_index=i))
