@@ -12,6 +12,7 @@ from app.core.document_ops import (
     burst_pdf_pages,
     compare_pdfs,
     compute_document_stats,
+    compute_keyword_counts,
     convert_pdf_grayscale,
     detect_blank_pages,
     detect_image_only_pages,
@@ -21,8 +22,10 @@ from app.core.document_ops import (
     export_toc_json,
     export_toc_markdown,
     extract_clean_text,
+    find_pages_matching,
     flatten_pdf_all,
     get_metadata,
+    get_page_dimensions_report,
     get_page_label_rules,
     inspect_digital_signatures,
     inspect_security,
@@ -37,7 +40,10 @@ from app.core.document_ops import (
     sanitize_pdf,
     search_and_redact_pdf,
     stamp_pages_text,
+    strip_pdf_annotations,
+    strip_pdf_links,
     strip_pdf_metadata,
+    strip_pdf_outline,
     verify_pdf_integrity,
     write_bytes_atomic,
 )
@@ -287,6 +293,47 @@ def _tool_export_md(args: dict) -> dict:
 def _tool_label_rules(args: dict) -> dict:
     rules = get_page_label_rules(_read_pdf(str(args["pdf"])))
     return {"count": len(rules), "rules": rules}
+
+
+def _tool_page_info(args: dict) -> dict:
+    pages = get_page_dimensions_report(_read_pdf(str(args["pdf"])))
+    return {"count": len(pages), "pages": pages}
+
+
+def _tool_keywords(args: dict) -> dict:
+    top_n = _require_int_arg(args, "top_n", 20)
+    rows = compute_keyword_counts(_read_pdf(str(args["pdf"])), top_n=top_n)
+    return {"count": len(rows), "keywords": rows}
+
+
+def _tool_find_pages(args: dict) -> dict:
+    idxs = find_pages_matching(
+        _read_pdf(str(args["pdf"])),
+        str(args["pattern"]),
+        is_regex=bool(args.get("is_regex", False)),
+        case_sensitive=bool(args.get("case_sensitive", False)),
+    )
+    return {"count": len(idxs), "pages": [i + 1 for i in idxs]}
+
+
+def _tool_strip_links(args: dict) -> dict:
+    out, removed = strip_pdf_links(
+        _read_pdf(str(args["pdf"])), external_only=bool(args.get("external_only", True))
+    )
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "removed": removed}
+
+
+def _tool_strip_annots(args: dict) -> dict:
+    out, removed = strip_pdf_annotations(_read_pdf(str(args["pdf"])))
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "removed": removed}
+
+
+def _tool_strip_toc(args: dict) -> dict:
+    out, removed = strip_pdf_outline(_read_pdf(str(args["pdf"])))
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "removed": removed}
 
 
 TOOL_REGISTRY: dict[str, ToolSpec] = {
@@ -636,6 +683,75 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
                 "required": ["pdf"],
             },
             handler=_tool_label_rules,
+        ),
+        ToolSpec(
+            name="pdf_page_info",
+            description="Return per-page dimensions (pt, in, mm), orientation, rotation, and label.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_page_info,
+        ),
+        ToolSpec(
+            name="pdf_keywords",
+            description="Compute top frequent words across healed PDF text.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}, "top_n": {"type": "integer"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_keywords,
+        ),
+        ToolSpec(
+            name="pdf_find_pages",
+            description="Return 1-based page numbers whose text matches pattern or regex.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "pdf": {"type": "string"},
+                    "pattern": {"type": "string"},
+                    "is_regex": {"type": "boolean"},
+                    "case_sensitive": {"type": "boolean"},
+                },
+                "required": ["pdf", "pattern"],
+            },
+            handler=_tool_find_pages,
+        ),
+        ToolSpec(
+            name="pdf_strip_links",
+            description="Remove external URI links (or all links) across every page.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "pdf": {"type": "string"},
+                    "out_pdf": {"type": "string"},
+                    "external_only": {"type": "boolean"},
+                },
+                "required": ["pdf", "out_pdf"],
+            },
+            handler=_tool_strip_links,
+        ),
+        ToolSpec(
+            name="pdf_strip_annots",
+            description="Remove all non-widget PDF annotations.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}, "out_pdf": {"type": "string"}},
+                "required": ["pdf", "out_pdf"],
+            },
+            handler=_tool_strip_annots,
+        ),
+        ToolSpec(
+            name="pdf_strip_toc",
+            description="Clear the PDF bookmarks/outline tree.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}, "out_pdf": {"type": "string"}},
+                "required": ["pdf", "out_pdf"],
+            },
+            handler=_tool_strip_toc,
         ),
     )
 }

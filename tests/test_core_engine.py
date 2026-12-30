@@ -3483,3 +3483,38 @@ def test_split_pdf_by_keyword_partitions_pages():
     finally:
         do.close()
         dm.close()
+
+
+def test_m14_automation_and_cli_subcommands(tmp_path, capsys):
+    import json
+    from app.cli import main as cli_main
+    from app.core.automation import execute_tool, list_tools
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    pdf_a = tmp_path / "m14.pdf"
+    pdf_a.write_bytes(create_sample_pdf_bytes())
+    out_slk = tmp_path / "slk.pdf"
+    out_san = tmp_path / "san.pdf"
+    out_sto = tmp_path / "sto.pdf"
+
+    names = {t["name"] for t in list_tools()}
+    assert {
+        "pdf_page_info",
+        "pdf_keywords",
+        "pdf_find_pages",
+        "pdf_strip_links",
+        "pdf_strip_annots",
+        "pdf_strip_toc",
+    } <= names
+
+    assert execute_tool("pdf_page_info", {"pdf": str(pdf_a)})["count"] == 2
+    assert cli_main(["page-info", str(pdf_a), "--json"]) == 0
+    assert len(json.loads(capsys.readouterr().out)) == 2
+    assert cli_main(["keywords", str(pdf_a), "--json"]) == 0
+    assert isinstance(json.loads(capsys.readouterr().out), list)
+    assert cli_main(["find-pages", str(pdf_a), "Page", "--json"]) == 0
+    assert isinstance(json.loads(capsys.readouterr().out), list)
+    assert cli_main(["strip-links", str(pdf_a), str(out_slk)]) == 0
+    assert cli_main(["strip-annots", str(pdf_a), str(out_san)]) == 0
+    assert cli_main(["strip-toc", str(pdf_a), str(out_sto)]) == 0
+    assert all(p.exists() and p.stat().st_size > 0 for p in (out_slk, out_san, out_sto))

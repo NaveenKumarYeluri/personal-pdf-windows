@@ -18,6 +18,7 @@ from app.core.document_ops import (
     burst_pdf_pages,
     compare_pdfs,
     compute_document_stats,
+    compute_keyword_counts,
     convert_pdf_grayscale,
     crop_pages,
     detect_blank_pages,
@@ -29,8 +30,10 @@ from app.core.document_ops import (
     export_toc_json,
     export_toc_markdown,
     extract_clean_text,
+    find_pages_matching,
     flatten_pdf_all,
     get_metadata,
+    get_page_dimensions_report,
     get_page_label_rules,
     impose_pages,
     inspect_digital_signatures,
@@ -50,7 +53,10 @@ from app.core.document_ops import (
     search_and_redact_pdf,
     split_pdf_by_ranges,
     stamp_pages_text,
+    strip_pdf_annotations,
+    strip_pdf_links,
     strip_pdf_metadata,
+    strip_pdf_outline,
     unlock_pdf,
     update_metadata,
     verify_pdf_integrity,
@@ -279,6 +285,35 @@ def build_parser() -> argparse.ArgumentParser:
     p_lbl = sub.add_parser("label-rules", help="Inspect raw /PageLabels rule dicts")
     p_lbl.add_argument("pdf")
     p_lbl.add_argument("--json", action="store_true")
+
+    p_pin = sub.add_parser("page-info", help="Report per-page dimensions, orientation, and rotation")
+    p_pin.add_argument("pdf")
+    p_pin.add_argument("--json", action="store_true")
+
+    p_kws = sub.add_parser("keywords", help="Compute top frequent words across PDF text")
+    p_kws.add_argument("pdf")
+    p_kws.add_argument("--top", type=int, default=20)
+    p_kws.add_argument("--json", action="store_true")
+
+    p_fpg = sub.add_parser("find-pages", help="Find 1-based page numbers matching text/regex")
+    p_fpg.add_argument("pdf")
+    p_fpg.add_argument("pattern")
+    p_fpg.add_argument("--regex", action="store_true")
+    p_fpg.add_argument("--case", action="store_true")
+    p_fpg.add_argument("--json", action="store_true")
+
+    p_slk = sub.add_parser("strip-links", help="Remove external URI links (or all links)")
+    p_slk.add_argument("pdf")
+    p_slk.add_argument("out_pdf")
+    p_slk.add_argument("--all", action="store_true")
+
+    p_san_a = sub.add_parser("strip-annots", help="Remove all non-widget PDF annotations")
+    p_san_a.add_argument("pdf")
+    p_san_a.add_argument("out_pdf")
+
+    p_sto = sub.add_parser("strip-toc", help="Clear bookmarks/outline tree")
+    p_sto.add_argument("pdf")
+    p_sto.add_argument("out_pdf")
 
     return parser
 
@@ -579,6 +614,42 @@ def main(argv: list[str] | None = None) -> int:
     if cmd == "label-rules":
         rules = get_page_label_rules(_read_bytes(args.pdf))
         print(json.dumps(rules, indent=2) if args.json else f"{len(rules)} rule(s)")
+        return 0
+
+    if cmd == "page-info":
+        pages = get_page_dimensions_report(_read_bytes(args.pdf))
+        print(json.dumps(pages, indent=2) if args.json else f"{len(pages)} page(s)")
+        return 0
+
+    if cmd == "keywords":
+        rows = compute_keyword_counts(_read_bytes(args.pdf), top_n=args.top)
+        print(json.dumps(rows, indent=2) if args.json else f"{len(rows)} keyword(s)")
+        return 0
+
+    if cmd == "find-pages":
+        idxs = find_pages_matching(
+            _read_bytes(args.pdf), args.pattern, is_regex=args.regex, case_sensitive=args.case
+        )
+        one_based = [i + 1 for i in idxs]
+        print(json.dumps(one_based) if args.json else f"Matching pages: {one_based}")
+        return 0
+
+    if cmd == "strip-links":
+        out, removed = strip_pdf_links(_read_bytes(args.pdf), external_only=not args.all)
+        write_bytes_atomic(args.out_pdf, out)
+        print(f"Removed {removed} link(s)")
+        return 0
+
+    if cmd == "strip-annots":
+        out, removed = strip_pdf_annotations(_read_bytes(args.pdf))
+        write_bytes_atomic(args.out_pdf, out)
+        print(f"Removed {removed} annotation(s)")
+        return 0
+
+    if cmd == "strip-toc":
+        out, removed = strip_pdf_outline(_read_bytes(args.pdf))
+        write_bytes_atomic(args.out_pdf, out)
+        print(f"Removed {removed} bookmark(s)")
         return 0
 
     return 1
