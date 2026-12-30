@@ -3169,3 +3169,29 @@ def compute_pdf_fingerprint(pdf_bytes: bytes) -> dict:
         "page_count": page_count,
         "has_trailer_id": has_id,
     }
+
+
+def verify_redactions_absent(
+    pdf_bytes: bytes,
+    patterns: list[str],
+    *,
+    is_regex: bool = False,
+    case_sensitive: bool = False,
+) -> dict:
+    """Verify none of the sensitive strings/regex patterns remain in text or classic metadata."""
+    if not isinstance(patterns, (list, tuple)) or not patterns:
+        raise ValueError("Provide a non-empty list of patterns to verify.")
+    flags = 0 if case_sensitive else re.IGNORECASE
+    full_text = extract_clean_text(pdf_bytes)
+    meta = get_metadata(pdf_bytes)
+    meta_blob = " ".join(str(v or "") for k, v in meta.items() if k != "pageCount")
+    leaks: list[dict] = []
+    for pat in patterns:
+        if not isinstance(pat, str) or not pat:
+            continue
+        compiled = re.compile(pat if is_regex else re.escape(pat), flags)
+        text_hits = len(compiled.findall(full_text))
+        meta_hits = len(compiled.findall(meta_blob))
+        if text_hits or meta_hits:
+            leaks.append({"pattern": pat, "text_hits": text_hits, "metadata_hits": meta_hits})
+    return {"clean": len(leaks) == 0, "leaks": leaks}

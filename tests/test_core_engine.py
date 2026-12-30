@@ -3551,3 +3551,23 @@ def test_compute_pdf_fingerprint_reports_sha_and_version():
     assert fp["bytes"] == len(raw)
     assert fp["page_count"] == 2
     assert isinstance(fp["version"], str) and fp["version"]
+
+
+def test_verify_redactions_absent_detects_leaks_and_passes():
+    import pymupdf
+    from app.core.document_ops import search_and_redact_pdf, verify_redactions_absent
+
+    d = pymupdf.open()
+    try:
+        d.new_page().insert_text((50, 60), "SSN 123-45-6789 public text")
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    before = verify_redactions_absent(raw, [r"\b\d{3}-\d{2}-\d{4}\b"], is_regex=True)
+    assert before["clean"] is False and before["leaks"][0]["text_hits"] == 1
+
+    redacted, hits = search_and_redact_pdf(raw, r"\b\d{3}-\d{2}-\d{4}\b", is_regex=True)
+    assert hits == 1
+    after = verify_redactions_absent(redacted, [r"\b\d{3}-\d{2}-\d{4}\b"], is_regex=True)
+    assert after["clean"] is True and after["leaks"] == []
