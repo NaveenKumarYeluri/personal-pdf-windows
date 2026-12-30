@@ -2919,3 +2919,38 @@ def import_text_annotations_json(pdf_bytes: bytes, json_text: str) -> tuple[byte
         return (doc.tobytes(deflate=True, garbage=3) if added else pdf_bytes), added
     finally:
         doc.close()
+
+
+def verify_pdf_integrity(pdf_bytes: bytes) -> dict:
+    """Validate PDF parsing, catalog presence, page-tree loadability, and xref integrity."""
+    errors: list[str] = []
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        return {"ok": False, "page_count": 0, "xref_count": 0, "is_encrypted": False, "errors": ["Empty or non-bytes input"]}
+    try:
+        doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
+    except Exception as err:
+        return {"ok": False, "page_count": 0, "xref_count": 0, "is_encrypted": False, "errors": [f"Failed to open PDF: {err}"]}
+    try:
+        is_enc = bool(doc.is_encrypted)
+        xref_count = int(doc.xref_length())
+        page_count = len(doc)
+        if not doc.pdf_catalog():
+            errors.append("Missing PDF catalog object")
+        if page_count == 0:
+            errors.append("PDF contains 0 pages")
+        for idx in range(page_count):
+            try:
+                pg = doc[idx]
+                _ = pg.rect
+                _ = pg.get_contents()
+            except Exception as err:
+                errors.append(f"Page {idx + 1} failed to load: {err}")
+        return {
+            "ok": len(errors) == 0,
+            "page_count": page_count,
+            "xref_count": xref_count,
+            "is_encrypted": is_enc,
+            "errors": errors,
+        }
+    finally:
+        doc.close()

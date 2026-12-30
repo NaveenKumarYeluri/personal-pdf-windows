@@ -3262,3 +3262,14 @@ def test_import_text_annotations_json_roundtrip():
     assert added == 1
     exported = json.loads(str(export_annotations_summary(updated, fmt="json")))
     assert len(exported) == 1 and exported[0]["content"] == "Check totals" and exported[0]["author"] == "QA"
+
+
+def test_verify_pdf_integrity_valid_and_corrupt():
+    from app.core.document_ops import verify_pdf_integrity
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    ok_rep = verify_pdf_integrity(create_sample_pdf_bytes())
+    assert ok_rep["ok"] is True and ok_rep["page_count"] == 2 and ok_rep["errors"] == []
+
+    bad_rep = verify_pdf_integrity(b"not-a-pdf")
+    assert bad_rep["ok"] is False and bad_rep["errors"]
