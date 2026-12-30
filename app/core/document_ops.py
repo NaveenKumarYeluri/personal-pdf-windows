@@ -3012,3 +3012,20 @@ def get_page_dimensions_report(pdf_bytes: bytes) -> list[dict]:
         return report
     finally:
         doc.close()
+
+
+def strip_pdf_links(pdf_bytes: bytes, *, external_only: bool = True) -> tuple[bytes, int]:
+    """Remove external URI links (or all links) across every page of pdf_bytes."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        removed = 0
+        for page in doc:
+            for lk in list(page.get_links() or []):
+                kind_code = int(lk.get("kind", pymupdf.LINK_NONE))
+                if external_only and kind_code != pymupdf.LINK_URI:
+                    continue
+                page.delete_link(lk)
+                removed += 1
+        return (doc.tobytes(deflate=True, garbage=3) if removed else pdf_bytes), removed
+    finally:
+        doc.close()

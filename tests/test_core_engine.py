@@ -3368,3 +3368,18 @@ def test_get_page_dimensions_report():
     rep = get_page_dimensions_report(raw)
     assert [r["orientation"] for r in rep] == ["portrait", "landscape", "square"]
     assert rep[0]["width_in"] == 8.5 and rep[0]["height_in"] == 11.0
+
+
+def test_strip_pdf_links_external_and_all():
+    from app.core.document_ops import add_link, list_links, strip_pdf_links
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = add_link(create_sample_pdf_bytes(), 0, (10, 10, 80, 30), uri="https://example.com")
+    raw = add_link(raw, 0, (10, 40, 80, 60), target_page_idx=1)
+
+    no_ext, cnt1 = strip_pdf_links(raw, external_only=True)
+    assert cnt1 == 1 and len(list_links(no_ext)) == 1
+    assert list_links(no_ext)[0]["kind"] == "goto"
+
+    no_any, cnt2 = strip_pdf_links(no_ext, external_only=False)
+    assert cnt2 == 1 and list_links(no_any) == []
