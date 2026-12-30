@@ -139,8 +139,17 @@ class StickyNote:
 
     @pos.setter
     def pos(self, value: tuple[float, float]) -> None:
-        self.x = float(value[0])
-        self.y = float(value[1])
+        import math
+
+        if not isinstance(value, (tuple, list)) or len(value) < 2:
+            raise ValueError("StickyNote pos must be a (x, y) pair of finite numbers.")
+        if isinstance(value[0], bool) or isinstance(value[1], bool):
+            raise ValueError("StickyNote pos coordinates must be finite numbers.")
+        nx, ny = float(value[0]), float(value[1])
+        if not (math.isfinite(nx) and math.isfinite(ny)):
+            raise ValueError("StickyNote pos coordinates must be finite numbers.")
+        self.x = nx
+        self.y = ny
 
 
 @dataclass
