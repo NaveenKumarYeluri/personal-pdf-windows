@@ -7994,8 +7994,9 @@ def test_preflight_dialog_displays_checks_and_exports(qtbot, tmp_path, monkeypat
     qtbot.addWidget(dlg)
     assert dlg.check_list.count() == 7
     assert "Pages: 2" in dlg.lbl_stats.text()
+    assert "SHA-256:" in dlg.lbl_stats.text()
     data = json.loads(dlg.report_text("json"))
-    assert "preflight" in data and "stats" in data
+    assert "preflight" in data and "stats" in data and "fingerprint" in data
     assert "## Checks" in dlg.report_text("markdown")
 
     out_json = tmp_path / "preflight.json"

@@ -4037,16 +4037,19 @@ class PreflightDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Document Preflight & Statistics")
         self.resize(560, 420)
-        from app.core.document_ops import compute_document_stats, run_pdf_preflight
+        from app.core.document_ops import compute_document_stats, compute_pdf_fingerprint, run_pdf_preflight
 
         self._preflight = run_pdf_preflight(pdf_bytes)
         self._stats = compute_document_stats(pdf_bytes)
+        self._fingerprint = compute_pdf_fingerprint(pdf_bytes)
 
         root = QVBoxLayout(self)
         s = self._stats
+        fp = self._fingerprint
         self.lbl_stats = QLabel(
             f"Pages: {s['page_count']} • Words: {s['words']} • Characters: {s['characters']} "
-            f"• Reading time: {s['reading_time_minutes']} min • Fonts: {s['fonts']} • Images: {s['images']}"
+            f"• Reading time: {s['reading_time_minutes']} min • Fonts: {s['fonts']} • Images: {s['images']}\n"
+            f"PDF {fp['version'] or '?'} • SHA-256: {fp['sha256_short']} • Size: {fp['bytes']} B"
         )
         self.lbl_stats.setWordWrap(True)
         root.addWidget(self.lbl_stats)
@@ -4076,16 +4079,21 @@ class PreflightDialog(QDialog):
         if fmt == "markdown":
             lines = ["# Document Preflight & Statistics", ""]
             s = self._stats
+            fp = self._fingerprint
             lines.append(
                 f"- **Pages:** {s['page_count']}  \n- **Words:** {s['words']}  \n"
-                f"- **Characters:** {s['characters']}  \n- **Reading time:** {s['reading_time_minutes']} min"
+                f"- **Characters:** {s['characters']}  \n- **Reading time:** {s['reading_time_minutes']} min  \n"
+                f"- **PDF Version:** {fp['version'] or '?'}  \n- **SHA-256:** `{fp['sha256']}`"
             )
             lines.append("")
             lines.append("## Checks")
             for ch in self._preflight["checks"]:
                 lines.append(f"- **[{ch['status'].upper()}] {ch['id']}:** {ch['message']}")
             return "\n".join(lines) + "\n"
-        return json.dumps({"preflight": self._preflight, "stats": self._stats}, indent=2)
+        return json.dumps(
+            {"fingerprint": self._fingerprint, "preflight": self._preflight, "stats": self._stats},
+            indent=2,
+        )
 
     def _export_report(self, fmt: str) -> None:
         from app.core.document_ops import write_bytes_atomic
