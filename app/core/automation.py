@@ -12,7 +12,9 @@ from app.core.document_ops import (
     audit_pdf_fonts,
     audit_pdf_outline,
     auto_generate_toc,
+    build_contact_sheet_pdf,
     burst_pdf_pages,
+    classify_page_colors,
     compare_pdfs,
     compute_document_stats,
     compute_keyword_counts,
@@ -21,6 +23,7 @@ from app.core.document_ops import (
     delete_pages_by_range,
     detect_blank_pages,
     detect_image_only_pages,
+    diff_pdf_text,
     export_annotations_summary,
     export_form_summary_csv,
     export_full_audit_report,
@@ -29,6 +32,7 @@ from app.core.document_ops import (
     export_metadata_json,
     export_page_range_text,
     export_page_tables_csv,
+    export_pages_jsonl,
     export_text_markdown,
     export_toc_html,
     export_toc_json,
@@ -39,12 +43,14 @@ from app.core.document_ops import (
     get_metadata,
     get_page_dimensions_report,
     get_page_label_rules,
+    images_to_pdf,
     inspect_digital_signatures,
     inspect_security,
     interleave_pdfs,
     list_attachments,
     list_embedded_images,
     list_links,
+    normalize_outline_hierarchy,
     normalize_page_sizes,
     optimize_pdf,
     remove_blank_pages,
@@ -460,6 +466,50 @@ def _tool_full_audit(args: dict) -> dict:
 
 def _tool_toc_html(args: dict) -> dict:
     return {"html": export_toc_html(_read_pdf(str(args["pdf"])))}
+
+
+def _tool_text_diff(args: dict) -> dict:
+    import os
+
+    pa = str(args["pdf_a"])
+    pb = str(args["pdf_b"])
+    return diff_pdf_text(
+        _read_pdf(pa), _read_pdf(pb), fromfile=os.path.basename(pa), tofile=os.path.basename(pb)
+    )
+
+
+def _tool_normalize_toc(args: dict) -> dict:
+    out, stats = normalize_outline_hierarchy(_read_pdf(str(args["pdf"])))
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "stats": stats}
+
+
+def _tool_images_to_pdf(args: dict) -> dict:
+    raw_paths = args.get("images")
+    if not isinstance(raw_paths, list) or not raw_paths:
+        raise ValueError("Argument 'images' must be a non-empty list of file paths.")
+    buffers = [_read_pdf(str(p)) for p in raw_paths]
+    preset = args.get("preset")
+    out = images_to_pdf(buffers, preset=(str(preset) if preset else None))
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "pages": len(buffers), "bytes": len(out)}
+
+
+def _tool_contact_sheet(args: dict) -> dict:
+    cols = _require_int_arg(args, "cols", 3)
+    rows = _require_int_arg(args, "rows", 3)
+    preset = str(args.get("preset") or "A4")
+    out = build_contact_sheet_pdf(_read_pdf(str(args["pdf"])), cols=cols, rows=rows, preset=preset)
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "bytes": len(out)}
+
+
+def _tool_pages_jsonl(args: dict) -> dict:
+    return {"jsonl": export_pages_jsonl(_read_pdf(str(args["pdf"])))}
+
+
+def _tool_classify_colors(args: dict) -> dict:
+    return classify_page_colors(_read_pdf(str(args["pdf"])))
 
 
 TOOL_REGISTRY: dict[str, ToolSpec] = {
@@ -1070,6 +1120,76 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
                 "required": ["pdf"],
             },
             handler=_tool_toc_html,
+        ),
+        ToolSpec(
+            name="pdf_text_diff",
+            description="Compute a unified line-by-line text diff between two PDFs.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf_a": {"type": "string"}, "pdf_b": {"type": "string"}},
+                "required": ["pdf_a", "pdf_b"],
+            },
+            handler=_tool_text_diff,
+        ),
+        ToolSpec(
+            name="pdf_normalize_toc",
+            description="Repair outline level jumps, clamp page targets, and drop blank bookmarks.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}, "out_pdf": {"type": "string"}},
+                "required": ["pdf", "out_pdf"],
+            },
+            handler=_tool_normalize_toc,
+        ),
+        ToolSpec(
+            name="pdf_images_to_pdf",
+            description="Assemble PNG/JPEG image files into a multi-page PDF.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "images": {"type": "array", "items": {"type": "string"}},
+                    "out_pdf": {"type": "string"},
+                    "preset": {"type": "string"},
+                },
+                "required": ["images", "out_pdf"],
+            },
+            handler=_tool_images_to_pdf,
+        ),
+        ToolSpec(
+            name="pdf_contact_sheet",
+            description="Generate a printable contact sheet PDF of scaled page thumbnails.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "pdf": {"type": "string"},
+                    "out_pdf": {"type": "string"},
+                    "cols": {"type": "integer"},
+                    "rows": {"type": "integer"},
+                    "preset": {"type": "string"},
+                },
+                "required": ["pdf", "out_pdf"],
+            },
+            handler=_tool_contact_sheet,
+        ),
+        ToolSpec(
+            name="pdf_pages_jsonl",
+            description="Export per-page healed text records as newline-delimited JSON (JSONL).",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_pages_jsonl,
+        ),
+        ToolSpec(
+            name="pdf_classify_colors",
+            description="Classify each page as color, grayscale, or blank via low-DPI sampling.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_classify_colors,
         ),
     )
 }

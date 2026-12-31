@@ -4455,3 +4455,87 @@ def test_classify_page_colors_color_grayscale_and_blank():
         classify_page_colors(raw, dpi=5)
     with pytest.raises(ValueError):
         classify_page_colors(raw, chroma_threshold=True)  # type: ignore[arg-type]
+
+
+
+def test_m18_automation_and_cli_subcommands(tmp_path, capsys):
+    import json
+    import pymupdf
+    from app.cli import main as cli_main
+    from app.core.automation import execute_tool, list_tools
+
+    d1 = pymupdf.open()
+    p1 = d1.new_page(width=200, height=200)
+    p1.insert_text((20, 40), "Alpha content")
+    p1.draw_rect(pymupdf.Rect(20, 60, 80, 120), color=(0.9, 0.1, 0.1), fill=(0.9, 0.1, 0.1))
+    d1.new_page(width=200, height=200)
+    d1.set_toc([[1, "  Root  ", 1]])
+    pdf_a = tmp_path / "a.pdf"
+    pdf_a.write_bytes(d1.tobytes())
+    d1.close()
+
+    d2 = pymupdf.open()
+    p2 = d2.new_page(width=200, height=200)
+    p2.insert_text((20, 40), "Beta content")
+    pdf_b = tmp_path / "b.pdf"
+    pdf_b.write_bytes(d2.tobytes())
+    d2.close()
+
+    pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 80, 60), False)
+    pix.set_rect(pix.irect, (40, 120, 200))
+    img_path = tmp_path / "img.png"
+    img_path.write_bytes(pix.tobytes("png"))
+
+    names = {t["name"] for t in list_tools()}
+    for expected in (
+        "pdf_text_diff",
+        "pdf_normalize_toc",
+        "pdf_images_to_pdf",
+        "pdf_contact_sheet",
+        "pdf_pages_jsonl",
+        "pdf_classify_colors",
+    ):
+        assert expected in names
+
+    # Automation handlers
+    assert execute_tool("pdf_text_diff", {"pdf_a": str(pdf_a), "pdf_b": str(pdf_b)})["identical"] is False
+
+    toc_auto = tmp_path / "toc_auto.pdf"
+    assert execute_tool("pdf_normalize_toc", {"pdf": str(pdf_a), "out_pdf": str(toc_auto)})["stats"]["final_count"] == 1
+
+    i2p_auto = tmp_path / "i2p_auto.pdf"
+    assert execute_tool("pdf_images_to_pdf", {"images": [str(img_path)], "out_pdf": str(i2p_auto), "preset": "A4"})["pages"] == 1
+
+    cs_auto = tmp_path / "cs_auto.pdf"
+    assert execute_tool("pdf_contact_sheet", {"pdf": str(pdf_a), "out_pdf": str(cs_auto), "cols": 2, "rows": 1})["bytes"] > 0
+
+    jl_auto = execute_tool("pdf_pages_jsonl", {"pdf": str(pdf_a)})
+    assert "Alpha content" in jl_auto["jsonl"]
+
+    cc_auto = execute_tool("pdf_classify_colors", {"pdf": str(pdf_a)})
+    assert cc_auto["color_pages"] == [1] and cc_auto["blank_pages"] == [2]
+
+    # CLI subcommands
+    assert cli_main(["text-diff", str(pdf_a), str(pdf_b), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["identical"] is False
+
+    toc_cli = tmp_path / "toc_cli.pdf"
+    assert cli_main(["normalize-toc", str(pdf_a), str(toc_cli)]) == 0
+    assert "Normalized 1 bookmark(s)" in capsys.readouterr().out
+
+    i2p_cli = tmp_path / "i2p_cli.pdf"
+    assert cli_main(["images-to-pdf", str(i2p_cli), str(img_path), "--preset", "Letter"]) == 0
+    assert i2p_cli.exists()
+    capsys.readouterr()
+
+    cs_cli = tmp_path / "cs_cli.pdf"
+    assert cli_main(["contact-sheet", str(pdf_a), str(cs_cli), "--cols", "2", "--rows", "1"]) == 0
+    assert cs_cli.exists()
+    capsys.readouterr()
+
+    out_jsonl = tmp_path / "pages.jsonl"
+    assert cli_main(["pages-jsonl", str(pdf_a), str(out_jsonl)]) == 0
+    assert "Alpha content" in out_jsonl.read_text(encoding="utf-8")
+
+    assert cli_main(["classify-colors", str(pdf_a), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["color_pages"] == [1]

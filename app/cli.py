@@ -18,7 +18,9 @@ from app.core.document_ops import (
     audit_pdf_fonts,
     audit_pdf_outline,
     auto_generate_toc,
+    build_contact_sheet_pdf,
     burst_pdf_pages,
+    classify_page_colors,
     compare_pdfs,
     compute_document_stats,
     compute_keyword_counts,
@@ -28,6 +30,7 @@ from app.core.document_ops import (
     delete_pages_by_range,
     detect_blank_pages,
     detect_image_only_pages,
+    diff_pdf_text,
     export_annotations_summary,
     export_form_summary_csv,
     export_full_audit_report,
@@ -37,6 +40,7 @@ from app.core.document_ops import (
     export_page_image,
     export_page_range_text,
     export_page_tables_csv,
+    export_pages_jsonl,
     export_text_markdown,
     export_toc_html,
     export_toc_json,
@@ -47,6 +51,7 @@ from app.core.document_ops import (
     get_metadata,
     get_page_dimensions_report,
     get_page_label_rules,
+    images_to_pdf,
     impose_pages,
     inspect_digital_signatures,
     inspect_security,
@@ -55,6 +60,7 @@ from app.core.document_ops import (
     list_embedded_images,
     list_links,
     merge_pdfs,
+    normalize_outline_hierarchy,
     normalize_page_sizes,
     optimize_pdf,
     organize_pages,
@@ -406,6 +412,35 @@ def build_parser() -> argparse.ArgumentParser:
     p_thl = sub.add_parser("toc-html", help="Export bookmarks/outline as nested HTML markup")
     p_thl.add_argument("pdf")
     p_thl.add_argument("out_html", nargs="?")
+
+    p_tdf = sub.add_parser("text-diff", help="Compute unified text diff between two PDFs")
+    p_tdf.add_argument("pdf_a")
+    p_tdf.add_argument("pdf_b")
+    p_tdf.add_argument("--json", action="store_true")
+
+    p_ntc = sub.add_parser("normalize-toc", help="Repair outline hierarchy, clamp pages, drop blanks")
+    p_ntc.add_argument("pdf")
+    p_ntc.add_argument("out_pdf")
+
+    p_i2p = sub.add_parser("images-to-pdf", help="Assemble PNG/JPEG images into a multi-page PDF")
+    p_i2p.add_argument("out_pdf")
+    p_i2p.add_argument("images", nargs="+")
+    p_i2p.add_argument("--preset", choices=list(PAGE_SIZE_PRESETS.keys()))
+
+    p_csh = sub.add_parser("contact-sheet", help="Generate printable thumbnail contact sheet PDF")
+    p_csh.add_argument("pdf")
+    p_csh.add_argument("out_pdf")
+    p_csh.add_argument("--cols", type=int, default=3)
+    p_csh.add_argument("--rows", type=int, default=3)
+    p_csh.add_argument("--preset", choices=list(PAGE_SIZE_PRESETS.keys()), default="A4")
+
+    p_pjl = sub.add_parser("pages-jsonl", help="Export per-page healed text records as JSONL")
+    p_pjl.add_argument("pdf")
+    p_pjl.add_argument("out_jsonl", nargs="?")
+
+    p_clc = sub.add_parser("classify-colors", help="Classify pages as color, grayscale, or blank")
+    p_clc.add_argument("pdf")
+    p_clc.add_argument("--json", action="store_true")
 
     return parser
 
@@ -840,6 +875,51 @@ def main(argv: list[str] | None = None) -> int:
             write_bytes_atomic(args.out_html, html_txt.encode("utf-8"))
         else:
             print(html_txt, end="")
+        return 0
+
+    if cmd == "text-diff":
+        rep = diff_pdf_text(
+            _read_bytes(args.pdf_a),
+            _read_bytes(args.pdf_b),
+            fromfile=os.path.basename(args.pdf_a),
+            tofile=os.path.basename(args.pdf_b),
+        )
+        print(json.dumps(rep, indent=2) if args.json else rep["diff"])
+        return 0
+
+    if cmd == "normalize-toc":
+        out, stats = normalize_outline_hierarchy(_read_bytes(args.pdf))
+        write_bytes_atomic(args.out_pdf, out)
+        print(f"Normalized {stats['final_count']} bookmark(s)")
+        return 0
+
+    if cmd == "images-to-pdf":
+        bufs = [_read_bytes(p) for p in args.images]
+        write_bytes_atomic(args.out_pdf, images_to_pdf(bufs, preset=args.preset))
+        return 0
+
+    if cmd == "contact-sheet":
+        write_bytes_atomic(
+            args.out_pdf,
+            build_contact_sheet_pdf(_read_bytes(args.pdf), cols=args.cols, rows=args.rows, preset=args.preset),
+        )
+        return 0
+
+    if cmd == "pages-jsonl":
+        payload = export_pages_jsonl(_read_bytes(args.pdf))
+        if args.out_jsonl:
+            write_bytes_atomic(args.out_jsonl, payload.encode("utf-8"))
+        else:
+            print(payload, end="")
+        return 0
+
+    if cmd == "classify-colors":
+        rep = classify_page_colors(_read_bytes(args.pdf))
+        print(
+            json.dumps(rep, indent=2)
+            if args.json
+            else f"color={len(rep['color_pages'])} grayscale={len(rep['grayscale_pages'])} blank={len(rep['blank_pages'])}"
+        )
         return 0
 
     return 1
