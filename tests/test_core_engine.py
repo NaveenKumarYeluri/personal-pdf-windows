@@ -3851,3 +3851,36 @@ def test_m16_automation_and_cli_subcommands(tmp_path, capsys):
     assert cli_main(["meta-export", str(pdf_a)]) == 0
     assert json.loads(capsys.readouterr().out)["pageCount"] == 2
     assert out_rot.exists() and out_del.exists()
+
+
+def test_bates_normalize_escape_and_m16_guards():
+    import json
+    from app.core.document_ops import (
+        _pdf_ascii_string_literal,
+        extract_embedded_images,
+        import_metadata_json,
+        list_embedded_images,
+        normalize_bates_config,
+        rotate_pages_by_range,
+        get_metadata,
+    )
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    cfg = normalize_bates_config({"fmt": 123, "position": "center-middle", "prefix": 99, "color_hex": None})
+    assert cfg is not None
+    assert cfg["fmt"] == "Page {page} of {total}"
+    assert cfg["position"] == "bottom-center"
+    assert cfg["prefix"] == ""
+    assert cfg["color_hex"] == "#333333"
+    assert _pdf_ascii_string_literal("a\rb\nc") == "(a\\rb\\nc)"
+
+    raw = create_sample_pdf_bytes()
+    assert rotate_pages_by_range(raw, "1", 360) == raw
+    upd = import_metadata_json(raw, json.dumps({"title": "Scalar", "author": {"nested": 1}}))
+    assert get_metadata(upd)["title"] == "Scalar"
+    assert get_metadata(upd)["author"] == ""
+
+    with pytest.raises(ValueError, match="non-empty bytes"):
+        list_embedded_images(b"")
+    with pytest.raises(ValueError, match="non-empty bytes"):
+        extract_embedded_images(None)  # type: ignore[arg-type]

@@ -371,22 +371,37 @@ def _safe_bates_int(value: object, default: int) -> int:
         return default
 
 
+_VALID_BATES_POSITIONS: frozenset[str] = frozenset(
+    {"bottom-left", "bottom-center", "bottom-right", "top-left", "top-center", "top-right"}
+)
+
+
 def normalize_bates_config(cfg: dict | None) -> dict | None:
     """Return canonical Bates numbering configuration dict, or None."""
     if not isinstance(cfg, dict) or not cfg:
         return None
+    raw_fmt = cfg.get("fmt")
+    fmt_val = raw_fmt if isinstance(raw_fmt, str) and raw_fmt.strip() else "Page {page} of {total}"
+    raw_pos = cfg.get("position")
+    pos_key = raw_pos.strip().lower() if isinstance(raw_pos, str) else ""
+    pos_val = pos_key if pos_key in _VALID_BATES_POSITIONS else "bottom-center"
+    raw_pref = cfg.get("prefix")
+    pref_val = raw_pref.strip() if isinstance(raw_pref, str) else ""
+    raw_col = cfg.get("color_hex")
+    col_val = raw_col.strip() if isinstance(raw_col, str) and raw_col.strip() else "#333333"
     return {
-        "fmt": str(cfg.get("fmt") or "Page {page} of {total}"),
-        "position": str(cfg.get("position") or "bottom-center"),
+        "fmt": fmt_val,
+        "position": pos_val,
         "start_number": max(1, _safe_bates_int(cfg.get("start_number"), 1)),
-        "prefix": str(cfg.get("prefix") or "").strip(),
+        "prefix": pref_val,
         "font_size": max(7, min(36, _safe_bates_int(cfg.get("font_size"), 10))),
-        "color_hex": str(cfg.get("color_hex") or "#333333"),
+        "color_hex": col_val,
     }
 
 
 def _pdf_ascii_string_literal(text: str) -> str:
-    escaped = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+    raw = text if isinstance(text, str) else str(text or "")
+    escaped = _escape_pdf_str(raw)
     return f"({escaped})"
 
 
@@ -416,7 +431,7 @@ def strip_bates_from_doc(doc: pymupdf.Document) -> dict | None:
             if not mc_names:
                 continue
             mc_pat = b"|".join(re.escape(name.encode("ascii")) for name in mc_names)
-            oc_block_re = re.compile(rb"/OC\s+/(" + mc_pat + rb")\s+BDC\b[\s\S]*?\bEMC")
+            oc_block_re = re.compile(rb"/OC\s*/(" + mc_pat + rb")\s+BDC\b[\s\S]*?\bEMC")
             for c_xref in page.get_contents():
                 stream = doc.xref_stream(c_xref)
                 if not stream:
@@ -1914,7 +1929,9 @@ def audit_pdf_fonts(pdf_bytes: bytes) -> list[dict]:
 
 def list_embedded_images(pdf_bytes: bytes) -> list[dict]:
     """List deduplicated embedded image XObjects across all pages."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         found: dict[int, dict] = {}
         for pno, page in enumerate(doc):
@@ -1959,7 +1976,9 @@ def list_embedded_images(pdf_bytes: bytes) -> list[dict]:
 
 def extract_embedded_images(pdf_bytes: bytes, *, as_png: bool = False) -> list[tuple[str, bytes]]:
     """Extract deduplicated embedded images as (filename, bytes) pairs."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         seen: set[int] = set()
         results: list[tuple[str, bytes]] = []
@@ -2020,7 +2039,11 @@ def list_links(pdf_bytes: bytes) -> list[dict]:
                         "kind": kind,
                         "rect": rect,
                         "uri": str(lk.get("uri") or ""),
-                        "target_page": int(lk["page"]) if isinstance(lk.get("page"), int) else None,
+                        "target_page": (
+                            int(lk["page"])
+                            if isinstance(lk.get("page"), int) and not isinstance(lk.get("page"), bool)
+                            else None
+                        ),
                     }
                 )
         return items
@@ -3356,7 +3379,7 @@ def export_page_tables_csv(pdf_bytes: bytes, *, page_indices: list[int] | None =
                     writer.writerow([])
                 writer.writerow([f"# Page {pno + 1} Table {table_count + 1}"])
                 for row in rows:
-                    writer.writerow(["" if c is None else str(c).replace("\r\n", " ").replace("\n", " ").strip() for c in row])
+                    writer.writerow(["" if c is None else re.sub(r"\s+", " ", str(c)).strip() for c in row])
                 table_count += 1
     finally:
         doc.close()
@@ -3381,7 +3404,11 @@ def import_metadata_json(pdf_bytes: bytes, json_text: str) -> bytes:
     if not isinstance(data, dict):
         raise ValueError("Metadata JSON must be a JSON object.")
     allowed = {"title", "author", "subject", "keywords", "creator", "producer"}
-    updates = {k: ("" if v is None else str(v)) for k, v in data.items() if k in allowed}
+    updates = {
+        k: ("" if v is None else str(v))
+        for k, v in data.items()
+        if k in allowed and (v is None or isinstance(v, (str, int, float, bool)))
+    }
     return update_metadata(bytes(pdf_bytes), updates)
 
 
@@ -3397,6 +3424,8 @@ def rotate_pages_by_range(pdf_bytes: bytes, range_str: str, degrees: int = 90) -
     finally:
         doc.close()
     ranges = parse_page_ranges(range_str, total)
+    if degrees % 360 == 0:
+        return bytes(pdf_bytes)
     target_set: set[int] = set()
     for s, e in ranges:
         target_set.update(range(s - 1, e))
@@ -3460,7 +3489,8 @@ def export_links_report(pdf_bytes: bytes, *, fmt: str = "json") -> str:
             return "# Hyperlinks\n\nNo links found.\n"
         lines = ["# Hyperlinks", ""]
         for lk in links:
-            dest = lk["uri"] if lk["kind"] == "uri" else (f"Page {lk['target_page'] + 1}" if lk["target_page"] is not None else lk["kind"])
+            raw_dest = lk["uri"] if lk["kind"] == "uri" else (f"Page {lk['target_page'] + 1}" if lk["target_page"] is not None else lk["kind"])
+            dest = re.sub(r"\s+", " ", str(raw_dest)).strip()
             lines.append(f"- **Page {lk['page_idx'] + 1} [{lk['kind'].upper()}]:** {dest}")
         return "\n".join(lines) + "\n"
     buf = io.StringIO()
