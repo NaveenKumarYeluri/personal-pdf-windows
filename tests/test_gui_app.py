@@ -8499,3 +8499,30 @@ def test_main_window_text_diff_contact_sheet_and_color_classify(qtbot, tmp_path,
     win.classify_page_colors_action()
     assert info_calls and "Color pages (1): [1]" in info_calls[-1][1]
     assert "Blank pages (1): [2]" in info_calls[-1][1]
+
+
+
+def test_main_window_normalize_outline_and_export_pages_jsonl(qtbot, tmp_path, monkeypatch):
+    import json
+    import pymupdf
+    from app.ui.main_window import MainWindow, QFileDialog
+
+    d = pymupdf.open()
+    pg = d.new_page()
+    pg.insert_text((30, 50), "Indexable page text")
+    d.set_toc([[1, "  Chapter\tOne  ", 1]])
+    raw = d.tobytes()
+    d.close()
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.open_pdf_bytes(raw, "book.pdf")
+
+    win.normalize_outline_action()
+    assert "Normalized bookmarks:" in win.status_bar.currentMessage()
+
+    jsonl_out = tmp_path / "book.jsonl"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_kw: (str(jsonl_out), "JSON Lines (*.jsonl)"))
+    win.export_pages_jsonl_action()
+    rows = [json.loads(ln) for ln in jsonl_out.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(rows) == 1 and "Indexable page text" in rows[0]["text"]

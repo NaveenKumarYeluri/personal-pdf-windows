@@ -3335,6 +3335,8 @@ class MainWindow(QMainWindow):
             ("Export Text Diff vs PDF...", "Compare", self.export_text_diff_action),
             ("Build Contact Sheet PDF...", "Pages", self.build_contact_sheet_action),
             ("Classify Color / B&W Pages", "Document", self.classify_page_colors_action),
+            ("Normalize Bookmarks Hierarchy", "Outline", self.normalize_outline_action),
+            ("Export Pages (JSONL)...", "Export", self.export_pages_jsonl_action),
             ("Run Local OCR (Tesseract)", "OCR", self.run_local_ocr),
             ("Calibrated Measurements...", "Tools", self.open_measurements_dialog),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
@@ -4043,6 +4045,44 @@ class MainWindow(QMainWindow):
             f"Pages: {len(rep['color_pages'])} color, {len(rep['grayscale_pages'])} grayscale, "
             f"{len(rep['blank_pages'])} blank"
         )
+
+    def normalize_outline_action(self) -> None:
+        from app.core.document_ops import normalize_outline_hierarchy
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Normalize Bookmarks", "Please open a PDF document first.")
+            return
+        new_bytes, stats = normalize_outline_hierarchy(tab.engine.build_final_pdf_bytes())
+        if stats["original_count"] == 0:
+            self.status_bar.showMessage("No bookmarks to normalize")
+            return
+        self._replace_tab_document(tab, new_bytes)
+        self.status_bar.showMessage(
+            f"Normalized bookmarks: {stats['final_count']} kept, "
+            f"{stats['level_fixes']} level fix(es), {stats['dropped_blank']} dropped"
+        )
+
+    def export_pages_jsonl_action(self) -> None:
+        from app.core.document_ops import export_pages_jsonl
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Export Pages (JSONL)", "Please open a PDF document first.")
+            return
+        stem = self._document_stem(tab.engine.name)
+        out_path, _ = QFileDialog.getSaveFileName(
+            self, "Export Pages as JSONL", f"{stem}_pages.jsonl", "JSON Lines (*.jsonl);;All Files (*.*)"
+        )
+        if not out_path:
+            return
+        payload = export_pages_jsonl(tab.engine.build_final_pdf_bytes())
+        try:
+            write_bytes_atomic(out_path, payload.encode("utf-8"))
+        except OSError as err:
+            QMessageBox.warning(self, "Export Pages (JSONL)", f"Could not save JSONL:\n{err}")
+            return
+        self.status_bar.showMessage(f"Exported pages JSONL to {out_path}")
 
     def run_local_ocr(self) -> None:
         tab = self.current_tab()
