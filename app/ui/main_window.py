@@ -3327,6 +3327,9 @@ class MainWindow(QMainWindow):
             ("Export Links Report...", "Export", self.export_links_report_action),
             ("Export Metadata (JSON)...", "Export", self.export_metadata_json_action),
             ("Export Tables (CSV)...", "Export", self.export_tables_csv_action),
+            ("Audit Form Fields", "Forms", self.audit_current_form_fields),
+            ("Export Full Audit Report...", "Export", self.export_full_audit_report_action),
+            ("Cleanup & Optimize PDF", "Save", self.cleanup_and_optimize_action),
             ("Run Local OCR (Tesseract)", "OCR", self.run_local_ocr),
             ("Calibrated Measurements...", "Tools", self.open_measurements_dialog),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
@@ -3833,6 +3836,67 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Export Tables", f"Could not save CSV:\n{err}")
             return
         self.status_bar.showMessage(f"Exported {tbl_cnt} table(s) to {path}")
+
+    def audit_current_form_fields(self) -> None:
+        from app.core.document_ops import audit_form_fields
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Audit Form Fields", "Please open a PDF document first.")
+            return
+        rep = audit_form_fields(tab.engine.build_final_pdf_bytes())
+        by_type = ", ".join(f"{k}: {v}" for k, v in sorted(rep["by_type"].items())) or "none"
+        msg = (
+            f"Total fields: {rep['total_fields']}\n"
+            f"By type: {by_type}\n"
+            f"Required: {rep['required_count']} (missing: {len(rep['missing_required'])})\n"
+            f"Read-only: {rep['read_only_count']}"
+        )
+        QMessageBox.information(self, "Form Fields Audit", msg)
+        self.status_bar.showMessage(
+            f"Form audit: {rep['total_fields']} field(s), {len(rep['missing_required'])} missing required"
+        )
+
+    def export_full_audit_report_action(self) -> None:
+        from app.core.document_ops import export_full_audit_report
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Export Full Audit Report", "Please open a PDF document first.")
+            return
+        stem = self._document_stem(tab.engine.name)
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Export Full Audit Report",
+            f"{stem}_audit.json",
+            "JSON Files (*.json);;Markdown Files (*.md)",
+        )
+        if not path:
+            return
+        ext = os.path.splitext(path)[1].lower()
+        fmt = "markdown" if ext == ".md" else "json"
+        txt = export_full_audit_report(tab.engine.build_final_pdf_bytes(), fmt=fmt)
+        try:
+            write_bytes_atomic(path, txt.encode("utf-8"))
+        except OSError as err:
+            QMessageBox.warning(self, "Export Full Audit Report", f"Could not save report:\n{err}")
+            return
+        self.status_bar.showMessage(f"Exported full audit report to {path}")
+
+    def cleanup_and_optimize_action(self) -> None:
+        from app.core.document_ops import cleanup_and_optimize_pdf
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Cleanup & Optimize PDF", "Please open a PDF document first.")
+            return
+        tab.commit_any_active_editor()
+        new_bytes, stats = cleanup_and_optimize_pdf(tab.engine.build_final_pdf_bytes())
+        self._replace_tab_document(tab, new_bytes)
+        self.status_bar.showMessage(
+            f"Cleaned & optimized: removed {stats['removed_blank_pages']} blank page(s), "
+            f"saved {stats['saved_bytes']} B"
+        )
 
     def run_local_ocr(self) -> None:
         tab = self.current_tab()

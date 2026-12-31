@@ -8383,3 +8383,36 @@ def test_page_widget_qcolor_guards_non_string_and_bad_alpha():
     assert c.name() == "#000000" and abs(c.alphaF() - 1.0) < 1e-4
     c2 = _qcolor("#ff0000", True)  # type: ignore[arg-type]
     assert c2.name() == "#ff0000" and abs(c2.alphaF() - 1.0) < 1e-4
+
+
+
+def test_main_window_form_audit_full_audit_and_cleanup_optimize(qtbot, tmp_path, monkeypatch):
+    import json
+    from app.core.document_ops import add_form_field
+    from app.core.pdf_engine import create_sample_pdf_bytes
+    from app.ui.main_window import MainWindow, QFileDialog, QMessageBox
+
+    raw = add_form_field(create_sample_pdf_bytes(), 0, "text", "full_name", (40, 40, 200, 65), value="Ada")
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.open_pdf_bytes(raw, "audit.pdf")
+
+    info_calls: list[tuple[str, str]] = []
+    monkeypatch.setattr(QMessageBox, "information", lambda _p, title, text: info_calls.append((title, text)))
+    win.audit_current_form_fields()
+    assert info_calls and "Total fields: 1" in info_calls[-1][1]
+    assert "1 field(s)" in win.status_bar.currentMessage()
+
+    out_json = tmp_path / "full_audit.json"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_kw: (str(out_json), "JSON Files (*.json)"))
+    win.export_full_audit_report_action()
+    payload = json.loads(out_json.read_text(encoding="utf-8"))
+    assert payload["forms"]["total_fields"] == 1
+
+    out_md = tmp_path / "full_audit.md"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_kw: (str(out_md), "Markdown Files (*.md)"))
+    win.export_full_audit_report_action()
+    assert "# PDF Full Audit Report" in out_md.read_text(encoding="utf-8")
+
+    win.cleanup_and_optimize_action()
+    assert "Cleaned & optimized:" in win.status_bar.currentMessage()
