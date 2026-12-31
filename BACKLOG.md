@@ -10,12 +10,14 @@ None currently queued.
 
 ## Planned Features
 
-> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-120`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
+> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-130`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
 
-All tracked milestones `MS-001`..`MS-120` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
+All tracked milestones `MS-001`..`MS-130` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
 
 ## Fixed Bugs (Recent Commits)
 
+- `a1dd073` — `fix(doc-ops): validate bytes and return immutable bytes on no-ops [BUG-158..162]`
+- `69a29d6` — `fix(mcp+doc-ops): guard non-finite id, ws method, bad regex, bool outline [BUG-153..157]`
 - `ba8388e` — `fix(doc-ops): harden Bates, images, links, tables, meta JSON, range rotate [BUG-144..152]`
 - `72f200d` — `fix(canvas): guard non-string hex and invalid alpha in _qcolor [BUG-143]`
 - `89876c9` — `fix(doc-ops): validate bytes and outline hierarchy jumps [BUG-140..142]`
@@ -149,6 +151,16 @@ All tracked milestones `MS-001`..`MS-120` are complete (including `FEAT-040` and
 
 ## Added Features (Recent Commits)
 
+- `05545d0` — `feat(cli+automation): add text-diff, normalize-toc, images-to-pdf, contact-sheet, pages-jsonl, classify-colors [MS-130]`
+- `7ce1839` — `feat(ui): add normalize bookmarks hierarchy and export pages JSONL actions [MS-129]`
+- `10db4fe` — `feat(ui): add text diff, contact sheet, and color classification actions [MS-128]`
+- `581f049` — `feat(print): add classify_page_colors page color detector [MS-127]`
+- `f88fc1f` — `feat(metadata): add redact_metadata_fields selective scrubber [MS-126]`
+- `af42413` — `feat(export): add export_pages_jsonl per-page JSONL exporter [MS-125]`
+- `86d555c` — `feat(pages): add build_contact_sheet_pdf thumbnail grid generator [MS-124]`
+- `6ec0d05` — `feat(images): add images_to_pdf multi-page converter [MS-123]`
+- `461e458` — `feat(toc): add normalize_outline_hierarchy repair helper [MS-122]`
+- `2e96596` — `feat(compare): add diff_pdf_text unified text diff helper [MS-121]`
 - `a681638` — `feat(cli+automation): add audit-forms, forms-csv, normalize-sizes, split-parts, full-audit, toc-html [MS-120]`
 - `7da8d04` — `feat(ui): add split into N parts and normalize page sizes actions [MS-119]`
 - `c5e0140` — `feat(ui): add form audit, full audit report, and cleanup/optimize actions [MS-118]`
