@@ -3899,3 +3899,15 @@ def test_audit_form_fields_counts_types_and_missing():
     assert rep["required_count"] == 1
     assert rep["missing_required"] == ["FullName"]
     assert "Text" in rep["by_type"]
+
+
+def test_export_form_summary_csv_outputs_header_and_rows():
+    from app.core.document_ops import add_form_field, export_form_summary_csv, update_form_field_properties
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = add_form_field(create_sample_pdf_bytes(), 0, "text", "Email", (40, 40, 200, 65), value="a@b.com")
+    raw = update_form_field_properties(raw, 0, "Email", tooltip="Work email", required=True)
+    csv_txt = export_form_summary_csv(raw)
+    lines = csv_txt.splitlines()
+    assert lines[0] == "page,name,type,required,read_only,value,tooltip"
+    assert "Email" in lines[1] and "yes" in lines[1] and "Work email" in lines[1]

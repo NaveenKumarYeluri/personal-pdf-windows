@@ -3545,3 +3545,28 @@ def audit_form_fields(pdf_bytes: bytes) -> dict:
         "read_only_count": read_only_count,
         "missing_required": [m["name"] for m in missing],
     }
+
+
+def export_form_summary_csv(pdf_bytes: bytes) -> str:
+    """Serialize interactive PDF form field metadata into RFC-4180 CSV text."""
+    import csv
+    import io
+
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["page", "name", "type", "required", "read_only", "value", "tooltip"])
+    for f in get_form_field_details(bytes(pdf_bytes)):
+        writer.writerow(
+            [
+                int(f["page_idx"]) + 1,
+                f["name"],
+                f["type"],
+                "yes" if f["required"] else "no",
+                "yes" if f["read_only"] else "no",
+                re.sub(r"\s+", " ", str(f["value"] or "")).strip(),
+                re.sub(r"\s+", " ", str(f["tooltip"] or "")).strip(),
+            ]
+        )
+    return buf.getvalue()
