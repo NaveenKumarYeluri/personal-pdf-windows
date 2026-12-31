@@ -3519,3 +3519,29 @@ def delete_pages_by_range(pdf_bytes: bytes, range_str: str) -> tuple[bytes, int]
     if not keep_indices:
         raise ValueError("Cannot delete all pages; at least one page must remain.")
     return extract_pdf_pages(bytes(pdf_bytes), keep_indices), len(drop_set)
+
+
+def audit_form_fields(pdf_bytes: bytes) -> dict:
+    """Summarize interactive PDF form widgets by type, required/read-only counts, and missing required names."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    raw = bytes(pdf_bytes)
+    details = get_form_field_details(raw)
+    missing = find_missing_required_fields(raw)
+    by_type: dict[str, int] = {}
+    required_count = 0
+    read_only_count = 0
+    for f in details:
+        t = str(f.get("type") or "unknown")
+        by_type[t] = by_type.get(t, 0) + 1
+        if f.get("required"):
+            required_count += 1
+        if f.get("read_only"):
+            read_only_count += 1
+    return {
+        "total_fields": len(details),
+        "by_type": by_type,
+        "required_count": required_count,
+        "read_only_count": read_only_count,
+        "missing_required": [m["name"] for m in missing],
+    }

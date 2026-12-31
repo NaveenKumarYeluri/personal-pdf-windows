@@ -3884,3 +3884,18 @@ def test_bates_normalize_escape_and_m16_guards():
         list_embedded_images(b"")
     with pytest.raises(ValueError, match="non-empty bytes"):
         extract_embedded_images(None)  # type: ignore[arg-type]
+
+
+def test_audit_form_fields_counts_types_and_missing():
+    from app.core.document_ops import add_form_field, audit_form_fields, update_form_field_properties
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = add_form_field(create_sample_pdf_bytes(), 0, "text", "FullName", (40, 40, 180, 65))
+    raw = update_form_field_properties(raw, 0, "FullName", required=True)
+    raw = add_form_field(raw, 0, "checkbox", "Agree", (40, 80, 60, 100))
+
+    rep = audit_form_fields(raw)
+    assert rep["total_fields"] == 2
+    assert rep["required_count"] == 1
+    assert rep["missing_required"] == ["FullName"]
+    assert "Text" in rep["by_type"]
