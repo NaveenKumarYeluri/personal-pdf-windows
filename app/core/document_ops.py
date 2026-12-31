@@ -2883,8 +2883,10 @@ def add_page_margins(
     page_indices: list[int] | None = None,
 ) -> bytes:
     """Add white padding margins (pt) around selected pages while preserving vector content."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
     ml, mt, mr, mb = _safe_margin(left), _safe_margin(top), _safe_margin(right), _safe_margin(bottom)
-    src = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    src = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     out = pymupdf.open()
     try:
         targets = (
@@ -2927,12 +2929,15 @@ def strip_pdf_metadata(pdf_bytes: bytes) -> bytes:
 
 def import_text_annotations_json(pdf_bytes: bytes, json_text: str) -> tuple[bytes, int]:
     """Import sticky-note ('Text') annotations from JSON records matching export_annotations_summary."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
     if not isinstance(json_text, str) or not json_text.strip():
         raise ValueError("Annotations JSON text cannot be empty.")
     data = json.loads(json_text)
     if not isinstance(data, list):
         raise ValueError("Annotations JSON must be a list of annotation objects.")
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    raw = bytes(pdf_bytes)
+    doc = pymupdf.open(stream=raw, filetype="pdf")
     try:
         added = 0
         for rec in data:
@@ -2964,7 +2969,7 @@ def import_text_annotations_json(pdf_bytes: bytes, json_text: str) -> tuple[byte
                 annot.set_info(title=author, subject=subject)
             annot.update()
             added += 1
-        return (doc.tobytes(deflate=True, garbage=3) if added else pdf_bytes), added
+        return (doc.tobytes(deflate=True, garbage=3) if added else raw), added
     finally:
         doc.close()
 
@@ -3053,32 +3058,38 @@ def strip_pdf_links(pdf_bytes: bytes, *, external_only: bool = True) -> tuple[by
                     continue
                 page.delete_link(lk)
                 removed += 1
-        return (doc.tobytes(deflate=True, garbage=3) if removed else pdf_bytes), removed
+        return (doc.tobytes(deflate=True, garbage=3) if removed else bytes(pdf_bytes)), removed
     finally:
         doc.close()
 
 
 def strip_pdf_annotations(pdf_bytes: bytes) -> tuple[bytes, int]:
     """Remove all non-widget PDF annotations across every page with GC rewrite."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    raw = bytes(pdf_bytes)
+    doc = pymupdf.open(stream=raw, filetype="pdf")
     try:
         removed = 0
         for page in doc:
             for annot in list(page.annots() or []):
                 page.delete_annot(annot)
                 removed += 1
-        return (doc.tobytes(deflate=True, garbage=4, clean=True) if removed else pdf_bytes), removed
+        return (doc.tobytes(deflate=True, garbage=4, clean=True) if removed else raw), removed
     finally:
         doc.close()
 
 
 def strip_pdf_outline(pdf_bytes: bytes) -> tuple[bytes, int]:
     """Clear the document outline/bookmarks tree cleanly and return (bytes, removed_count)."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    raw = bytes(pdf_bytes)
+    doc = pymupdf.open(stream=raw, filetype="pdf")
     try:
         old_toc = doc.get_toc(simple=True) or []
         if not old_toc:
-            return pdf_bytes, 0
+            return raw, 0
         doc.set_toc([])
         return doc.tobytes(deflate=True, garbage=3), len(old_toc)
     finally:

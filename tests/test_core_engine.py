@@ -4159,3 +4159,42 @@ def test_mcp_and_regex_outline_guards_bug_153_to_157():
         pymupdf.open = orig_open  # type: ignore[assignment]
     assert rep["invalid_pages"] == 2
     assert rep["healthy"] is False
+
+
+
+def test_doc_ops_bytes_validation_and_immutable_returns_bug_158_to_162():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import (
+        add_page_margins,
+        import_text_annotations_json,
+        strip_pdf_annotations,
+        strip_pdf_links,
+        strip_pdf_outline,
+    )
+
+    d = pymupdf.open()
+    d.new_page(width=300, height=400)
+    buf = bytearray(d.tobytes())
+    d.close()
+
+    # BUG-158..161: immutable bytes returned on no-op when passed bytearray
+    out_l, cnt_l = strip_pdf_links(buf)
+    assert cnt_l == 0 and isinstance(out_l, bytes)
+    out_a, cnt_a = strip_pdf_annotations(buf)
+    assert cnt_a == 0 and isinstance(out_a, bytes)
+    out_o, cnt_o = strip_pdf_outline(buf)
+    assert cnt_o == 0 and isinstance(out_o, bytes)
+    out_i, cnt_i = import_text_annotations_json(buf, "[]")
+    assert cnt_i == 0 and isinstance(out_i, bytes)
+
+    # BUG-159..162: reject empty/non-bytes inputs
+    for bad in (b"", "not-bytes"):
+        with pytest.raises(ValueError):
+            strip_pdf_annotations(bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            strip_pdf_outline(bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            import_text_annotations_json(bad, "[]")  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            add_page_margins(bad, left=10.0)  # type: ignore[arg-type]
