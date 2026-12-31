@@ -4230,3 +4230,65 @@ def test_diff_pdf_text_unified_and_identical():
         diff_pdf_text(b"", b)
     with pytest.raises(ValueError):
         diff_pdf_text(a, "bad")  # type: ignore[arg-type]
+
+
+
+def test_normalize_outline_hierarchy_repairs_levels_and_blanks():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import audit_pdf_outline, normalize_outline_hierarchy
+
+    d = pymupdf.open()
+    d.new_page()
+    d.new_page()
+    # Build raw PDF, then mock broken TOC via set_toc after repairing jump?
+    # PyMuPDF allows valid levels; test with whitespace + valid + mocked broken reader.
+    raw_empty = d.tobytes()
+    d.set_toc([[1, "  Root\nTitle  ", 1], [2, "Sub", 2]])
+    raw_ok = d.tobytes()
+    d.close()
+
+    out_e, st_e = normalize_outline_hierarchy(raw_empty)
+    assert out_e == raw_empty and st_e["original_count"] == 0 and st_e["final_count"] == 0
+
+    out_ok, st_ok = normalize_outline_hierarchy(raw_ok)
+    assert st_ok["final_count"] == 2
+    chk = pymupdf.open(stream=out_ok, filetype="pdf")
+    try:
+        toc = chk.get_toc(simple=True)
+        assert toc[0][1] == "Root Title"
+    finally:
+        chk.close()
+
+    # Repair level jumps, blank title, and out-of-range page target
+    class _BrokenDoc:
+        def __len__(self):
+            return 2
+
+        def get_toc(self, simple=True):
+            return [[3, "Jump Root", 1], [1, "   ", 1], [4, "Deep\tChild", 99]]
+
+        def set_toc(self, items):
+            self.saved = items
+
+        def tobytes(self, **_kw):
+            return raw_ok
+
+        def close(self):
+            pass
+
+    fake = _BrokenDoc()
+    orig_open = pymupdf.open
+    pymupdf.open = lambda *a, **kw: fake  # type: ignore[assignment]
+    try:
+        _b, st = normalize_outline_hierarchy(raw_ok)
+    finally:
+        pymupdf.open = orig_open  # type: ignore[assignment]
+    assert st["dropped_blank"] == 1
+    assert st["level_fixes"] == 2
+    assert st["clamped_pages"] == 1
+    assert fake.saved == [[1, "Jump Root", 1], [2, "Deep Child", 2]]
+    assert audit_pdf_outline(out_ok)["healthy"] is True
+
+    with pytest.raises(ValueError):
+        normalize_outline_hierarchy(b"")

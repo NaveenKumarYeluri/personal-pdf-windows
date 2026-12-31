@@ -3827,3 +3827,63 @@ def diff_pdf_text(
         "removed_lines": removed,
         "diff": "\n".join(diff_lines),
     }
+
+
+
+def normalize_outline_hierarchy(pdf_bytes: bytes) -> tuple[bytes, dict]:
+    """Repair outline level jumps, clamp out-of-range page targets, normalize whitespace, and drop blank titles."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    raw = bytes(pdf_bytes)
+    doc = pymupdf.open(stream=raw, filetype="pdf")
+    try:
+        total_pages = len(doc)
+        toc = doc.get_toc(simple=True) or []
+        if not toc:
+            return raw, {
+                "original_count": 0,
+                "final_count": 0,
+                "dropped_blank": 0,
+                "clamped_pages": 0,
+                "level_fixes": 0,
+            }
+        cleaned: list[list] = []
+        prev_lvl = 0
+        dropped_blank = 0
+        clamped_pages = 0
+        level_fixes = 0
+        for item in toc:
+            if not isinstance(item, (list, tuple)) or len(item) < 3:
+                dropped_blank += 1
+                continue
+            title = re.sub(r"\s+", " ", str(item[1] or "")).strip()
+            if not title:
+                dropped_blank += 1
+                continue
+            if isinstance(item[0], bool) or isinstance(item[2], bool):
+                dropped_blank += 1
+                continue
+            try:
+                raw_lvl = int(item[0])
+                raw_pg = int(item[2])
+            except (TypeError, ValueError):
+                dropped_blank += 1
+                continue
+            safe_lvl = 1 if prev_lvl == 0 else max(1, min(raw_lvl, prev_lvl + 1))
+            if safe_lvl != raw_lvl:
+                level_fixes += 1
+            safe_pg = max(1, min(max(1, total_pages), raw_pg))
+            if safe_pg != raw_pg:
+                clamped_pages += 1
+            cleaned.append([safe_lvl, title, safe_pg])
+            prev_lvl = safe_lvl
+        doc.set_toc(cleaned)
+        return doc.tobytes(deflate=True, garbage=3), {
+            "original_count": len(toc),
+            "final_count": len(cleaned),
+            "dropped_blank": dropped_blank,
+            "clamped_pages": clamped_pages,
+            "level_fixes": level_fixes,
+        }
+    finally:
+        doc.close()
