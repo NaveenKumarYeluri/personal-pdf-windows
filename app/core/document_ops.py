@@ -3994,3 +3994,27 @@ def build_contact_sheet_pdf(
     finally:
         out.close()
         src.close()
+
+
+
+def export_pages_jsonl(pdf_bytes: bytes) -> str:
+    """Export per-page healed text records ({page, label, char_count, word_count, text}) as JSONL."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
+    try:
+        lines: list[str] = []
+        for idx, page in enumerate(doc):
+            txt = _extract_page_clean_text(page).strip()
+            lbl = str(page.get_label() or str(idx + 1))
+            rec = {
+                "page": idx + 1,
+                "label": lbl,
+                "char_count": len(txt),
+                "word_count": len(txt.split()) if txt else 0,
+                "text": txt,
+            }
+            lines.append(json.dumps(rec, ensure_ascii=False))
+        return ("\n".join(lines) + "\n") if lines else ""
+    finally:
+        doc.close()

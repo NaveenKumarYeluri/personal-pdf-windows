@@ -4366,3 +4366,29 @@ def test_build_contact_sheet_pdf_pagination_and_validation():
         build_contact_sheet_pdf(raw, rows=True)  # type: ignore[arg-type]
     with pytest.raises(ValueError):
         build_contact_sheet_pdf(raw, preset="Invalid")
+
+
+
+def test_export_pages_jsonl_schema_and_counts():
+    import json
+    import pymupdf
+    import pytest
+    from app.core.document_ops import export_pages_jsonl
+
+    d = pymupdf.open()
+    p1 = d.new_page()
+    p1.insert_text((30, 50), "Hello JSONL world")
+    d.new_page()
+    raw = d.tobytes()
+    d.close()
+
+    out = export_pages_jsonl(raw)
+    rows = [json.loads(ln) for ln in out.splitlines() if ln.strip()]
+    assert len(rows) == 2
+    assert rows[0]["page"] == 1 and rows[0]["word_count"] == 3 and "Hello JSONL world" in rows[0]["text"]
+    assert rows[1]["page"] == 2 and rows[1]["word_count"] == 0 and rows[1]["text"] == ""
+
+    with pytest.raises(ValueError):
+        export_pages_jsonl(b"")
+    with pytest.raises(ValueError):
+        export_pages_jsonl("bad")  # type: ignore[arg-type]
