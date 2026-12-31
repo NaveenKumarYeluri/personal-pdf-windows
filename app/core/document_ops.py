@@ -4018,3 +4018,35 @@ def export_pages_jsonl(pdf_bytes: bytes) -> str:
         return ("\n".join(lines) + "\n") if lines else ""
     finally:
         doc.close()
+
+
+
+def redact_metadata_fields(
+    pdf_bytes: bytes,
+    fields: list[str],
+    *,
+    replacement: str = "",
+) -> tuple[bytes, list[str]]:
+    """Clear or replace specific classic PDF metadata keys while preserving all other fields."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    if not isinstance(fields, (list, tuple)) or not fields:
+        raise ValueError("Provide a non-empty list of metadata field names.")
+    allowed = {"title", "author", "subject", "keywords", "creator", "producer", "creationDate", "modDate"}
+    targets = [str(f).strip() for f in fields if isinstance(f, str) and str(f).strip() in allowed]
+    if not targets:
+        raise ValueError(f"No valid metadata fields specified. Allowed: {', '.join(sorted(allowed))}.")
+    repl = "" if replacement is None else str(replacement)
+    raw = bytes(pdf_bytes)
+    doc = pymupdf.open(stream=raw, filetype="pdf")
+    try:
+        meta = dict(doc.metadata or {})
+        updated_keys: list[str] = []
+        for k in dict.fromkeys(targets):
+            if meta.get(k) != repl:
+                meta[k] = repl
+                updated_keys.append(k)
+        doc.set_metadata(meta)
+        return doc.tobytes(deflate=True, garbage=3), updated_keys
+    finally:
+        doc.close()

@@ -4392,3 +4392,37 @@ def test_export_pages_jsonl_schema_and_counts():
         export_pages_jsonl(b"")
     with pytest.raises(ValueError):
         export_pages_jsonl("bad")  # type: ignore[arg-type]
+
+
+
+def test_redact_metadata_fields_preserves_other_keys():
+    import pytest
+    from app.core.document_ops import get_metadata, redact_metadata_fields, update_metadata
+
+    import pymupdf
+
+    d = pymupdf.open()
+    d.new_page()
+    base = update_metadata(
+        d.tobytes(),
+        {"title": "Keep Title", "author": "Secret Author", "subject": "Keep Subject", "creator": "ToolX"},
+    )
+    d.close()
+
+    out, changed = redact_metadata_fields(base, ["author", "creator"])
+    meta = get_metadata(out)
+    assert meta["title"] == "Keep Title"
+    assert meta["subject"] == "Keep Subject"
+    assert meta["author"] == ""
+    assert meta["creator"] == ""
+    assert set(changed) == {"author", "creator"}
+
+    out2, _ = redact_metadata_fields(base, ["author"], replacement="[REDACTED]")
+    assert get_metadata(out2)["author"] == "[REDACTED]"
+
+    with pytest.raises(ValueError):
+        redact_metadata_fields(b"", ["author"])
+    with pytest.raises(ValueError):
+        redact_metadata_fields(base, [])
+    with pytest.raises(ValueError):
+        redact_metadata_fields(base, ["nonexistent_key"])
