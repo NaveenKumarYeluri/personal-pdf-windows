@@ -4198,3 +4198,35 @@ def test_doc_ops_bytes_validation_and_immutable_returns_bug_158_to_162():
             import_text_annotations_json(bad, "[]")  # type: ignore[arg-type]
         with pytest.raises(ValueError):
             add_page_margins(bad, left=10.0)  # type: ignore[arg-type]
+
+
+
+def test_diff_pdf_text_unified_and_identical():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import diff_pdf_text
+
+    def _make_pdf(text: str) -> bytes:
+        d = pymupdf.open()
+        pg = d.new_page()
+        pg.insert_text((40, 60), text)
+        out = d.tobytes()
+        d.close()
+        return out
+
+    a = _make_pdf("Line one\nLine two\nLine three")
+    b = _make_pdf("Line one\nLine TWO edited\nLine three\nLine four")
+
+    same = diff_pdf_text(a, a)
+    assert same["identical"] is True and same["added_lines"] == 0 and same["removed_lines"] == 0 and same["diff"] == ""
+
+    chg = diff_pdf_text(a, b, fromfile="old.pdf", tofile="new.pdf")
+    assert chg["identical"] is False
+    assert chg["added_lines"] >= 1 and chg["removed_lines"] >= 1
+    assert "--- old.pdf" in chg["diff"] and "+++ new.pdf" in chg["diff"]
+    assert "-Line two" in chg["diff"] and "+Line TWO edited" in chg["diff"]
+
+    with pytest.raises(ValueError):
+        diff_pdf_text(b"", b)
+    with pytest.raises(ValueError):
+        diff_pdf_text(a, "bad")  # type: ignore[arg-type]

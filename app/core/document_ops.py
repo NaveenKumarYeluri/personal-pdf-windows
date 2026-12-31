@@ -3795,3 +3795,35 @@ def export_full_audit_report(pdf_bytes: bytes, *, fmt: str = "json") -> str:
         for row in kws:
             lines.append(f"- {row['word']}: {row['count']}")
     return "\n".join(lines) + "\n"
+
+
+
+def diff_pdf_text(
+    pdf_a: bytes,
+    pdf_b: bytes,
+    *,
+    fromfile: str = "a.pdf",
+    tofile: str = "b.pdf",
+    context_lines: int = 3,
+) -> dict:
+    """Compute a unified line-by-line healed text diff and added/removed line counts between two PDFs."""
+    import difflib
+
+    if not isinstance(pdf_a, (bytes, bytearray)) or not pdf_a:
+        raise ValueError("pdf_a must be non-empty bytes.")
+    if not isinstance(pdf_b, (bytes, bytearray)) or not pdf_b:
+        raise ValueError("pdf_b must be non-empty bytes.")
+    ctx = 3 if isinstance(context_lines, bool) or not isinstance(context_lines, int) else max(0, min(20, context_lines))
+    lines_a = extract_clean_text(bytes(pdf_a)).splitlines()
+    lines_b = extract_clean_text(bytes(pdf_b)).splitlines()
+    diff_lines = list(
+        difflib.unified_diff(lines_a, lines_b, fromfile=str(fromfile or "a.pdf"), tofile=str(tofile or "b.pdf"), n=ctx, lineterm="")
+    )
+    added = sum(1 for ln in diff_lines if ln.startswith("+") and not ln.startswith("+++"))
+    removed = sum(1 for ln in diff_lines if ln.startswith("-") and not ln.startswith("---"))
+    return {
+        "identical": len(diff_lines) == 0,
+        "added_lines": added,
+        "removed_lines": removed,
+        "diff": "\n".join(diff_lines),
+    }
