@@ -4292,3 +4292,44 @@ def test_normalize_outline_hierarchy_repairs_levels_and_blanks():
 
     with pytest.raises(ValueError):
         normalize_outline_hierarchy(b"")
+
+
+
+def test_images_to_pdf_native_and_preset_sizing():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import PAGE_SIZE_PRESETS, images_to_pdf
+
+    pix1 = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 200, 100), False)
+    pix1.set_rect(pix1.irect, (220, 40, 40))
+    img1 = pix1.tobytes("png")
+
+    pix2 = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 120, 240), False)
+    pix2.set_rect(pix2.irect, (40, 80, 220))
+    img2 = pix2.tobytes("png")
+
+    raw_nat = images_to_pdf([img1, img2])
+    d1 = pymupdf.open(stream=raw_nat, filetype="pdf")
+    try:
+        assert len(d1) == 2
+        assert abs(d1[0].rect.width - 200.0) < 1.0 and abs(d1[0].rect.height - 100.0) < 1.0
+        assert abs(d1[1].rect.width - 120.0) < 1.0 and abs(d1[1].rect.height - 240.0) < 1.0
+    finally:
+        d1.close()
+
+    raw_a4 = images_to_pdf([img1, img2], preset="A4", margin=18.0)
+    d2 = pymupdf.open(stream=raw_a4, filetype="pdf")
+    try:
+        pw, ph = PAGE_SIZE_PRESETS["A4"]
+        short_s, long_s = min(pw, ph), max(pw, ph)
+        assert abs(d2[0].rect.width - long_s) < 1.0 and abs(d2[0].rect.height - short_s) < 1.0
+        assert abs(d2[1].rect.width - short_s) < 1.0 and abs(d2[1].rect.height - long_s) < 1.0
+    finally:
+        d2.close()
+
+    with pytest.raises(ValueError):
+        images_to_pdf([])
+    with pytest.raises(ValueError):
+        images_to_pdf([b""])
+    with pytest.raises(ValueError):
+        images_to_pdf([img1], preset="B5")

@@ -3887,3 +3887,46 @@ def normalize_outline_hierarchy(pdf_bytes: bytes) -> tuple[bytes, dict]:
         }
     finally:
         doc.close()
+
+
+
+def images_to_pdf(
+    image_buffers: list[bytes],
+    *,
+    preset: str | None = None,
+    margin: float = 0.0,
+) -> bytes:
+    """Assemble one or more PNG/JPEG image byte buffers into a multi-page PDF."""
+    if not isinstance(image_buffers, (list, tuple)) or not image_buffers:
+        raise ValueError("Provide a non-empty list of image byte buffers.")
+    if preset is not None and (not isinstance(preset, str) or preset not in PAGE_SIZE_PRESETS):
+        raise ValueError(f"Unsupported page size preset: {preset!r}. Use {', '.join(PAGE_SIZE_PRESETS.keys())}.")
+    pad = _safe_margin(margin)
+    out = pymupdf.open()
+    try:
+        for idx, raw_img in enumerate(image_buffers):
+            if not isinstance(raw_img, (bytes, bytearray)) or not raw_img:
+                raise ValueError(f"Image buffer at index {idx} must be non-empty bytes.")
+            img_bytes = bytes(raw_img)
+            pix = pymupdf.Pixmap(img_bytes)
+            try:
+                iw = max(1.0, float(pix.width))
+                ih = max(1.0, float(pix.height))
+            finally:
+                pix = None  # type: ignore[assignment]
+            if preset is None:
+                pw, ph = iw + 2.0 * pad, ih + 2.0 * pad
+            else:
+                base_w, base_h = PAGE_SIZE_PRESETS[preset]
+                short_s, long_s = min(base_w, base_h), max(base_w, base_h)
+                pw, ph = (long_s, short_s) if iw > ih else (short_s, long_s)
+            avail_w = max(1.0, pw - 2.0 * pad)
+            avail_h = max(1.0, ph - 2.0 * pad)
+            scale = min(avail_w / iw, avail_h / ih)
+            dw, dh = iw * scale, ih * scale
+            dx, dy = (pw - dw) / 2.0, (ph - dh) / 2.0
+            pg = out.new_page(width=pw, height=ph)
+            pg.insert_image(pymupdf.Rect(dx, dy, dx + dw, dy + dh), stream=img_bytes)
+        return out.tobytes(deflate=True, garbage=3)
+    finally:
+        out.close()
