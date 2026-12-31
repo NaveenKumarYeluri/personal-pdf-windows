@@ -3911,3 +3911,28 @@ def test_export_form_summary_csv_outputs_header_and_rows():
     lines = csv_txt.splitlines()
     assert lines[0] == "page,name,type,required,read_only,value,tooltip"
     assert "Email" in lines[1] and "yes" in lines[1] and "Work email" in lines[1]
+
+
+def test_normalize_page_sizes_preserves_orientation():
+    import pymupdf
+    from app.core.document_ops import normalize_page_sizes
+
+    d = pymupdf.open()
+    try:
+        d.new_page(width=300, height=500)  # portrait
+        d.new_page(width=500, height=300)  # landscape
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    norm = normalize_page_sizes(raw, "A4")
+    d2 = pymupdf.open(stream=norm, filetype="pdf")
+    try:
+        assert d2[0].rect.height > d2[0].rect.width
+        assert d2[1].rect.width > d2[1].rect.height
+        assert abs(d2[0].rect.width - 595.28) < 1.0
+        assert abs(d2[1].rect.width - 841.89) < 1.0
+    finally:
+        d2.close()
+    with pytest.raises(ValueError, match="Unsupported page size preset"):
+        normalize_page_sizes(raw, "Tabloid")

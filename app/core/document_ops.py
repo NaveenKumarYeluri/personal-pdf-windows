@@ -3570,3 +3570,34 @@ def export_form_summary_csv(pdf_bytes: bytes) -> str:
             ]
         )
     return buf.getvalue()
+
+
+def normalize_page_sizes(pdf_bytes: bytes, preset: str = "A4") -> bytes:
+    """Scale every page to preset dimensions while keeping landscape/portrait orientation matched."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    if not isinstance(preset, str) or preset not in PAGE_SIZE_PRESETS:
+        raise ValueError(f"Unsupported page size preset: {preset!r}. Use {', '.join(PAGE_SIZE_PRESETS.keys())}.")
+    pw, ph = PAGE_SIZE_PRESETS[preset]
+    short_side, long_side = min(pw, ph), max(pw, ph)
+    src = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
+    out = pymupdf.open()
+    try:
+        for idx, sp in enumerate(src):
+            sr = sp.rect
+            is_land = sr.width > sr.height
+            tw, th = (long_side, short_side) if is_land else (short_side, long_side)
+            np = out.new_page(width=tw, height=th)
+            scale = min(tw / max(1.0, sr.width), th / max(1.0, sr.height))
+            dw, dh = sr.width * scale, sr.height * scale
+            dx, dy = (tw - dw) / 2.0, (th - dh) / 2.0
+            np.show_pdf_page(pymupdf.Rect(dx, dy, dx + dw, dy + dh), src, idx, keep_proportion=True)
+        if src.metadata:
+            out.set_metadata(dict(src.metadata))
+        toc = src.get_toc(simple=True) or []
+        if toc:
+            out.set_toc(toc)
+        return out.tobytes(deflate=True, garbage=3)
+    finally:
+        out.close()
+        src.close()
