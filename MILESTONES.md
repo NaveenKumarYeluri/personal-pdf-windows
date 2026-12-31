@@ -322,3 +322,27 @@ Do **not** re-implement these PdfCraft capabilities; they already exist in Perso
   Wire `Split Into N Parts...` and `Normalize Page Sizes...` into Command Palette.
 - [x] **MS-120** **Expand CLI & Automation Registry (`audit-forms`, `forms-csv`, `normalize-sizes`, `split-parts`, `full-audit`, `toc-html`)** (`a681638`) — `app/core/automation.py`, `app/cli.py`
   Expose M17 operations in headless CLI (`--json`) and the shared MCP tool table (`MS-001`–`MS-120`).
+
+
+## M18 — Text Diff, Outline Repair, Contact Sheets, JSONL Export & Color Classification
+
+- [ ] **MS-121** **PDF Text Diff (`diff_pdf_text`)** — `app/core/document_ops.py`
+  Produce a unified line-by-line diff and added/removed line counts between two PDFs.
+- [ ] **MS-122** **Normalize Outline Hierarchy (`normalize_outline_hierarchy`)** — `app/core/document_ops.py`
+  Repair outline level jumps, clamp out-of-range page numbers, strip control whitespace, and drop blank entries.
+- [ ] **MS-123** **Batch Image-to-PDF Converter (`images_to_pdf`)** — `app/core/document_ops.py`
+  Assemble one or more image byte buffers into a multi-page PDF sized to each image or an optional preset.
+- [ ] **MS-124** **Page Thumbnail Contact Sheet (`build_contact_sheet_pdf`)** — `app/core/document_ops.py`
+  Generate a printable contact sheet PDF laying out `cols x rows` scaled page thumbnails per sheet with page labels.
+- [ ] **MS-125** **Export Pages as JSONL (`export_pages_jsonl`)** — `app/core/document_ops.py`
+  Export per-page `{page, label, char_count, word_count, text}` records as newline-delimited JSON.
+- [ ] **MS-126** **Selective Metadata Field Redaction (`redact_metadata_fields`)** — `app/core/document_ops.py`
+  Clear or replace specific classic metadata keys while preserving all other fields.
+- [ ] **MS-127** **Color vs Grayscale Page Classification (`classify_page_colors`)** — `app/core/document_ops.py`
+  Classify each page as `color`, `grayscale`, or `blank` via low-DPI thumbnail sampling.
+- [ ] **MS-128** **Text Diff, Contact Sheet & Color Classification UI Actions** — `app/ui/main_window.py`
+  Wire `Export Text Diff vs PDF...`, `Build Contact Sheet PDF...`, and `Classify Color / B&W Pages` into Command Palette.
+- [ ] **MS-129** **Normalize Bookmarks & Export JSONL UI Actions** — `app/ui/main_window.py`
+  Wire `Normalize Bookmarks Hierarchy` and `Export Pages (JSONL)...` into Command Palette.
+- [ ] **MS-130** **Expand CLI & Automation Registry (`text-diff`, `normalize-toc`, `images-to-pdf`, `contact-sheet`, `pages-jsonl`, `classify-colors`)** — `app/core/automation.py`, `app/cli.py`
+  Expose M18 operations in headless CLI (`--json`) and the shared MCP tool table (`MS-001`–`MS-130`).
