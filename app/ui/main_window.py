@@ -3332,6 +3332,9 @@ class MainWindow(QMainWindow):
             ("Cleanup & Optimize PDF", "Save", self.cleanup_and_optimize_action),
             ("Split Into N Parts...", "Split", self.split_into_n_parts_action),
             ("Normalize Page Sizes...", "Pages", self.normalize_page_sizes_action),
+            ("Export Text Diff vs PDF...", "Compare", self.export_text_diff_action),
+            ("Build Contact Sheet PDF...", "Pages", self.build_contact_sheet_action),
+            ("Classify Color / B&W Pages", "Document", self.classify_page_colors_action),
             ("Run Local OCR (Tesseract)", "OCR", self.run_local_ocr),
             ("Calibrated Measurements...", "Tools", self.open_measurements_dialog),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
@@ -3949,6 +3952,97 @@ class MainWindow(QMainWindow):
         new_bytes = normalize_page_sizes(tab.engine.build_final_pdf_bytes(), preset=preset)
         self._replace_tab_document(tab, new_bytes)
         self.status_bar.showMessage(f"Normalized all pages to {preset} (orientation-matched)")
+
+    def export_text_diff_action(self) -> None:
+        from app.core.document_ops import diff_pdf_text
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Export Text Diff", "Please open a PDF document first.")
+            return
+        other_path, _ = QFileDialog.getOpenFileName(
+            self, "Select PDF to Compare Against", "", "PDF Files (*.pdf)"
+        )
+        if not other_path:
+            return
+        try:
+            with open(other_path, "rb") as f:
+                other_bytes = f.read()
+            res = diff_pdf_text(
+                tab.engine.build_final_pdf_bytes(),
+                other_bytes,
+                fromfile=os.path.basename(tab.engine.name or "current.pdf"),
+                tofile=os.path.basename(other_path),
+            )
+        except Exception as err:
+            QMessageBox.warning(self, "Export Text Diff", f"Could not compare PDFs:\n{err}")
+            return
+        if res["identical"]:
+            QMessageBox.information(self, "Text Diff", "The two PDFs have identical extracted text.")
+            self.status_bar.showMessage("Text diff: documents are identical")
+            return
+        stem = self._document_stem(tab.engine.name)
+        out_path, _ = QFileDialog.getSaveFileName(
+            self, "Save Text Diff", f"{stem}.diff", "Diff Files (*.diff);;Text Files (*.txt)"
+        )
+        if not out_path:
+            return
+        try:
+            write_bytes_atomic(out_path, res["diff"].encode("utf-8"))
+        except OSError as err:
+            QMessageBox.warning(self, "Export Text Diff", f"Could not save diff:\n{err}")
+            return
+        self.status_bar.showMessage(
+            f"Saved text diff (+{res['added_lines']} / -{res['removed_lines']} lines) to {out_path}"
+        )
+
+    def build_contact_sheet_action(self) -> None:
+        from app.core.document_ops import build_contact_sheet_pdf
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Build Contact Sheet", "Please open a PDF document first.")
+            return
+        grid, ok = QInputDialog.getItem(
+            self, "Build Contact Sheet", "Grid layout (cols × rows):", ["2x2", "3x3", "4x4"], 1, False
+        )
+        if not ok or not grid:
+            return
+        parts = grid.lower().split("x")
+        cols, rows = int(parts[0]), int(parts[1])
+        stem = self._document_stem(tab.engine.name)
+        out_path, _ = QFileDialog.getSaveFileName(
+            self, "Save Contact Sheet PDF", f"{stem}_contact_{grid}.pdf", "PDF Files (*.pdf)"
+        )
+        if not out_path:
+            return
+        try:
+            sheet_bytes = build_contact_sheet_pdf(tab.engine.build_final_pdf_bytes(), cols=cols, rows=rows)
+            write_bytes_atomic(out_path, sheet_bytes)
+        except Exception as err:
+            QMessageBox.warning(self, "Build Contact Sheet", f"Could not build contact sheet:\n{err}")
+            return
+        self.status_bar.showMessage(f"Saved {grid} contact sheet to {out_path}")
+
+    def classify_page_colors_action(self) -> None:
+        from app.core.document_ops import classify_page_colors
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Classify Page Colors", "Please open a PDF document first.")
+            return
+        rep = classify_page_colors(tab.engine.build_final_pdf_bytes())
+        msg = (
+            f"Total pages: {rep['total_pages']}\n"
+            f"Color pages ({len(rep['color_pages'])}): {rep['color_pages'] or 'none'}\n"
+            f"Grayscale / B&W ({len(rep['grayscale_pages'])}): {rep['grayscale_pages'] or 'none'}\n"
+            f"Blank pages ({len(rep['blank_pages'])}): {rep['blank_pages'] or 'none'}"
+        )
+        QMessageBox.information(self, "Color / B&W Page Classification", msg)
+        self.status_bar.showMessage(
+            f"Pages: {len(rep['color_pages'])} color, {len(rep['grayscale_pages'])} grayscale, "
+            f"{len(rep['blank_pages'])} blank"
+        )
 
     def run_local_ocr(self) -> None:
         tab = self.current_tab()

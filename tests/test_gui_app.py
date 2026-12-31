@@ -8456,3 +8456,46 @@ def test_main_window_split_into_n_parts_and_normalize_page_sizes(qtbot, tmp_path
     finally:
         out_doc.close()
     assert "Normalized all pages to A4" in win.status_bar.currentMessage()
+
+
+
+def test_main_window_text_diff_contact_sheet_and_color_classify(qtbot, tmp_path, monkeypatch):
+    import pymupdf
+    from app.ui.main_window import MainWindow, QFileDialog, QInputDialog, QMessageBox
+
+    d1 = pymupdf.open()
+    p1 = d1.new_page(width=200, height=200)
+    p1.insert_text((20, 40), "Version Alpha")
+    p1.draw_rect(pymupdf.Rect(20, 60, 80, 120), color=(0.9, 0.1, 0.1), fill=(0.9, 0.1, 0.1))
+    d1.new_page(width=200, height=200)
+    raw1 = d1.tobytes()
+    d1.close()
+
+    d2 = pymupdf.open()
+    p2 = d2.new_page(width=200, height=200)
+    p2.insert_text((20, 40), "Version Beta")
+    other_pdf = tmp_path / "other.pdf"
+    other_pdf.write_bytes(d2.tobytes())
+    d2.close()
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.open_pdf_bytes(raw1, "v1.pdf")
+
+    diff_out = tmp_path / "changes.diff"
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_a, **_kw: (str(other_pdf), "PDF Files (*.pdf)"))
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_kw: (str(diff_out), "Diff Files (*.diff)"))
+    win.export_text_diff_action()
+    assert diff_out.exists() and "-Version Alpha" in diff_out.read_text(encoding="utf-8")
+
+    sheet_out = tmp_path / "sheet.pdf"
+    monkeypatch.setattr(QInputDialog, "getItem", lambda *_a, **_kw: ("2x2", True))
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_kw: (str(sheet_out), "PDF Files (*.pdf)"))
+    win.build_contact_sheet_action()
+    assert sheet_out.exists() and sheet_out.stat().st_size > 100
+
+    info_calls: list[tuple[str, str]] = []
+    monkeypatch.setattr(QMessageBox, "information", lambda _p, title, text: info_calls.append((title, text)))
+    win.classify_page_colors_action()
+    assert info_calls and "Color pages (1): [1]" in info_calls[-1][1]
+    assert "Blank pages (1): [2]" in info_calls[-1][1]
