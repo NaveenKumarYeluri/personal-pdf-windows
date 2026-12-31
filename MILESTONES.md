@@ -302,23 +302,23 @@ Do **not** re-implement these PdfCraft capabilities; they already exist in Perso
 
 ## M17 — Form Audits, Orientation-Aware Resize, Balanced Split & Full Audit Report
 
-- [ ] **MS-111** **Form Fields Audit (`audit_form_fields`)** — `app/core/document_ops.py`
+- [x] **MS-111** **Form Fields Audit (`audit_form_fields`)** (`688178e`) — `app/core/document_ops.py`
   Report total widgets, counts by type, required/read-only counts, and missing required field names.
-- [ ] **MS-112** **Form Summary CSV Export (`export_form_summary_csv`)** — `app/core/document_ops.py`
+- [x] **MS-112** **Form Summary CSV Export (`export_form_summary_csv`)** (`de95dc3`) — `app/core/document_ops.py`
   Serialize interactive form field metadata into RFC-4180 CSV text.
-- [ ] **MS-113** **Orientation-Aware Size Normalization (`normalize_page_sizes`)** — `app/core/document_ops.py`
+- [x] **MS-113** **Orientation-Aware Size Normalization (`normalize_page_sizes`)** (`87761f9`) — `app/core/document_ops.py`
   Scale all pages to a target preset (`A4`/`Letter`/`Legal`/`A3`) keeping portrait/landscape orientation matched.
-- [ ] **MS-114** **Split Into N Balanced Parts (`split_pdf_into_n_parts`)** — `app/core/document_ops.py`
+- [x] **MS-114** **Split Into N Balanced Parts (`split_pdf_into_n_parts`)** (`537b873`) — `app/core/document_ops.py`
   Split a PDF into `parts` roughly equal chunks with remapped TOC entries.
-- [ ] **MS-115** **Cleanup & Optimize Pipeline (`cleanup_and_optimize_pdf`)** — `app/core/document_ops.py`
+- [x] **MS-115** **Cleanup & Optimize Pipeline (`cleanup_and_optimize_pdf`)** (`a1d260f`) — `app/core/document_ops.py`
   Remove blank pages (preserving single-page invariant) and run GC compression reporting deltas.
-- [ ] **MS-116** **Export Outline as HTML (`export_toc_html`)** — `app/core/document_ops.py`
+- [x] **MS-116** **Export Outline as HTML (`export_toc_html`)** (`c29aeff`) — `app/core/document_ops.py`
   Render nested bookmarks as clean HTML-escaped `<ul><li>` markup.
-- [ ] **MS-117** **Unified Full Audit Report (`export_full_audit_report`)** — `app/core/document_ops.py`
+- [x] **MS-117** **Unified Full Audit Report (`export_full_audit_report`)** (`b761a05`) — `app/core/document_ops.py`
   Combine summary, fingerprint, preflight, outline health, form audit, and keywords into JSON or Markdown.
-- [ ] **MS-118** **Form Audit, Full Audit & Cleanup/Optimize UI Actions** — `app/ui/main_window.py`
+- [x] **MS-118** **Form Audit, Full Audit & Cleanup/Optimize UI Actions** (`c5e0140`) — `app/ui/main_window.py`
   Wire `Audit Form Fields`, `Export Full Audit Report...`, and `Cleanup & Optimize PDF` into Command Palette.
-- [ ] **MS-119** **Split Into N Parts & Normalize Page Sizes UI Actions** — `app/ui/main_window.py`
+- [x] **MS-119** **Split Into N Parts & Normalize Page Sizes UI Actions** (`7da8d04`) — `app/ui/main_window.py`
   Wire `Split Into N Parts...` and `Normalize Page Sizes...` into Command Palette.
-- [ ] **MS-120** **Expand CLI & Automation Registry (`audit-forms`, `forms-csv`, `normalize-sizes`, `split-parts`, `full-audit`, `toc-html`)** — `app/core/automation.py`, `app/cli.py`
+- [x] **MS-120** **Expand CLI & Automation Registry (`audit-forms`, `forms-csv`, `normalize-sizes`, `split-parts`, `full-audit`, `toc-html`)** (`a681638`) — `app/core/automation.py`, `app/cli.py`
   Expose M17 operations in headless CLI (`--json`) and the shared MCP tool table (`MS-001`–`MS-120`).

@@ -10,12 +10,14 @@ None currently queued.
 
 ## Planned Features
 
-> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-110`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
+> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-120`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
 
-All tracked milestones `MS-001`..`MS-110` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
+All tracked milestones `MS-001`..`MS-120` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
 
 ## Fixed Bugs (Recent Commits)
 
+- `ba8388e` — `fix(doc-ops): harden Bates, images, links, tables, meta JSON, range rotate [BUG-144..152]`
+- `72f200d` — `fix(canvas): guard non-string hex and invalid alpha in _qcolor [BUG-143]`
 - `89876c9` — `fix(doc-ops): validate bytes and outline hierarchy jumps [BUG-140..142]`
 - `fbb43d4` — `fix(ribbon): guard non-string color/accent/recent/page/width inputs [BUG-133..139]`
 - `fe4067e` — `fix(icons): preserve lru_cache helpers on make_icon wrapper [BUG-123]`
@@ -147,6 +149,16 @@ All tracked milestones `MS-001`..`MS-110` are complete (including `FEAT-040` and
 
 ## Added Features (Recent Commits)
 
+- `a681638` — `feat(cli+automation): add audit-forms, forms-csv, normalize-sizes, split-parts, full-audit, toc-html [MS-120]`
+- `7da8d04` — `feat(ui): add split into N parts and normalize page sizes actions [MS-119]`
+- `c5e0140` — `feat(ui): add form audit, full audit report, and cleanup/optimize actions [MS-118]`
+- `b761a05` — `feat(audit): add export_full_audit_report (json/md) [MS-117]`
+- `c29aeff` — `feat(toc): add export_toc_html nested HTML exporter [MS-116]`
+- `a1d260f` — `feat(optimize): add cleanup_and_optimize_pdf pipeline [MS-115]`
+- `537b873` — `feat(split): add split_pdf_into_n_parts balanced splitter [MS-114]`
+- `87761f9` — `feat(pages): add orientation-aware normalize_page_sizes [MS-113]`
+- `de95dc3` — `feat(forms): add export_form_summary_csv helper [MS-112]`
+- `688178e` — `feat(forms): add audit_form_fields summary helper [MS-111]`
 - `6c5fc72` — `feat(cli+automation): add summary, rotate-range, delete-range, export-links, tables-csv, meta-export [MS-110]`
 - `9324525` — `feat(ui): add Export Metadata JSON and Export Tables CSV actions [MS-109]`
 - `3daf7a6` — `feat(ui): add range rotate, delete, and links report actions [MS-108]`
