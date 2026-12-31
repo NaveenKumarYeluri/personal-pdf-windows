@@ -3977,3 +3977,14 @@ def test_cleanup_and_optimize_pdf_removes_blanks_and_reports_sizes():
     out, report = cleanup_and_optimize_pdf(raw)
     assert report["removed_blank_pages"] == 1
     assert report["orig_bytes"] == len(raw) and report["opt_bytes"] == len(out)
+
+
+def test_export_toc_html_escapes_titles_and_nests():
+    from app.core.document_ops import export_toc_html, set_toc_entries
+    from app.core.pdf_engine import create_sample_pdf_bytes
+
+    raw = set_toc_entries(create_sample_pdf_bytes(), [[1, "Intro <1>", 1], [2, "Sub & More", 2]])
+    html_out = export_toc_html(raw)
+    assert "Intro &lt;1&gt;" in html_out
+    assert "Sub &amp; More" in html_out
+    assert html_out.count("<ul>") == 2 and html_out.count("</ul>") == 2

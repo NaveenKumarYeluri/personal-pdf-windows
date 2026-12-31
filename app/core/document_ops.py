@@ -3661,3 +3661,51 @@ def cleanup_and_optimize_pdf(
         "saved_bytes": orig_bytes - opt_bytes,
         "removed_blank_pages": removed_blanks,
     }
+
+
+def export_toc_html(pdf_bytes: bytes) -> str:
+    """Render document bookmarks/outline as clean HTML-escaped nested <ul><li> markup."""
+    import html as _html
+
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
+    try:
+        toc = doc.get_toc(simple=True) or []
+    finally:
+        doc.close()
+
+    valid: list[tuple[int, str, int]] = []
+    prev_lvl = 0
+    for item in toc:
+        if not isinstance(item, (list, tuple)) or len(item) < 3:
+            continue
+        try:
+            lvl = max(1, int(item[0]))
+            pg = max(1, int(item[2]))
+        except (TypeError, ValueError):
+            continue
+        safe_lvl = 1 if prev_lvl == 0 else min(lvl, prev_lvl + 1)
+        valid.append((safe_lvl, str(item[1] or ""), pg))
+        prev_lvl = safe_lvl
+
+    if not valid:
+        return "<ul></ul>\n"
+    out: list[str] = ["<ul>"]
+    cur_depth = 1
+    for i, (lvl, title, pg) in enumerate(valid):
+        esc_title = _html.escape(re.sub(r"\s+", " ", title).strip())
+        while cur_depth < lvl:
+            out.append("<ul>")
+            cur_depth += 1
+        while cur_depth > lvl:
+            out.append("</li></ul>")
+            cur_depth -= 1
+        if i > 0 and valid[i - 1][0] >= lvl:
+            out.append("</li>")
+        out.append(f'<li><a href="#page={pg}">{esc_title}</a> (p.{pg})')
+    while cur_depth > 1:
+        out.append("</li></ul>")
+        cur_depth -= 1
+    out.append("</li></ul>\n")
+    return "\n".join(out)
