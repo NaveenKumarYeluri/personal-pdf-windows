@@ -3124,11 +3124,16 @@ def find_pages_matching(
     case_sensitive: bool = False,
 ) -> list[int]:
     """Return 0-based indices of pages whose healed text matches pattern."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
     if not isinstance(pattern, str) or not pattern:
         raise ValueError("Search pattern cannot be empty.")
     flags = 0 if case_sensitive else re.IGNORECASE
-    compiled = re.compile(pattern if is_regex else re.escape(pattern), flags)
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        compiled = re.compile(pattern if is_regex else re.escape(pattern), flags)
+    except re.error as exc:
+        raise ValueError(f"Invalid search regex: {exc}") from exc
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         matches: list[int] = []
         for idx, page in enumerate(doc):
@@ -3207,14 +3212,20 @@ def verify_redactions_absent(
     if not isinstance(patterns, (list, tuple)) or not patterns:
         raise ValueError("Provide a non-empty list of patterns to verify.")
     flags = 0 if case_sensitive else re.IGNORECASE
-    full_text = extract_clean_text(pdf_bytes)
-    meta = get_metadata(pdf_bytes)
+    valid_patterns = [p for p in patterns if isinstance(p, str) and p]
+    if not valid_patterns:
+        raise ValueError("Provide at least one non-empty string pattern to verify.")
+    compiled_items: list[tuple[str, re.Pattern[str]]] = []
+    for pat in valid_patterns:
+        try:
+            compiled_items.append((pat, re.compile(pat if is_regex else re.escape(pat), flags)))
+        except re.error as exc:
+            raise ValueError(f"Invalid redaction pattern regex {pat!r}: {exc}") from exc
+    full_text = extract_clean_text(bytes(pdf_bytes))
+    meta = get_metadata(bytes(pdf_bytes))
     meta_blob = " ".join(str(v or "") for k, v in meta.items() if k != "pageCount")
     leaks: list[dict] = []
-    for pat in patterns:
-        if not isinstance(pat, str) or not pat:
-            continue
-        compiled = re.compile(pat if is_regex else re.escape(pat), flags)
+    for pat, compiled in compiled_items:
         text_hits = len(compiled.findall(full_text))
         meta_hits = len(compiled.findall(meta_blob))
         if text_hits or meta_hits:
@@ -3240,6 +3251,9 @@ def audit_pdf_outline(pdf_bytes: bytes) -> dict:
     prev_lvl = 0
     for item in toc:
         if not isinstance(item, (list, tuple)) or len(item) < 3:
+            continue
+        if isinstance(item[0], bool) or isinstance(item[2], bool):
+            invalid_pages += 1
             continue
         try:
             lvl = int(item[0])

@@ -4102,3 +4102,60 @@ def test_m17_automation_and_cli_subcommands(tmp_path, capsys):
     out_html = tmp_path / "toc.html"
     assert cli_main(["toc-html", str(src), str(out_html)]) == 0
     assert "Intro &amp; Overview" in out_html.read_text(encoding="utf-8")
+
+
+
+def test_mcp_and_regex_outline_guards_bug_153_to_157():
+    import math
+    import pymupdf
+    import pytest
+    from app.core.document_ops import audit_pdf_outline, find_pages_matching, verify_redactions_absent
+    from app.mcp_server import handle_request
+
+    # BUG-153: non-finite float id rejected
+    for bad_id in (float("nan"), float("inf"), float("-inf")):
+        resp = handle_request({"jsonrpc": "2.0", "id": bad_id, "method": "ping"})
+        assert resp is not None and resp["error"]["code"] == -32600
+
+    # BUG-154: whitespace-only method rejected
+    resp_ws = handle_request({"jsonrpc": "2.0", "id": 5, "method": "   "})
+    assert resp_ws is not None and resp_ws["error"]["code"] == -32600
+    assert math.isfinite(1.0)
+
+    d = pymupdf.open()
+    pg = d.new_page()
+    pg.insert_text((30, 50), "Sensitive token")
+    raw = d.tobytes()
+    d.close()
+
+    # BUG-155: find_pages_matching validates bytes and wraps re.error as ValueError
+    with pytest.raises(ValueError):
+        find_pages_matching(b"", "x")
+    with pytest.raises(ValueError):
+        find_pages_matching(raw, "[unclosed", is_regex=True)
+
+    # BUG-156: verify_redactions_absent rejects empty-only patterns and bad regex
+    with pytest.raises(ValueError):
+        verify_redactions_absent(raw, ["", None])  # type: ignore[list-item]
+    with pytest.raises(ValueError):
+        verify_redactions_absent(raw, ["(bad"], is_regex=True)
+
+    # BUG-157: audit_pdf_outline treats bool lvl/page as invalid instead of 1
+    class _FakeDoc:
+        def __len__(self):
+            return 2
+
+        def get_toc(self, simple=True):
+            return [[True, "Bool Level", 1], [1, "Bool Page", False]]
+
+        def close(self):
+            pass
+
+    orig_open = pymupdf.open
+    pymupdf.open = lambda *a, **kw: _FakeDoc()  # type: ignore[assignment]
+    try:
+        rep = audit_pdf_outline(raw)
+    finally:
+        pymupdf.open = orig_open  # type: ignore[assignment]
+    assert rep["invalid_pages"] == 2
+    assert rep["healthy"] is False

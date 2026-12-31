@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sys
 
 from app.core.automation import execute_tool, list_tools
@@ -27,9 +28,13 @@ def handle_request(message: dict) -> dict | None:
         return _err(None, -32600, "Invalid Request: jsonrpc must be '2.0'")
     method = message.get("method")
     req_id = message.get("id")
-    if req_id is not None and (isinstance(req_id, bool) or not isinstance(req_id, (str, int, float))):
+    if req_id is not None and (
+        isinstance(req_id, bool)
+        or not isinstance(req_id, (str, int, float))
+        or (isinstance(req_id, float) and not math.isfinite(req_id))
+    ):
         return _err(None, -32600, "Invalid Request: invalid id type")
-    if not isinstance(method, str) or not method:
+    if not isinstance(method, str) or not method.strip():
         return _err(req_id, -32600, "Invalid Request: method must be a non-empty string")
     params = message.get("params") if isinstance(message.get("params"), dict) else {}
 
