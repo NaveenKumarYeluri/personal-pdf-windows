@@ -3330,6 +3330,8 @@ class MainWindow(QMainWindow):
             ("Audit Form Fields", "Forms", self.audit_current_form_fields),
             ("Export Full Audit Report...", "Export", self.export_full_audit_report_action),
             ("Cleanup & Optimize PDF", "Save", self.cleanup_and_optimize_action),
+            ("Split Into N Parts...", "Split", self.split_into_n_parts_action),
+            ("Normalize Page Sizes...", "Pages", self.normalize_page_sizes_action),
             ("Run Local OCR (Tesseract)", "OCR", self.run_local_ocr),
             ("Calibrated Measurements...", "Tools", self.open_measurements_dialog),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
@@ -3897,6 +3899,56 @@ class MainWindow(QMainWindow):
             f"Cleaned & optimized: removed {stats['removed_blank_pages']} blank page(s), "
             f"saved {stats['saved_bytes']} B"
         )
+
+    def split_into_n_parts_action(self) -> None:
+        from app.core.document_ops import split_pdf_into_n_parts
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Split Into N Parts", "Please open a PDF document first.")
+            return
+        max_parts = max(2, tab.engine.page_count)
+        parts, ok = QInputDialog.getInt(self, "Split Into N Parts", "Number of parts:", 2, 1, max_parts)
+        if not ok:
+            return
+        out_dir = QFileDialog.getExistingDirectory(self, "Select Output Folder for Split Parts")
+        if not out_dir:
+            return
+        try:
+            chunks = split_pdf_into_n_parts(
+                tab.engine.build_final_pdf_bytes(),
+                int(parts),
+                base_name=self._document_stem(tab.engine.name),
+            )
+            os.makedirs(out_dir, exist_ok=True)
+            for fname, data in chunks:
+                write_bytes_atomic(os.path.join(out_dir, fname), data)
+        except Exception as err:
+            QMessageBox.warning(self, "Split Into N Parts", f"Could not split PDF:\n{err}")
+            return
+        self.status_bar.showMessage(f"Split into {len(chunks)} part(s) in {out_dir}")
+
+    def normalize_page_sizes_action(self) -> None:
+        from app.core.document_ops import normalize_page_sizes
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Normalize Page Sizes", "Please open a PDF document first.")
+            return
+        preset, ok = QInputDialog.getItem(
+            self,
+            "Normalize Page Sizes",
+            "Target size preset (orientation-matched):",
+            ["A4", "Letter", "Legal", "A3"],
+            0,
+            False,
+        )
+        if not ok or not preset:
+            return
+        tab.commit_any_active_editor()
+        new_bytes = normalize_page_sizes(tab.engine.build_final_pdf_bytes(), preset=preset)
+        self._replace_tab_document(tab, new_bytes)
+        self.status_bar.showMessage(f"Normalized all pages to {preset} (orientation-matched)")
 
     def run_local_ocr(self) -> None:
         tab = self.current_tab()

@@ -8416,3 +8416,43 @@ def test_main_window_form_audit_full_audit_and_cleanup_optimize(qtbot, tmp_path,
 
     win.cleanup_and_optimize_action()
     assert "Cleaned & optimized:" in win.status_bar.currentMessage()
+
+
+
+def test_main_window_split_into_n_parts_and_normalize_page_sizes(qtbot, tmp_path, monkeypatch):
+    import pymupdf
+    from app.core.document_ops import PAGE_SIZE_PRESETS
+    from app.ui.main_window import MainWindow, QFileDialog, QInputDialog
+
+    d = pymupdf.open()
+    d.new_page(width=300, height=500)  # portrait
+    d.new_page(width=500, height=300)  # landscape
+    d.new_page(width=300, height=500)  # portrait
+    raw = d.tobytes()
+    d.close()
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.open_pdf_bytes(raw, "multi.pdf")
+
+    out_dir = tmp_path / "parts"
+    monkeypatch.setattr(QInputDialog, "getInt", lambda *_a, **_kw: (2, True))
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_a, **_kw: str(out_dir))
+    win.split_into_n_parts_action()
+    pdfs = sorted(out_dir.glob("*.pdf"))
+    assert len(pdfs) == 2
+    assert "Split into 2 part(s)" in win.status_bar.currentMessage()
+
+    monkeypatch.setattr(QInputDialog, "getItem", lambda *_a, **_kw: ("A4", True))
+    win.normalize_page_sizes_action()
+    tab = win.current_tab()
+    assert tab is not None
+    out_doc = pymupdf.open(stream=tab.engine.build_final_pdf_bytes(), filetype="pdf")
+    try:
+        pw, ph = PAGE_SIZE_PRESETS["A4"]
+        short_s, long_s = min(pw, ph), max(pw, ph)
+        assert abs(out_doc[0].rect.width - short_s) < 1.0 and abs(out_doc[0].rect.height - long_s) < 1.0
+        assert abs(out_doc[1].rect.width - long_s) < 1.0 and abs(out_doc[1].rect.height - short_s) < 1.0
+    finally:
+        out_doc.close()
+    assert "Normalized all pages to A4" in win.status_bar.currentMessage()
