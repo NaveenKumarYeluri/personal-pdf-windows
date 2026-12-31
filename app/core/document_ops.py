@@ -4050,3 +4050,67 @@ def redact_metadata_fields(
         return doc.tobytes(deflate=True, garbage=3), updated_keys
     finally:
         doc.close()
+
+
+
+def classify_page_colors(
+    pdf_bytes: bytes,
+    *,
+    dpi: int = 36,
+    chroma_threshold: int = 12,
+    blank_ink_threshold: float = 0.002,
+    color_ratio_threshold: float = 0.001,
+) -> dict:
+    """Classify each page as 'color', 'grayscale', or 'blank' using low-DPI thumbnail pixel sampling."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    if isinstance(dpi, bool) or not isinstance(dpi, int) or dpi < 12 or dpi > 150:
+        raise ValueError("dpi must be an integer between 12 and 150.")
+    if isinstance(chroma_threshold, bool) or not isinstance(chroma_threshold, int) or chroma_threshold < 1 or chroma_threshold > 255:
+        raise ValueError("chroma_threshold must be an integer between 1 and 255.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
+    try:
+        pages_info: list[dict] = []
+        color_pages: list[int] = []
+        gray_pages: list[int] = []
+        blank_pages: list[int] = []
+        for idx, page in enumerate(doc):
+            pix = page.get_pixmap(dpi=dpi, colorspace=pymupdf.csRGB, alpha=False)
+            data = pix.samples
+            n_px = max(1, pix.width * pix.height)
+            ink_px = 0
+            color_px = 0
+            for off in range(0, len(data), 3):
+                r, g, b = data[off], data[off + 1], data[off + 2]
+                if r < 245 or g < 245 or b < 245:
+                    ink_px += 1
+                    if max(r, g, b) - min(r, g, b) >= chroma_threshold:
+                        color_px += 1
+            ink_ratio = ink_px / n_px
+            color_ratio = color_px / n_px
+            if ink_ratio < blank_ink_threshold and not (page.get_text("text") or "").strip():
+                kind = "blank"
+                blank_pages.append(idx + 1)
+            elif color_ratio >= color_ratio_threshold:
+                kind = "color"
+                color_pages.append(idx + 1)
+            else:
+                kind = "grayscale"
+                gray_pages.append(idx + 1)
+            pages_info.append(
+                {
+                    "page": idx + 1,
+                    "kind": kind,
+                    "ink_ratio": round(ink_ratio, 4),
+                    "color_ratio": round(color_ratio, 4),
+                }
+            )
+        return {
+            "total_pages": len(doc),
+            "color_pages": color_pages,
+            "grayscale_pages": gray_pages,
+            "blank_pages": blank_pages,
+            "pages": pages_info,
+        }
+    finally:
+        doc.close()

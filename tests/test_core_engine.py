@@ -4426,3 +4426,32 @@ def test_redact_metadata_fields_preserves_other_keys():
         redact_metadata_fields(base, [])
     with pytest.raises(ValueError):
         redact_metadata_fields(base, ["nonexistent_key"])
+
+
+
+def test_classify_page_colors_color_grayscale_and_blank():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import classify_page_colors
+
+    d = pymupdf.open()
+    p1 = d.new_page(width=200, height=200)
+    p1.draw_rect(pymupdf.Rect(20, 20, 120, 120), color=(0.9, 0.1, 0.1), fill=(0.9, 0.1, 0.1))
+    p2 = d.new_page(width=200, height=200)
+    p2.draw_rect(pymupdf.Rect(20, 20, 120, 120), color=(0.2, 0.2, 0.2), fill=(0.2, 0.2, 0.2))
+    d.new_page(width=200, height=200)
+    raw = d.tobytes()
+    d.close()
+
+    rep = classify_page_colors(raw)
+    assert rep["total_pages"] == 3
+    assert rep["color_pages"] == [1]
+    assert rep["grayscale_pages"] == [2]
+    assert rep["blank_pages"] == [3]
+
+    with pytest.raises(ValueError):
+        classify_page_colors(b"")
+    with pytest.raises(ValueError):
+        classify_page_colors(raw, dpi=5)
+    with pytest.raises(ValueError):
+        classify_page_colors(raw, chroma_threshold=True)  # type: ignore[arg-type]
