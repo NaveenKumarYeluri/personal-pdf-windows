@@ -3936,3 +3936,27 @@ def test_normalize_page_sizes_preserves_orientation():
         d2.close()
     with pytest.raises(ValueError, match="Unsupported page size preset"):
         normalize_page_sizes(raw, "Tabloid")
+
+
+def test_split_pdf_into_n_parts_balances_chunks():
+    import pymupdf
+    from app.core.document_ops import split_pdf_into_n_parts
+
+    d = pymupdf.open()
+    try:
+        for i in range(10):
+            d.new_page().insert_text((50, 60), f"P{i + 1}")
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    chunks = split_pdf_into_n_parts(raw, 3, "book.pdf")
+    assert [name for name, _b in chunks] == ["book_part_1.pdf", "book_part_2.pdf", "book_part_3.pdf"]
+    sizes = []
+    for _n, blob in chunks:
+        dd = pymupdf.open(stream=blob, filetype="pdf")
+        try:
+            sizes.append(len(dd))
+        finally:
+            dd.close()
+    assert sizes == [4, 3, 3]

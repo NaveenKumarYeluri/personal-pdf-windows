@@ -3601,3 +3601,42 @@ def normalize_page_sizes(pdf_bytes: bytes, preset: str = "A4") -> bytes:
     finally:
         out.close()
         src.close()
+
+
+def split_pdf_into_n_parts(
+    pdf_bytes: bytes,
+    parts: int,
+    base_name: str = "document",
+) -> list[tuple[str, bytes]]:
+    """Split a PDF into up to `parts` roughly equal contiguous sub-PDFs with remapped TOC entries."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    if isinstance(parts, bool) or not isinstance(parts, int) or parts < 1:
+        raise ValueError("parts must be a positive integer.")
+    src = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
+    try:
+        total = len(src)
+        if total == 0:
+            return []
+        actual_parts = min(parts, total)
+        base_sz, rem = divmod(total, actual_parts)
+        src_toc = src.get_toc(simple=True) or []
+        stem = _clean_pdf_stem(base_name)
+        results: list[tuple[str, bytes]] = []
+        cursor = 0
+        for p_idx in range(actual_parts):
+            sz = base_sz + (1 if p_idx < rem else 0)
+            end_i = cursor + sz - 1
+            out = pymupdf.open()
+            try:
+                out.insert_pdf(src, from_page=cursor, to_page=end_i)
+                sub_toc = _remap_toc_for_page_range(src_toc, cursor, end_i)
+                if sub_toc:
+                    out.set_toc(sub_toc)
+                results.append((f"{stem}_part_{p_idx + 1}.pdf", out.tobytes(deflate=True, garbage=3)))
+            finally:
+                out.close()
+            cursor += sz
+        return results
+    finally:
+        src.close()
