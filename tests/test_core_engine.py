@@ -4333,3 +4333,36 @@ def test_images_to_pdf_native_and_preset_sizing():
         images_to_pdf([b""])
     with pytest.raises(ValueError):
         images_to_pdf([img1], preset="B5")
+
+
+
+def test_build_contact_sheet_pdf_pagination_and_validation():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import build_contact_sheet_pdf
+
+    d = pymupdf.open()
+    for i in range(5):
+        pg = d.new_page(width=300, height=400)
+        pg.insert_text((30, 50), f"Slide {i + 1}")
+    raw = d.tobytes()
+    d.close()
+
+    sheet_bytes = build_contact_sheet_pdf(raw, cols=2, rows=2, preset="Letter")
+    out = pymupdf.open(stream=sheet_bytes, filetype="pdf")
+    try:
+        assert len(out) == 2
+        txt0 = out[0].get_text()
+        assert "p.1" in txt0 and "p.4" in txt0
+        assert "p.5" in out[1].get_text()
+    finally:
+        out.close()
+
+    with pytest.raises(ValueError):
+        build_contact_sheet_pdf(b"")
+    with pytest.raises(ValueError):
+        build_contact_sheet_pdf(raw, cols=0)
+    with pytest.raises(ValueError):
+        build_contact_sheet_pdf(raw, rows=True)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        build_contact_sheet_pdf(raw, preset="Invalid")

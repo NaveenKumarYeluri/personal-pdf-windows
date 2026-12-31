@@ -3930,3 +3930,67 @@ def images_to_pdf(
         return out.tobytes(deflate=True, garbage=3)
     finally:
         out.close()
+
+
+
+def build_contact_sheet_pdf(
+    pdf_bytes: bytes,
+    *,
+    cols: int = 3,
+    rows: int = 3,
+    preset: str = "A4",
+    margin: float = 24.0,
+    gap: float = 12.0,
+) -> bytes:
+    """Generate a printable contact sheet PDF laying out cols x rows scaled page thumbnails with labels."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    if isinstance(cols, bool) or not isinstance(cols, int) or cols < 1 or cols > 8:
+        raise ValueError("cols must be an integer between 1 and 8.")
+    if isinstance(rows, bool) or not isinstance(rows, int) or rows < 1 or rows > 8:
+        raise ValueError("rows must be an integer between 1 and 8.")
+    if not isinstance(preset, str) or preset not in PAGE_SIZE_PRESETS:
+        raise ValueError(f"Unsupported page size preset: {preset!r}. Use {', '.join(PAGE_SIZE_PRESETS.keys())}.")
+    pad = _safe_margin(margin)
+    cell_gap = _safe_margin(gap)
+    pw, ph = PAGE_SIZE_PRESETS[preset]
+    label_h = 12.0
+    per_sheet = cols * rows
+    cell_w = (pw - 2.0 * pad - (cols - 1) * cell_gap) / cols
+    cell_h = (ph - 2.0 * pad - (rows - 1) * cell_gap) / rows
+    if cell_w <= 10.0 or cell_h <= label_h + 10.0:
+        raise ValueError("Margins/gap leave insufficient space for thumbnail cells.")
+
+    src = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
+    out = pymupdf.open()
+    try:
+        total = len(src)
+        for start in range(0, total, per_sheet):
+            sheet = out.new_page(width=pw, height=ph)
+            for slot in range(per_sheet):
+                pidx = start + slot
+                if pidx >= total:
+                    break
+                r_idx, c_idx = divmod(slot, cols)
+                x0 = pad + c_idx * (cell_w + cell_gap)
+                y0 = pad + r_idx * (cell_h + cell_gap)
+                thumb_h = cell_h - label_h
+                sr = src[pidx].rect
+                scale = min(cell_w / max(1.0, sr.width), thumb_h / max(1.0, sr.height))
+                dw, dh = sr.width * scale, sr.height * scale
+                dx = x0 + (cell_w - dw) / 2.0
+                dy = y0 + (thumb_h - dh) / 2.0
+                box = pymupdf.Rect(dx, dy, dx + dw, dy + dh)
+                sheet.show_pdf_page(box, src, pidx, keep_proportion=True)
+                sheet.draw_rect(box, color=(0.6, 0.6, 0.6), width=0.5)
+                lbl = str(src[pidx].get_label() or str(pidx + 1))
+                sheet.insert_text(
+                    pymupdf.Point(x0 + 2.0, y0 + thumb_h + 9.0),
+                    f"p.{lbl}",
+                    fontsize=7.5,
+                    color=(0.2, 0.2, 0.2),
+                )
+        return out.tobytes(deflate=True, garbage=3)
+    finally:
+        out.close()
+        src.close()
