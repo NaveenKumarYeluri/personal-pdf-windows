@@ -8374,3 +8374,12 @@ def test_main_window_export_metadata_json_and_tables_csv(qtbot, tmp_path, monkey
     # No tables in sample PDF -> reports status cleanly without crashing
     win.export_tables_csv_action()
     assert "No tables" in win.status_bar.currentMessage()
+
+
+def test_page_widget_qcolor_guards_non_string_and_bad_alpha():
+    from app.ui.page_widget import _qcolor
+
+    c = _qcolor(123, float("nan"))  # type: ignore[arg-type]
+    assert c.name() == "#000000" and abs(c.alphaF() - 1.0) < 1e-4
+    c2 = _qcolor("#ff0000", True)  # type: ignore[arg-type]
+    assert c2.name() == "#ff0000" and abs(c2.alphaF() - 1.0) < 1e-4

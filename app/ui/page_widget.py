@@ -54,10 +54,19 @@ from app.ui.text_editor import InPlaceTextEditor
 
 
 def _qcolor(hex_str: str, alpha: float = 1.0) -> QColor:
-    c = QColor(hex_str or "#000000")
+    raw = hex_str.strip() if isinstance(hex_str, str) and hex_str.strip() else "#000000"
+    c = QColor(raw)
     if not c.isValid():
         c = QColor("#000000")
-    c.setAlphaF(max(0.0, min(1.0, alpha)))
+    if isinstance(alpha, bool):
+        safe_a = 1.0
+    else:
+        try:
+            fa = float(alpha)
+            safe_a = fa if math.isfinite(fa) else 1.0
+        except (TypeError, ValueError):
+            safe_a = 1.0
+    c.setAlphaF(max(0.0, min(1.0, safe_a)))
     return c
 
 
