@@ -3960,3 +3960,20 @@ def test_split_pdf_into_n_parts_balances_chunks():
         finally:
             dd.close()
     assert sizes == [4, 3, 3]
+
+
+def test_cleanup_and_optimize_pdf_removes_blanks_and_reports_sizes():
+    import pymupdf
+    from app.core.document_ops import cleanup_and_optimize_pdf
+
+    d = pymupdf.open()
+    try:
+        d.new_page().insert_text((50, 60), "Keep me")
+        d.new_page()  # blank
+        raw = d.tobytes()
+    finally:
+        d.close()
+
+    out, report = cleanup_and_optimize_pdf(raw)
+    assert report["removed_blank_pages"] == 1
+    assert report["orig_bytes"] == len(raw) and report["opt_bytes"] == len(out)

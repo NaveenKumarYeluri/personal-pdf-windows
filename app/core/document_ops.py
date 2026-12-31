@@ -3640,3 +3640,24 @@ def split_pdf_into_n_parts(
         return results
     finally:
         src.close()
+
+
+def cleanup_and_optimize_pdf(
+    pdf_bytes: bytes,
+    *,
+    image_dpi: int = 150,
+    jpeg_quality: int = 75,
+) -> tuple[bytes, dict]:
+    """Remove blank pages (preserving single-page invariant) and run GC compression optimization."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    raw = bytes(pdf_bytes)
+    orig_bytes = len(raw)
+    cleaned, removed_blanks = remove_blank_pages(raw)
+    optimized, _mid_sz, opt_bytes = optimize_pdf(cleaned, image_dpi=image_dpi, jpeg_quality=jpeg_quality)
+    return optimized, {
+        "orig_bytes": orig_bytes,
+        "opt_bytes": opt_bytes,
+        "saved_bytes": orig_bytes - opt_bytes,
+        "removed_blank_pages": removed_blanks,
+    }
