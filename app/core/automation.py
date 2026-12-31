@@ -7,6 +7,7 @@ from typing import Callable
 
 from app.core.document_ops import (
     add_page_margins,
+    audit_form_fields,
     audit_image_dpis,
     audit_pdf_fonts,
     audit_pdf_outline,
@@ -21,12 +22,15 @@ from app.core.document_ops import (
     detect_blank_pages,
     detect_image_only_pages,
     export_annotations_summary,
+    export_form_summary_csv,
+    export_full_audit_report,
     export_images_zip,
     export_links_report,
     export_metadata_json,
     export_page_range_text,
     export_page_tables_csv,
     export_text_markdown,
+    export_toc_html,
     export_toc_json,
     export_toc_markdown,
     extract_clean_text,
@@ -41,6 +45,7 @@ from app.core.document_ops import (
     list_attachments,
     list_embedded_images,
     list_links,
+    normalize_page_sizes,
     optimize_pdf,
     remove_blank_pages,
     reverse_pdf_pages,
@@ -48,6 +53,7 @@ from app.core.document_ops import (
     run_pdf_preflight,
     sanitize_pdf,
     search_and_redact_pdf,
+    split_pdf_into_n_parts,
     stamp_pages_text,
     strip_pdf_annotations,
     strip_pdf_links,
@@ -411,6 +417,49 @@ def _tool_meta_export(args: dict) -> dict:
     import json
 
     return {"metadata": json.loads(export_metadata_json(_read_pdf(str(args["pdf"]))))}
+
+
+def _tool_audit_forms(args: dict) -> dict:
+    return audit_form_fields(_read_pdf(str(args["pdf"])))
+
+
+def _tool_forms_csv(args: dict) -> dict:
+    return {"csv": export_form_summary_csv(_read_pdf(str(args["pdf"])))}
+
+
+def _tool_normalize_sizes(args: dict) -> dict:
+    preset = str(args.get("preset") or "A4")
+    out = normalize_page_sizes(_read_pdf(str(args["pdf"])), preset=preset)
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "preset": preset, "bytes": len(out)}
+
+
+def _tool_split_parts(args: dict) -> dict:
+    import os
+
+    pdf_path = str(args["pdf"])
+    out_dir = str(args["out_dir"])
+    parts = _require_int_arg(args, "parts", 2)
+    chunks = split_pdf_into_n_parts(_read_pdf(pdf_path), parts, base_name=os.path.basename(pdf_path))
+    os.makedirs(out_dir, exist_ok=True)
+    for fname, data in chunks:
+        write_bytes_atomic(os.path.join(out_dir, fname), data)
+    return {"out_dir": out_dir, "files": [f for f, _d in chunks], "count": len(chunks)}
+
+
+def _tool_full_audit(args: dict) -> dict:
+    import json
+
+    raw_fmt = args.get("format")
+    fmt = "json" if raw_fmt is None else str(raw_fmt).strip().lower()
+    txt = export_full_audit_report(_read_pdf(str(args["pdf"])), fmt=fmt)
+    if fmt == "json":
+        return {"format": "json", "report": json.loads(txt)}
+    return {"format": "markdown", "report": txt}
+
+
+def _tool_toc_html(args: dict) -> dict:
+    return {"html": export_toc_html(_read_pdf(str(args["pdf"])))}
 
 
 TOOL_REGISTRY: dict[str, ToolSpec] = {
@@ -953,6 +1002,74 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
                 "required": ["pdf"],
             },
             handler=_tool_meta_export,
+        ),
+        ToolSpec(
+            name="pdf_audit_forms",
+            description="Summarize interactive PDF form fields by type, required/read-only counts, and missing required.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_audit_forms,
+        ),
+        ToolSpec(
+            name="pdf_forms_csv",
+            description="Export interactive PDF form field metadata as RFC-4180 CSV text.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_forms_csv,
+        ),
+        ToolSpec(
+            name="pdf_normalize_sizes",
+            description="Scale every PDF page to a preset size while keeping orientation matched.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "pdf": {"type": "string"},
+                    "out_pdf": {"type": "string"},
+                    "preset": {"type": "string"},
+                },
+                "required": ["pdf", "out_pdf"],
+            },
+            handler=_tool_normalize_sizes,
+        ),
+        ToolSpec(
+            name="pdf_split_parts",
+            description="Split a PDF into roughly equal contiguous parts inside out_dir.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "pdf": {"type": "string"},
+                    "parts": {"type": "integer"},
+                    "out_dir": {"type": "string"},
+                },
+                "required": ["pdf", "parts", "out_dir"],
+            },
+            handler=_tool_split_parts,
+        ),
+        ToolSpec(
+            name="pdf_full_audit",
+            description="Export combined summary, fingerprint, preflight, outline, form audit, and top keywords.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}, "format": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_full_audit,
+        ),
+        ToolSpec(
+            name="pdf_toc_html",
+            description="Render document bookmarks/outline as nested HTML-escaped <ul><li> markup.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_toc_html,
         ),
     )
 }

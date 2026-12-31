@@ -4028,3 +4028,77 @@ def test_export_full_audit_report_json_and_markdown():
         export_full_audit_report(b"")
     with pytest.raises(ValueError):
         export_full_audit_report("not-bytes")  # type: ignore[arg-type]
+
+
+
+def test_m17_automation_and_cli_subcommands(tmp_path, capsys):
+    import json
+    import pymupdf
+    from app.cli import main as cli_main
+    from app.core.automation import execute_tool, list_tools
+    from app.core.document_ops import add_form_field
+
+    doc = pymupdf.open()
+    p1 = doc.new_page(width=300, height=500)
+    p1.insert_text((30, 50), "Milestone alpha beta alpha")
+    doc.new_page(width=500, height=300)
+    doc.set_toc([[1, "Intro & Overview", 1]])
+    raw = add_form_field(doc.tobytes(), 0, "text", "user_name", (30, 80, 180, 100), value="Grace")
+    doc.close()
+
+    src = tmp_path / "m17.pdf"
+    src.write_bytes(raw)
+
+    names = {t["name"] for t in list_tools()}
+    for expected in (
+        "pdf_audit_forms",
+        "pdf_forms_csv",
+        "pdf_normalize_sizes",
+        "pdf_split_parts",
+        "pdf_full_audit",
+        "pdf_toc_html",
+    ):
+        assert expected in names
+
+    # Automation handlers
+    assert execute_tool("pdf_audit_forms", {"pdf": str(src)})["total_fields"] == 1
+    assert "user_name" in execute_tool("pdf_forms_csv", {"pdf": str(src)})["csv"]
+
+    norm_auto = tmp_path / "norm_auto.pdf"
+    assert execute_tool("pdf_normalize_sizes", {"pdf": str(src), "out_pdf": str(norm_auto), "preset": "A4"})["preset"] == "A4"
+    assert norm_auto.exists()
+
+    parts_auto = tmp_path / "parts_auto"
+    res_sp = execute_tool("pdf_split_parts", {"pdf": str(src), "parts": 2, "out_dir": str(parts_auto)})
+    assert res_sp["count"] == 2
+
+    res_fa = execute_tool("pdf_full_audit", {"pdf": str(src), "format": "json"})
+    assert res_fa["report"]["forms"]["total_fields"] == 1
+    res_fa_md = execute_tool("pdf_full_audit", {"pdf": str(src), "format": "markdown"})
+    assert "# PDF Full Audit Report" in res_fa_md["report"]
+
+    res_toc = execute_tool("pdf_toc_html", {"pdf": str(src)})
+    assert "Intro &amp; Overview" in res_toc["html"]
+
+    # CLI subcommands
+    assert cli_main(["audit-forms", str(src), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["total_fields"] == 1
+
+    assert cli_main(["forms-csv", str(src)]) == 0
+    assert "user_name" in capsys.readouterr().out
+
+    norm_cli = tmp_path / "norm_cli.pdf"
+    assert cli_main(["normalize-sizes", str(src), "Letter", str(norm_cli)]) == 0
+    assert norm_cli.exists()
+    capsys.readouterr()
+
+    parts_cli = tmp_path / "parts_cli"
+    assert cli_main(["split-parts", str(src), "2", str(parts_cli)]) == 0
+    assert "Wrote 2 part(s)" in capsys.readouterr().out
+
+    assert cli_main(["full-audit", str(src), "--fmt", "markdown"]) == 0
+    assert "# PDF Full Audit Report" in capsys.readouterr().out
+
+    out_html = tmp_path / "toc.html"
+    assert cli_main(["toc-html", str(src), str(out_html)]) == 0
+    assert "Intro &amp; Overview" in out_html.read_text(encoding="utf-8")

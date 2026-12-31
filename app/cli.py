@@ -13,6 +13,7 @@ from app.core.document_ops import (
     add_page_margins,
     apply_bates_numbering,
     apply_watermark,
+    audit_form_fields,
     audit_image_dpis,
     audit_pdf_fonts,
     audit_pdf_outline,
@@ -28,6 +29,8 @@ from app.core.document_ops import (
     detect_blank_pages,
     detect_image_only_pages,
     export_annotations_summary,
+    export_form_summary_csv,
+    export_full_audit_report,
     export_images_zip,
     export_links_report,
     export_metadata_json,
@@ -35,6 +38,7 @@ from app.core.document_ops import (
     export_page_range_text,
     export_page_tables_csv,
     export_text_markdown,
+    export_toc_html,
     export_toc_json,
     export_toc_markdown,
     extract_clean_text,
@@ -51,6 +55,7 @@ from app.core.document_ops import (
     list_embedded_images,
     list_links,
     merge_pdfs,
+    normalize_page_sizes,
     optimize_pdf,
     organize_pages,
     remove_blank_pages,
@@ -61,6 +66,7 @@ from app.core.document_ops import (
     sanitize_pdf,
     search_and_redact_pdf,
     split_pdf_by_ranges,
+    split_pdf_into_n_parts,
     stamp_pages_text,
     strip_pdf_annotations,
     strip_pdf_links,
@@ -375,6 +381,31 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_mxe = sub.add_parser("meta-export", help="Export PDF metadata dictionary as JSON")
     p_mxe.add_argument("pdf")
+
+    p_afm = sub.add_parser("audit-forms", help="Summarize interactive PDF form fields")
+    p_afm.add_argument("pdf")
+    p_afm.add_argument("--json", action="store_true")
+
+    p_fcs = sub.add_parser("forms-csv", help="Export interactive PDF form field metadata as CSV")
+    p_fcs.add_argument("pdf")
+
+    p_nsz = sub.add_parser("normalize-sizes", help="Scale pages to preset keeping orientation matched")
+    p_nsz.add_argument("pdf")
+    p_nsz.add_argument("preset", choices=list(PAGE_SIZE_PRESETS.keys()))
+    p_nsz.add_argument("out_pdf")
+
+    p_spp = sub.add_parser("split-parts", help="Split PDF into roughly equal contiguous parts")
+    p_spp.add_argument("pdf")
+    p_spp.add_argument("parts", type=int)
+    p_spp.add_argument("out_dir")
+
+    p_fau = sub.add_parser("full-audit", help="Export full combined PDF audit report")
+    p_fau.add_argument("pdf")
+    p_fau.add_argument("--fmt", choices=["json", "markdown", "md"], default="json")
+
+    p_thl = sub.add_parser("toc-html", help="Export bookmarks/outline as nested HTML markup")
+    p_thl.add_argument("pdf")
+    p_thl.add_argument("out_html", nargs="?")
 
     return parser
 
@@ -772,6 +803,43 @@ def main(argv: list[str] | None = None) -> int:
 
     if cmd == "meta-export":
         print(export_metadata_json(_read_bytes(args.pdf)))
+        return 0
+
+    if cmd == "audit-forms":
+        rep = audit_form_fields(_read_bytes(args.pdf))
+        print(
+            json.dumps(rep, indent=2)
+            if args.json
+            else f"total={rep['total_fields']} required={rep['required_count']} missing={len(rep['missing_required'])}"
+        )
+        return 0
+
+    if cmd == "forms-csv":
+        print(export_form_summary_csv(_read_bytes(args.pdf)), end="")
+        return 0
+
+    if cmd == "normalize-sizes":
+        write_bytes_atomic(args.out_pdf, normalize_page_sizes(_read_bytes(args.pdf), preset=args.preset))
+        return 0
+
+    if cmd == "split-parts":
+        chunks = split_pdf_into_n_parts(_read_bytes(args.pdf), args.parts, base_name=os.path.basename(args.pdf))
+        os.makedirs(args.out_dir, exist_ok=True)
+        for fname, data in chunks:
+            write_bytes_atomic(os.path.join(args.out_dir, fname), data)
+        print(f"Wrote {len(chunks)} part(s)")
+        return 0
+
+    if cmd == "full-audit":
+        print(export_full_audit_report(_read_bytes(args.pdf), fmt=args.fmt))
+        return 0
+
+    if cmd == "toc-html":
+        html_txt = export_toc_html(_read_bytes(args.pdf))
+        if args.out_html:
+            write_bytes_atomic(args.out_html, html_txt.encode("utf-8"))
+        else:
+            print(html_txt, end="")
         return 0
 
     return 1
