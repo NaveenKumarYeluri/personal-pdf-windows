@@ -3709,3 +3709,64 @@ def export_toc_html(pdf_bytes: bytes) -> str:
         cur_depth -= 1
     out.append("</li></ul>\n")
     return "\n".join(out)
+
+
+
+def export_full_audit_report(pdf_bytes: bytes, *, fmt: str = "json") -> str:
+    """Combine summary, fingerprint, preflight, outline, form audit, and top keywords into JSON or Markdown."""
+    import json
+
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    fmt_key = fmt.strip().lower() if isinstance(fmt, str) else ""
+    if fmt_key not in ("json", "markdown", "md"):
+        raise ValueError(f"Unsupported audit report format: {fmt!r}. Use 'json' or 'markdown'.")
+    raw = bytes(pdf_bytes)
+    report = {
+        "summary": summarize_pdf_quick(raw),
+        "fingerprint": compute_pdf_fingerprint(raw),
+        "preflight": run_pdf_preflight(raw),
+        "outline": audit_pdf_outline(raw),
+        "forms": audit_form_fields(raw),
+        "keywords": compute_keyword_counts(raw, top_n=10),
+    }
+    if fmt_key == "json":
+        return json.dumps(report, indent=2)
+    s = report["summary"]
+    fp = report["fingerprint"]
+    pf = report["preflight"]
+    ol = report["outline"]
+    fm = report["forms"]
+    lines = [
+        "# PDF Full Audit Report",
+        "",
+        "## Summary",
+        f"- **Pages:** {s.get('page_count', 0)}",
+        f"- **PDF Version:** {fp.get('version', '')}",
+        f"- **Size:** {fp.get('bytes', 0)} bytes",
+        f"- **SHA-256:** `{fp.get('sha256_short', '')}`",
+        "",
+        "## Preflight",
+        f"- **Status:** {'PASS' if pf.get('warnings', 0) == 0 else 'WARN'}",
+        f"- **Warnings:** {pf.get('warnings', 0)}",
+        f"- **Checks:** {len(pf.get('checks') or [])}",
+        "",
+        "## Outline",
+        f"- **Count:** {ol.get('count', 0)}",
+        f"- **Max Depth:** {ol.get('max_depth', 0)}",
+        f"- **Healthy:** {ol.get('healthy', True)}",
+        "",
+        "## Forms",
+        f"- **Total Fields:** {fm.get('total_fields', 0)}",
+        f"- **Required:** {fm.get('required_count', 0)}",
+        f"- **Missing Required:** {len(fm.get('missing_required') or [])}",
+        "",
+        "## Top Keywords",
+    ]
+    kws = report["keywords"] or []
+    if not kws:
+        lines.append("- None")
+    else:
+        for row in kws:
+            lines.append(f"- {row['word']}: {row['count']}")
+    return "\n".join(lines) + "\n"

@@ -3988,3 +3988,43 @@ def test_export_toc_html_escapes_titles_and_nests():
     assert "Intro &lt;1&gt;" in html_out
     assert "Sub &amp; More" in html_out
     assert html_out.count("<ul>") == 2 and html_out.count("</ul>") == 2
+
+
+
+def test_export_full_audit_report_json_and_markdown():
+    import json
+    import pymupdf
+    import pytest
+    from app.core.document_ops import export_full_audit_report
+
+    doc = pymupdf.open()
+    pg = doc.new_page(width=400, height=400)
+    pg.insert_text((40, 60), "Audit report keyword alpha alpha beta")
+    doc.set_toc([[1, "Section One", 1]])
+    raw = doc.tobytes()
+    doc.close()
+
+    js_txt = export_full_audit_report(raw, fmt="json")
+    data = json.loads(js_txt)
+    assert set(data.keys()) == {"summary", "fingerprint", "preflight", "outline", "forms", "keywords"}
+    assert data["summary"]["page_count"] == 1
+    assert data["outline"]["count"] == 1
+    assert data["forms"]["total_fields"] == 0
+    assert any(k["word"] == "alpha" for k in data["keywords"])
+
+    md_txt = export_full_audit_report(raw, fmt="markdown")
+    assert "# PDF Full Audit Report" in md_txt
+    assert "## Summary" in md_txt
+    assert "## Preflight" in md_txt
+    assert f"**Warnings:** {data['preflight']['warnings']}" in md_txt
+    assert "## Outline" in md_txt
+    assert "## Forms" in md_txt
+    assert "alpha" in md_txt
+    assert export_full_audit_report(raw, fmt="md") == md_txt
+
+    with pytest.raises(ValueError):
+        export_full_audit_report(raw, fmt="xml")
+    with pytest.raises(ValueError):
+        export_full_audit_report(b"")
+    with pytest.raises(ValueError):
+        export_full_audit_report("not-bytes")  # type: ignore[arg-type]
