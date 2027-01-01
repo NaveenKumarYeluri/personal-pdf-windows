@@ -8654,3 +8654,39 @@ def test_main_window_crop_by_percent_and_audit_page_labels(qtbot, monkeypatch):
     win.audit_page_labels_action()
     assert info_calls and "unique" in info_calls[-1][1]
     assert "OK" in win.status_bar.currentMessage()
+
+
+
+def test_main_window_template_snippets_and_pages_zip(qtbot, tmp_path, monkeypatch):
+    import zipfile
+    import pymupdf
+    from app.ui.main_window import MainWindow, QFileDialog, QInputDialog, QMessageBox
+
+    d = pymupdf.open()
+    pg = d.new_page()
+    pg.insert_text((30, 50), "Snippet context around keyword_xyz right here.")
+    raw = d.tobytes()
+    d.close()
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+
+    monkeypatch.setattr(QInputDialog, "getItem", lambda *_a, **_kw: ("lined", True))
+    monkeypatch.setattr(QInputDialog, "getInt", lambda *_a, **_kw: (2, True))
+    win.new_template_pdf_action()
+    tab_t = win.current_tab()
+    assert tab_t is not None and tab_t.engine.page_count == 2
+
+    win.open_pdf_bytes(raw, "snip.pdf")
+    info_calls: list[tuple[str, str]] = []
+    monkeypatch.setattr(QInputDialog, "getText", lambda *_a, **_kw: ("keyword_xyz", True))
+    monkeypatch.setattr(QMessageBox, "information", lambda _p, title, text: info_calls.append((title, text)))
+    win.search_snippets_action()
+    assert info_calls and "keyword_xyz" in info_calls[-1][1]
+
+    zip_out = tmp_path / "pages.zip"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_kw: (str(zip_out), "ZIP Archives (*.zip)"))
+    win.export_pages_images_zip_action()
+    assert zip_out.exists()
+    with zipfile.ZipFile(zip_out, "r") as zf:
+        assert len(zf.namelist()) == 1

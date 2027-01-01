@@ -3347,6 +3347,9 @@ class MainWindow(QMainWindow):
             ("Audit Page Sizes (Bytes)", "Document", self.audit_page_sizes_action),
             ("Crop Pages by Percent...", "Pages", self.crop_pages_by_percent_action),
             ("Audit Page Labels", "Pages", self.audit_page_labels_action),
+            ("New Template PDF...", "Pages", self.new_template_pdf_action),
+            ("Search Snippets...", "Search", self.search_snippets_action),
+            ("Export Pages as Images (ZIP)...", "Export", self.export_pages_images_zip_action),
             ("Run Local OCR (Tesseract)", "OCR", self.run_local_ocr),
             ("Calibrated Measurements...", "Tools", self.open_measurements_dialog),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
@@ -4296,6 +4299,61 @@ class MainWindow(QMainWindow):
         self.status_bar.showMessage(
             "Page labels audit: OK" if rep["healthy"] else f"Page labels audit: {len(rep['duplicates'])} duplicate(s)"
         )
+
+    def new_template_pdf_action(self) -> None:
+        from app.core.document_ops import create_template_pdf
+
+        kind, ok = QInputDialog.getItem(
+            self, "New Template PDF", "Template style:", ["blank", "lined", "grid"], 1, False
+        )
+        if not ok or not kind:
+            return
+        pages, ok_p = QInputDialog.getInt(self, "New Template PDF", "Number of pages:", 1, 1, 100)
+        if not ok_p:
+            return
+        raw = create_template_pdf(kind=kind, pages=int(pages), preset="A4")
+        self.open_pdf_bytes(raw, f"{kind}_template.pdf")
+        self.status_bar.showMessage(f"Created {pages}-page {kind} template PDF")
+
+    def search_snippets_action(self) -> None:
+        from app.core.document_ops import search_text_snippets
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Search Snippets", "Please open a PDF document first.")
+            return
+        pattern, ok = QInputDialog.getText(self, "Search Snippets", "Search text:")
+        if not ok or not pattern.strip():
+            return
+        hits = search_text_snippets(tab.engine.build_final_pdf_bytes(), pattern.strip(), max_hits=20)
+        if not hits:
+            QMessageBox.information(self, "Search Snippets", f"No matches found for {pattern.strip()!r}.")
+            self.status_bar.showMessage(f"0 snippets for {pattern.strip()!r}")
+            return
+        lines = "\n".join(f"• p.{h['page']}: {h['context']}" for h in hits[:10])
+        QMessageBox.information(self, "Search Snippets", f"Found {len(hits)} snippet(s):\n{lines}")
+        self.status_bar.showMessage(f"Found {len(hits)} snippet(s) for {pattern.strip()!r}")
+
+    def export_pages_images_zip_action(self) -> None:
+        from app.core.document_ops import export_pages_as_images_zip
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Export Pages (ZIP)", "Please open a PDF document first.")
+            return
+        stem = self._document_stem(tab.engine.name)
+        out_path, _ = QFileDialog.getSaveFileName(
+            self, "Export Pages as Images ZIP", f"{stem}_pages.zip", "ZIP Archives (*.zip)"
+        )
+        if not out_path:
+            return
+        try:
+            zbytes, cnt = export_pages_as_images_zip(tab.engine.build_final_pdf_bytes(), base_name=stem)
+            write_bytes_atomic(out_path, zbytes)
+        except Exception as err:
+            QMessageBox.warning(self, "Export Pages (ZIP)", f"Could not export ZIP:\n{err}")
+            return
+        self.status_bar.showMessage(f"Exported {cnt} page image(s) to {out_path}")
 
     def run_local_ocr(self) -> None:
         tab = self.current_tab()
