@@ -4378,3 +4378,45 @@ def split_pdf_odd_even(pdf_bytes: bytes) -> tuple[bytes, bytes | None]:
     odd_pdf = extract_pdf_pages(raw, odd_idx)
     even_pdf = extract_pdf_pages(raw, even_idx) if even_idx else None
     return odd_pdf, even_pdf
+
+
+
+def crop_pages_by_percent(
+    pdf_bytes: bytes,
+    *,
+    left_pct: float = 0.0,
+    top_pct: float = 0.0,
+    right_pct: float = 0.0,
+    bottom_pct: float = 0.0,
+    page_indices: list[int] | None = None,
+) -> bytes:
+    """Crop margins by percentage (0..40%) of each page's own width/height (mixed-size safe)."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    vals: list[float] = []
+    for name, raw_v in (("left_pct", left_pct), ("top_pct", top_pct), ("right_pct", right_pct), ("bottom_pct", bottom_pct)):
+        if isinstance(raw_v, bool) or not isinstance(raw_v, (int, float)) or not math.isfinite(float(raw_v)):
+            raise ValueError(f"{name} must be a finite number between 0 and 40.")
+        fv = float(raw_v)
+        if fv < 0.0 or fv > 40.0:
+            raise ValueError(f"{name} must be between 0 and 40.")
+        vals.append(fv / 100.0)
+    lp, tp, rp, bp = vals
+    if lp + rp >= 0.9 or tp + bp >= 0.9:
+        raise ValueError("Combined horizontal or vertical crop percentages must be < 90%.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
+    try:
+        targets = (
+            {i for i in page_indices if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(doc)}
+            if page_indices is not None
+            else set(range(len(doc)))
+        )
+        for idx in targets:
+            page = doc[idx]
+            mb = page.mediabox
+            w, h = float(mb.width), float(mb.height)
+            cb = pymupdf.Rect(mb.x0 + w * lp, mb.y0 + h * tp, mb.x1 - w * rp, mb.y1 - h * bp)
+            page.set_cropbox(cb)
+        return doc.tobytes(deflate=True, garbage=3)
+    finally:
+        doc.close()

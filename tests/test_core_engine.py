@@ -4965,3 +4965,31 @@ def test_split_pdf_odd_even_parity_and_single_page():
 
     with pytest.raises(ValueError):
         split_pdf_odd_even(b"")
+
+
+
+def test_crop_pages_by_percent_mixed_sizes():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import crop_pages_by_percent
+
+    d = pymupdf.open()
+    d.new_page(width=400, height=200)
+    d.new_page(width=200, height=500)
+    raw = d.tobytes()
+    d.close()
+
+    cropped = crop_pages_by_percent(raw, left_pct=10.0, right_pct=10.0, top_pct=5.0, bottom_pct=5.0)
+    chk = pymupdf.open(stream=cropped, filetype="pdf")
+    try:
+        assert abs(chk[0].cropbox.width - 320.0) < 1.0 and abs(chk[0].cropbox.height - 180.0) < 1.0
+        assert abs(chk[1].cropbox.width - 160.0) < 1.0 and abs(chk[1].cropbox.height - 450.0) < 1.0
+    finally:
+        chk.close()
+
+    with pytest.raises(ValueError):
+        crop_pages_by_percent(b"")
+    with pytest.raises(ValueError):
+        crop_pages_by_percent(raw, left_pct=45.0)
+    with pytest.raises(ValueError):
+        crop_pages_by_percent(raw, top_pct=True)  # type: ignore[arg-type]
