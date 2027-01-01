@@ -4670,3 +4670,44 @@ def search_text_snippets(
         return hits
     finally:
         doc.close()
+
+
+
+def export_pages_as_images_zip(
+    pdf_bytes: bytes,
+    *,
+    dpi: int = 120,
+    fmt: str = "png",
+    base_name: str = "document",
+    page_indices: list[int] | None = None,
+) -> tuple[bytes, int]:
+    """Render selected or all pages as PNG/JPEG images bundled in an in-memory ZIP archive."""
+    import io
+    import zipfile
+
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    if isinstance(dpi, bool) or not isinstance(dpi, int) or dpi < 36 or dpi > 400:
+        raise ValueError("dpi must be an integer between 36 and 400.")
+    fmt_key = fmt.strip().lower() if isinstance(fmt, str) else ""
+    if fmt_key not in ("png", "jpeg", "jpg"):
+        raise ValueError(f"Unsupported image format: {fmt!r}. Use 'png' or 'jpeg'.")
+    ext = "jpg" if fmt_key in ("jpeg", "jpg") else "png"
+    pymupdf_fmt = "jpeg" if ext == "jpg" else "png"
+    stem = _clean_pdf_stem(base_name)
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
+    try:
+        total = len(doc)
+        if page_indices is None:
+            targets = list(range(total))
+        else:
+            targets = [i for i in page_indices if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < total]
+        pad = max(3, len(str(total)))
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            for idx in targets:
+                pix = doc[idx].get_pixmap(dpi=dpi, alpha=False)
+                zf.writestr(f"{stem}_p{idx + 1:0{pad}d}.{ext}", pix.tobytes(pymupdf_fmt))
+        return buf.getvalue(), len(targets)
+    finally:
+        doc.close()

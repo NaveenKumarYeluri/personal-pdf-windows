@@ -5321,3 +5321,35 @@ def test_search_text_snippets_context_and_regex():
         search_text_snippets(raw, "")
     with pytest.raises(ValueError):
         search_text_snippets(raw, "[bad", is_regex=True)
+
+
+
+def test_export_pages_as_images_zip_png_and_jpeg():
+    import io
+    import zipfile
+    import pymupdf
+    import pytest
+    from app.core.document_ops import export_pages_as_images_zip
+
+    d = pymupdf.open()
+    d.new_page(width=200, height=200)
+    d.new_page(width=200, height=200)
+    raw = d.tobytes()
+    d.close()
+
+    zbytes, cnt = export_pages_as_images_zip(raw, dpi=72, fmt="png", base_name="slides.pdf")
+    assert cnt == 2
+    with zipfile.ZipFile(io.BytesIO(zbytes), "r") as zf:
+        assert sorted(zf.namelist()) == ["slides_p001.png", "slides_p002.png"]
+
+    zj, cnt_j = export_pages_as_images_zip(raw, dpi=72, fmt="jpeg", page_indices=[1])
+    assert cnt_j == 1
+    with zipfile.ZipFile(io.BytesIO(zj), "r") as zf:
+        assert zf.namelist() == ["document_p002.jpg"]
+
+    with pytest.raises(ValueError):
+        export_pages_as_images_zip(b"")
+    with pytest.raises(ValueError):
+        export_pages_as_images_zip(raw, dpi=10)
+    with pytest.raises(ValueError):
+        export_pages_as_images_zip(raw, fmt="webp")
