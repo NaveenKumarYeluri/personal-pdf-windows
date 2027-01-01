@@ -8526,3 +8526,36 @@ def test_main_window_normalize_outline_and_export_pages_jsonl(qtbot, tmp_path, m
     win.export_pages_jsonl_action()
     rows = [json.loads(ln) for ln in jsonl_out.read_text(encoding="utf-8").splitlines() if ln.strip()]
     assert len(rows) == 1 and "Indexable page text" in rows[0]["text"]
+
+
+
+def test_main_window_duplicate_pages_and_summary_markdown(qtbot, tmp_path, monkeypatch):
+    import pymupdf
+    from app.ui.main_window import MainWindow, QFileDialog, QMessageBox
+
+    d = pymupdf.open()
+    for txt in ("Dup", "Unique", "Dup"):
+        pg = d.new_page(width=200, height=200)
+        pg.insert_text((30, 50), txt)
+    raw = d.tobytes()
+    d.close()
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.open_pdf_bytes(raw, "dups_doc.pdf")
+
+    info_calls: list[tuple[str, str]] = []
+    monkeypatch.setattr(QMessageBox, "information", lambda _p, title, text: info_calls.append((title, text)))
+    win.find_duplicate_pages_action()
+    assert info_calls and "Pages 1, 3" in info_calls[-1][1]
+
+    win.remove_duplicate_pages_action()
+    tab = win.current_tab()
+    assert tab is not None and tab.engine.page_count == 2
+    assert "Removed 1 duplicate page(s)" in win.status_bar.currentMessage()
+
+    md_out = tmp_path / "summary.md"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_kw: (str(md_out), "Markdown Files (*.md)"))
+    win.export_summary_markdown_action()
+    content = md_out.read_text(encoding="utf-8")
+    assert "# Dups Doc" in content and "| Pages | 2 |" in content

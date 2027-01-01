@@ -3337,6 +3337,9 @@ class MainWindow(QMainWindow):
             ("Classify Color / B&W Pages", "Document", self.classify_page_colors_action),
             ("Normalize Bookmarks Hierarchy", "Outline", self.normalize_outline_action),
             ("Export Pages (JSONL)...", "Export", self.export_pages_jsonl_action),
+            ("Find Duplicate Pages", "Pages", self.find_duplicate_pages_action),
+            ("Remove Duplicate Pages", "Pages", self.remove_duplicate_pages_action),
+            ("Export Summary (Markdown)...", "Export", self.export_summary_markdown_action),
             ("Run Local OCR (Tesseract)", "OCR", self.run_local_ocr),
             ("Calibrated Measurements...", "Tools", self.open_measurements_dialog),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
@@ -4083,6 +4086,57 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Export Pages (JSONL)", f"Could not save JSONL:\n{err}")
             return
         self.status_bar.showMessage(f"Exported pages JSONL to {out_path}")
+
+    def find_duplicate_pages_action(self) -> None:
+        from app.core.document_ops import find_duplicate_pages
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Find Duplicate Pages", "Please open a PDF document first.")
+            return
+        groups = find_duplicate_pages(tab.engine.build_final_pdf_bytes())
+        if not groups:
+            QMessageBox.information(self, "Duplicate Pages", "No duplicate pages detected.")
+            self.status_bar.showMessage("No duplicate pages found")
+            return
+        summary = "\n".join(f"• Pages {', '.join(str(p) for p in grp)}" for grp in groups)
+        QMessageBox.information(self, "Duplicate Pages", f"Duplicate page group(s):\n{summary}")
+        self.status_bar.showMessage(f"Found {len(groups)} duplicate page group(s)")
+
+    def remove_duplicate_pages_action(self) -> None:
+        from app.core.document_ops import remove_duplicate_pages
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Remove Duplicate Pages", "Please open a PDF document first.")
+            return
+        new_bytes, removed = remove_duplicate_pages(tab.engine.build_final_pdf_bytes())
+        if removed == 0:
+            self.status_bar.showMessage("No duplicate pages to remove")
+            return
+        self._replace_tab_document(tab, new_bytes)
+        self.status_bar.showMessage(f"Removed {removed} duplicate page(s)")
+
+    def export_summary_markdown_action(self) -> None:
+        from app.core.document_ops import export_summary_markdown
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Export Summary", "Please open a PDF document first.")
+            return
+        stem = self._document_stem(tab.engine.name)
+        out_path, _ = QFileDialog.getSaveFileName(
+            self, "Export Summary Markdown", f"{stem}_summary.md", "Markdown Files (*.md)"
+        )
+        if not out_path:
+            return
+        md = export_summary_markdown(tab.engine.build_final_pdf_bytes(), name=tab.engine.name or f"{stem}.pdf")
+        try:
+            write_bytes_atomic(out_path, md.encode("utf-8"))
+        except OSError as err:
+            QMessageBox.warning(self, "Export Summary", f"Could not save summary:\n{err}")
+            return
+        self.status_bar.showMessage(f"Exported summary Markdown to {out_path}")
 
     def run_local_ocr(self) -> None:
         tab = self.current_tab()
