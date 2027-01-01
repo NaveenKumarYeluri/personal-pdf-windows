@@ -5213,3 +5213,51 @@ def test_ocr_fonts_links_guards_bug_183_to_187():
             list_links(bad)  # type: ignore[arg-type]
         with pytest.raises(ValueError):
             add_link(bad, 0, (10, 10, 80, 30), uri="https://example.com")  # type: ignore[arg-type]
+
+
+
+def test_remove_link_annots_toc_guards_bug_188_to_192():
+    import json
+    import pymupdf
+    import pytest
+    from app.core.document_ops import (
+        auto_generate_toc,
+        export_annotations_summary,
+        export_toc_json,
+        export_toc_markdown,
+        remove_link,
+    )
+
+    for bad in (b"", "not-bytes"):
+        with pytest.raises(ValueError):
+            remove_link(bad, 0, 0)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            export_annotations_summary(bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            export_toc_json(bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            export_toc_markdown(bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            auto_generate_toc(bad)  # type: ignore[arg-type]
+
+    d = pymupdf.open()
+    d.new_page()
+    raw = d.tobytes()
+    d.close()
+
+    class _BoolTocDoc:
+        def get_toc(self, simple=True):
+            return [[True, "SkipBool", 1], [1, "SkipPgBool", False], [1, "Valid", 1]]
+
+        def close(self):
+            pass
+
+    orig_open = pymupdf.open
+    pymupdf.open = lambda *a, **kw: _BoolTocDoc()  # type: ignore[assignment]
+    try:
+        entries = json.loads(export_toc_json(raw))
+        md = export_toc_markdown(raw)
+    finally:
+        pymupdf.open = orig_open  # type: ignore[assignment]
+    assert entries == [{"level": 1, "title": "Valid", "page": 1}]
+    assert "SkipBool" not in md and "SkipPgBool" not in md and "Valid" in md

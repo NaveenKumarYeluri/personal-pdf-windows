@@ -2119,7 +2119,9 @@ def add_link(
 
 def remove_link(pdf_bytes: bytes, page_idx: int, link_index: int) -> bytes:
     """Remove the link at link_index on page_idx."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         if isinstance(page_idx, bool) or not isinstance(page_idx, int) or not (0 <= page_idx < len(doc)):
             raise ValueError(f"Page index {page_idx!r} out of range.")
@@ -2139,10 +2141,12 @@ def export_annotations_summary(pdf_bytes: bytes, *, fmt: str = "json") -> str | 
     import io
     import json
 
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
     fmt_key = (fmt or "json").strip().lower() if isinstance(fmt, str) else "json"
     if fmt_key not in ("list", "json", "markdown", "md", "csv"):
         raise ValueError(f"Unsupported annotations summary format: {fmt!r}")
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         records: list[dict] = []
         for pno, page in enumerate(doc):
@@ -2188,11 +2192,15 @@ def export_toc_json(pdf_bytes: bytes) -> str:
     """Export document outline/bookmarks as formatted JSON array of {level, title, page}."""
     import json
 
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         entries = []
         for item in doc.get_toc(simple=True) or []:
             if not isinstance(item, (list, tuple)) or len(item) < 3:
+                continue
+            if isinstance(item[0], bool) or isinstance(item[2], bool):
                 continue
             try:
                 lvl = int(item[0])
@@ -2207,12 +2215,16 @@ def export_toc_json(pdf_bytes: bytes) -> str:
 
 def export_toc_markdown(pdf_bytes: bytes) -> str:
     """Export document outline/bookmarks as indented Markdown list."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         toc = doc.get_toc(simple=True) or []
         lines = ["# Bookmarks", ""]
         for item in toc:
             if not isinstance(item, (list, tuple)) or len(item) < 3:
+                continue
+            if isinstance(item[0], bool) or isinstance(item[2], bool):
                 continue
             try:
                 lvl = max(1, int(item[0]))
@@ -2265,10 +2277,12 @@ def auto_generate_toc(
     max_levels: int = 3,
 ) -> list[list]:
     """Heuristically detect larger/heading lines across pages and return [level, title, page_1based] entries."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
     if isinstance(min_ratio, bool) or not isinstance(min_ratio, (int, float)) or not math.isfinite(float(min_ratio)) or float(min_ratio) <= 1.0:
         raise ValueError("min_ratio must be a finite number greater than 1.0.")
     safe_levels = 3 if isinstance(max_levels, bool) or not isinstance(max_levels, int) else max(1, min(6, max_levels))
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         line_items: list[tuple[float, int, str]] = []
         size_freq: dict[float, int] = {}
