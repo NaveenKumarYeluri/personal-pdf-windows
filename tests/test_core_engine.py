@@ -5461,3 +5461,71 @@ def test_reorder_pages_by_list_reorders_and_subsets():
         reorder_pages_by_list(b"", "1")
     with pytest.raises(ValueError):
         reorder_pages_by_list(raw, "99")
+
+
+
+def test_m21_automation_and_cli_subcommands(tmp_path, capsys):
+    import json
+    import pymupdf
+    from app.cli import main as cli_main
+    from app.core.automation import execute_tool, list_tools
+    from app.core.document_ops import update_metadata
+
+    d = pymupdf.open()
+    p1 = d.new_page()
+    p1.insert_text((30, 50), "Alpha snippet target here")
+    p2 = d.new_page()
+    p2.insert_text((30, 50), "Beta second page")
+    raw = update_metadata(d.tobytes(), {"title": "M21 Book", "author": "Ada"})
+    d.close()
+
+    src = tmp_path / "m21.pdf"
+    src.write_bytes(raw)
+
+    names = {t["name"] for t in list_tools()}
+    for expected in (
+        "pdf_new_template",
+        "pdf_search_snippets",
+        "pdf_pages_zip",
+        "pdf_page_words",
+        "pdf_meta_md",
+        "pdf_reorder_pages",
+    ):
+        assert expected in names
+
+    # Automation handlers
+    tpl_auto = tmp_path / "tpl_auto.pdf"
+    assert execute_tool("pdf_new_template", {"out_pdf": str(tpl_auto), "kind": "grid", "pages": 2})["pages"] == 2
+    assert execute_tool("pdf_search_snippets", {"pdf": str(src), "pattern": "snippet"})["count"] == 1
+
+    zip_auto = tmp_path / "pages_auto.zip"
+    assert execute_tool("pdf_pages_zip", {"pdf": str(src), "out_zip": str(zip_auto), "dpi": 72})["count"] == 2
+    assert execute_tool("pdf_page_words", {"pdf": str(src)})["total_words"] == 7
+    assert "| title | M21 Book |" in execute_tool("pdf_meta_md", {"pdf": str(src)})["markdown"]
+
+    ro_auto = tmp_path / "ro_auto.pdf"
+    assert execute_tool("pdf_reorder_pages", {"pdf": str(src), "sequence": "2, 1", "out_pdf": str(ro_auto)})["bytes"] > 0
+
+    # CLI subcommands
+    tpl_cli = tmp_path / "tpl_cli.pdf"
+    assert cli_main(["new-template", str(tpl_cli), "--kind", "lined", "--pages", "2"]) == 0
+    assert tpl_cli.exists()
+    capsys.readouterr()
+
+    assert cli_main(["search-snippets", str(src), "snippet", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["count"] == 1
+
+    zip_cli = tmp_path / "pages_cli.zip"
+    assert cli_main(["pages-zip", str(src), str(zip_cli), "--dpi", "72", "--fmt", "jpeg"]) == 0
+    assert "Wrote 2 page image(s)" in capsys.readouterr().out
+
+    assert cli_main(["page-words", str(src), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["total_words"] == 7
+
+    md_out = tmp_path / "meta.md"
+    assert cli_main(["meta-md", str(src), str(md_out)]) == 0
+    assert "| author | Ada |" in md_out.read_text(encoding="utf-8")
+
+    ro_cli = tmp_path / "ro_cli.pdf"
+    assert cli_main(["reorder-pages", str(src), "2, 1", str(ro_cli)]) == 0
+    assert ro_cli.exists()

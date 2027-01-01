@@ -29,6 +29,7 @@ from app.core.document_ops import (
     compute_pdf_fingerprint,
     convert_pdf_grayscale,
     count_matches_per_page,
+    create_template_pdf,
     crop_pages,
     crop_pages_by_percent,
     delete_pages_by_range,
@@ -42,9 +43,11 @@ from app.core.document_ops import (
     export_links_html,
     export_links_report,
     export_metadata_json,
+    export_metadata_markdown,
     export_page_image,
     export_page_range_text,
     export_page_tables_csv,
+    export_pages_as_images_zip,
     export_pages_jsonl,
     export_summary_markdown,
     export_text_blocks_json,
@@ -61,6 +64,7 @@ from app.core.document_ops import (
     get_metadata,
     get_page_dimensions_report,
     get_page_label_rules,
+    get_page_word_counts,
     images_to_pdf,
     impose_pages,
     inspect_digital_signatures,
@@ -76,12 +80,14 @@ from app.core.document_ops import (
     organize_pages,
     remove_blank_pages,
     remove_duplicate_pages,
+    reorder_pages_by_list,
     resize_pages,
     reverse_pdf_pages,
     rotate_pages_by_range,
     run_pdf_preflight,
     sanitize_pdf,
     search_and_redact_pdf,
+    search_text_snippets,
     split_pdf_by_ranges,
     split_pdf_into_n_parts,
     split_pdf_odd_even,
@@ -505,6 +511,38 @@ def build_parser() -> argparse.ArgumentParser:
     p_alb = sub.add_parser("audit-labels", help="Audit logical page labels for duplicates")
     p_alb.add_argument("pdf")
     p_alb.add_argument("--json", action="store_true")
+
+    p_ntp = sub.add_parser("new-template", help="Generate blank, lined, or grid template PDF")
+    p_ntp.add_argument("out_pdf")
+    p_ntp.add_argument("--kind", choices=["blank", "lined", "grid"], default="blank")
+    p_ntp.add_argument("--pages", type=int, default=1)
+    p_ntp.add_argument("--preset", choices=list(PAGE_SIZE_PRESETS.keys()), default="A4")
+
+    p_snp = sub.add_parser("search-snippets", help="Search text/regex and emit context snippets")
+    p_snp.add_argument("pdf")
+    p_snp.add_argument("pattern")
+    p_snp.add_argument("--regex", action="store_true")
+    p_snp.add_argument("--case", action="store_true")
+    p_snp.add_argument("--json", action="store_true")
+
+    p_pzp = sub.add_parser("pages-zip", help="Render PDF pages as PNG/JPEG images in a ZIP archive")
+    p_pzp.add_argument("pdf")
+    p_pzp.add_argument("out_zip")
+    p_pzp.add_argument("--dpi", type=int, default=120)
+    p_pzp.add_argument("--fmt", choices=["png", "jpeg", "jpg"], default="png")
+
+    p_pwd = sub.add_parser("page-words", help="Compute per-page word, char, and line counts")
+    p_pwd.add_argument("pdf")
+    p_pwd.add_argument("--json", action="store_true")
+
+    p_mmd = sub.add_parser("meta-md", help="Export PDF metadata pairs as a Markdown table")
+    p_mmd.add_argument("pdf")
+    p_mmd.add_argument("out_md", nargs="?")
+
+    p_rop = sub.add_parser("reorder-pages", help="Reorder/subset pages from a 1-based sequence")
+    p_rop.add_argument("pdf")
+    p_rop.add_argument("sequence")
+    p_rop.add_argument("out_pdf")
 
     return parser
 
@@ -1076,6 +1114,42 @@ def main(argv: list[str] | None = None) -> int:
             if args.json
             else f"healthy={rep['healthy']} duplicates={len(rep['duplicates'])}"
         )
+        return 0
+
+    if cmd == "new-template":
+        write_bytes_atomic(args.out_pdf, create_template_pdf(kind=args.kind, pages=args.pages, preset=args.preset))
+        return 0
+
+    if cmd == "search-snippets":
+        hits = search_text_snippets(
+            _read_bytes(args.pdf), args.pattern, is_regex=args.regex, case_sensitive=args.case
+        )
+        print(json.dumps({"count": len(hits), "hits": hits}, indent=2) if args.json else f"{len(hits)} snippet(s)")
+        return 0
+
+    if cmd == "pages-zip":
+        zbytes, cnt = export_pages_as_images_zip(
+            _read_bytes(args.pdf), dpi=args.dpi, fmt=args.fmt, base_name=os.path.basename(args.pdf)
+        )
+        write_bytes_atomic(args.out_zip, zbytes)
+        print(f"Wrote {cnt} page image(s)")
+        return 0
+
+    if cmd == "page-words":
+        rep = get_page_word_counts(_read_bytes(args.pdf))
+        print(json.dumps(rep, indent=2) if args.json else f"pages={rep['page_count']} words={rep['total_words']}")
+        return 0
+
+    if cmd == "meta-md":
+        md_txt = export_metadata_markdown(_read_bytes(args.pdf))
+        if args.out_md:
+            write_bytes_atomic(args.out_md, md_txt.encode("utf-8"))
+        else:
+            print(md_txt, end="")
+        return 0
+
+    if cmd == "reorder-pages":
+        write_bytes_atomic(args.out_pdf, reorder_pages_by_list(_read_bytes(args.pdf), args.sequence))
         return 0
 
     return 1

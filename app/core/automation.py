@@ -23,6 +23,7 @@ from app.core.document_ops import (
     compute_pdf_fingerprint,
     convert_pdf_grayscale,
     count_matches_per_page,
+    create_template_pdf,
     crop_pages_by_percent,
     delete_pages_by_range,
     detect_blank_pages,
@@ -35,8 +36,10 @@ from app.core.document_ops import (
     export_links_html,
     export_links_report,
     export_metadata_json,
+    export_metadata_markdown,
     export_page_range_text,
     export_page_tables_csv,
+    export_pages_as_images_zip,
     export_pages_jsonl,
     export_summary_markdown,
     export_text_blocks_json,
@@ -53,6 +56,7 @@ from app.core.document_ops import (
     get_metadata,
     get_page_dimensions_report,
     get_page_label_rules,
+    get_page_word_counts,
     images_to_pdf,
     inspect_digital_signatures,
     inspect_security,
@@ -65,11 +69,13 @@ from app.core.document_ops import (
     optimize_pdf,
     remove_blank_pages,
     remove_duplicate_pages,
+    reorder_pages_by_list,
     reverse_pdf_pages,
     rotate_pages_by_range,
     run_pdf_preflight,
     sanitize_pdf,
     search_and_redact_pdf,
+    search_text_snippets,
     split_pdf_into_n_parts,
     split_pdf_odd_even,
     stamp_pages_text,
@@ -605,6 +611,52 @@ def _tool_blocks_json(args: dict) -> dict:
 
 def _tool_audit_labels(args: dict) -> dict:
     return audit_page_labels(_read_pdf(str(args["pdf"])))
+
+
+def _tool_new_template(args: dict) -> dict:
+    kind = str(args.get("kind") or "blank")
+    pages = _require_int_arg(args, "pages", 1)
+    preset = str(args.get("preset") or "A4")
+    out = create_template_pdf(kind=kind, pages=pages, preset=preset)
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "kind": kind, "pages": pages, "bytes": len(out)}
+
+
+def _tool_search_snippets(args: dict) -> dict:
+    hits = search_text_snippets(
+        _read_pdf(str(args["pdf"])),
+        str(args["pattern"]),
+        is_regex=bool(args.get("is_regex", False)),
+        case_sensitive=bool(args.get("case_sensitive", False)),
+    )
+    return {"count": len(hits), "hits": hits}
+
+
+def _tool_pages_zip(args: dict) -> dict:
+    import os
+
+    pdf_path = str(args["pdf"])
+    dpi = _require_int_arg(args, "dpi", 120)
+    fmt = str(args.get("format") or "png")
+    zbytes, count = export_pages_as_images_zip(
+        _read_pdf(pdf_path), dpi=dpi, fmt=fmt, base_name=os.path.basename(pdf_path)
+    )
+    write_bytes_atomic(str(args["out_zip"]), zbytes)
+    return {"out_zip": str(args["out_zip"]), "count": count, "bytes": len(zbytes)}
+
+
+def _tool_page_words(args: dict) -> dict:
+    return get_page_word_counts(_read_pdf(str(args["pdf"])))
+
+
+def _tool_meta_md(args: dict) -> dict:
+    return {"markdown": export_metadata_markdown(_read_pdf(str(args["pdf"])))}
+
+
+def _tool_reorder_pages(args: dict) -> dict:
+    out = reorder_pages_by_list(_read_pdf(str(args["pdf"])), str(args["sequence"]))
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "bytes": len(out)}
 
 
 TOOL_REGISTRY: dict[str, ToolSpec] = {
@@ -1414,6 +1466,85 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
                 "required": ["pdf"],
             },
             handler=_tool_audit_labels,
+        ),
+        ToolSpec(
+            name="pdf_new_template",
+            description="Generate a multi-page blank, lined, or grid template PDF.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "out_pdf": {"type": "string"},
+                    "kind": {"type": "string"},
+                    "pages": {"type": "integer"},
+                    "preset": {"type": "string"},
+                },
+                "required": ["out_pdf"],
+            },
+            handler=_tool_new_template,
+        ),
+        ToolSpec(
+            name="pdf_search_snippets",
+            description="Search text or regex and return matching context snippets per page.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "pdf": {"type": "string"},
+                    "pattern": {"type": "string"},
+                    "is_regex": {"type": "boolean"},
+                    "case_sensitive": {"type": "boolean"},
+                },
+                "required": ["pdf", "pattern"],
+            },
+            handler=_tool_search_snippets,
+        ),
+        ToolSpec(
+            name="pdf_pages_zip",
+            description="Render all PDF pages to PNG/JPEG images bundled in a ZIP archive.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "pdf": {"type": "string"},
+                    "out_zip": {"type": "string"},
+                    "dpi": {"type": "integer"},
+                    "format": {"type": "string"},
+                },
+                "required": ["pdf", "out_zip"],
+            },
+            handler=_tool_pages_zip,
+        ),
+        ToolSpec(
+            name="pdf_page_words",
+            description="Return per-page word, character, and line counts plus document totals.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_page_words,
+        ),
+        ToolSpec(
+            name="pdf_meta_md",
+            description="Export non-empty classic PDF metadata pairs as a Markdown table.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_meta_md,
+        ),
+        ToolSpec(
+            name="pdf_reorder_pages",
+            description="Reorder or subset PDF pages according to a 1-based sequence string.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "pdf": {"type": "string"},
+                    "sequence": {"type": "string"},
+                    "out_pdf": {"type": "string"},
+                },
+                "required": ["pdf", "sequence", "out_pdf"],
+            },
+            handler=_tool_reorder_pages,
         ),
     )
 }
