@@ -4868,3 +4868,42 @@ def test_m19_automation_and_cli_subcommands(tmp_path, capsys):
     out_md = tmp_path / "summary.md"
     assert cli_main(["summary-md", str(src), str(out_md)]) == 0
     assert "# M19 Sample" in out_md.read_text(encoding="utf-8")
+
+
+
+def test_redact_bates_preflight_extract_duplicate_guards_bug_173_to_177():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import (
+        duplicate_pdf_pages,
+        extract_pdf_pages,
+        list_redaction_hits,
+        remove_bates_numbering,
+        run_pdf_preflight,
+    )
+
+    d = pymupdf.open()
+    d.new_page()
+    raw = d.tobytes()
+    buf = bytearray(raw)
+    d.close()
+
+    for bad in (b"", "not-bytes"):
+        with pytest.raises(ValueError):
+            list_redaction_hits(bad, "x")  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            remove_bates_numbering(bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            run_pdf_preflight(bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            extract_pdf_pages(bad, [0])  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            duplicate_pdf_pages(bad, [0])  # type: ignore[arg-type]
+
+    with pytest.raises(ValueError):
+        list_redaction_hits(raw, "[unclosed", is_regex=True)
+
+    out_b, removed_b = remove_bates_numbering(buf)
+    assert removed_b is False and isinstance(out_b, bytes)
+    out_d = duplicate_pdf_pages(buf, [])
+    assert isinstance(out_d, bytes)

@@ -2312,12 +2312,17 @@ def list_redaction_hits(
     case_sensitive: bool = False,
 ) -> list[dict]:
     """Dry-run matcher returning [{page_idx, rect, text}] hits without modifying pdf_bytes."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
     if not isinstance(pattern, str) or not pattern:
         raise ValueError("Redaction search pattern cannot be empty.")
     flags = 0 if case_sensitive else re.IGNORECASE
-    compiled = re.compile(pattern if is_regex else re.escape(pattern), flags)
+    try:
+        compiled = re.compile(pattern if is_regex else re.escape(pattern), flags)
+    except re.error as exc:
+        raise ValueError(f"Invalid redaction regex: {exc}") from exc
 
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         hits: list[dict] = []
         for pno, page in enumerate(doc):
@@ -2366,11 +2371,14 @@ def list_redaction_hits(
 
 def remove_bates_numbering(pdf_bytes: bytes) -> tuple[bytes, bool]:
     """Remove PersonalPDF Bates/header/footer numbering layer from pdf_bytes if present."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    raw = bytes(pdf_bytes)
+    doc = pymupdf.open(stream=raw, filetype="pdf")
     try:
         removed_cfg = strip_bates_from_doc(doc)
         if removed_cfg is None:
-            return pdf_bytes, False
+            return raw, False
         return doc.tobytes(deflate=True, garbage=3), True
     finally:
         doc.close()
@@ -2378,18 +2386,21 @@ def remove_bates_numbering(pdf_bytes: bytes) -> tuple[bytes, bool]:
 
 def run_pdf_preflight(pdf_bytes: bytes) -> dict:
     """Run an offline document health/preflight audit returning structured pass/warn checks."""
-    meta = get_metadata(pdf_bytes)
-    sec = inspect_security(pdf_bytes)
-    fonts = audit_pdf_fonts(pdf_bytes)
-    images = list_embedded_images(pdf_bytes)
-    scanned = detect_image_only_pages(pdf_bytes)
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    raw = bytes(pdf_bytes)
+    meta = get_metadata(raw)
+    sec = inspect_security(raw)
+    fonts = audit_pdf_fonts(raw)
+    images = list_embedded_images(raw)
+    scanned = detect_image_only_pages(raw)
     unembedded = [f["name"] for f in fonts if not f["embedded"]]
     large_images = [im for im in images if im["width"] >= 2000 or im["height"] >= 2000 or im["bytes"] >= 1_500_000]
 
     has_js = False
     has_toc = False
     js_re = re.compile(r"/JavaScript\b|/JS[\s(<]")
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    doc = pymupdf.open(stream=raw, filetype="pdf")
     try:
         has_toc = bool(doc.get_toc(simple=True))
         for xref in range(1, doc.xref_length()):
@@ -2780,9 +2791,12 @@ def flatten_pdf_all(pdf_bytes: bytes) -> bytes:
 
 def extract_pdf_pages(pdf_bytes: bytes, page_indices: list[int]) -> bytes:
     """Extract specified 0-based page indices into a new PDF (preserving order and remapping TOC)."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
     if not isinstance(page_indices, (list, tuple)) or not page_indices:
         raise ValueError("Specify at least one page index to extract.")
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    raw = bytes(pdf_bytes)
+    doc = pymupdf.open(stream=raw, filetype="pdf")
     try:
         total = len(doc)
     finally:
@@ -2792,18 +2806,21 @@ def extract_pdf_pages(pdf_bytes: bytes, page_indices: list[int]) -> bytes:
         if isinstance(idx, bool) or not isinstance(idx, int) or not (0 <= idx < total):
             raise ValueError(f"Page index {idx!r} out of range (0..{total - 1}).")
         ops.append(PageOp(original_index=idx))
-    return organize_pages(pdf_bytes, ops)
+    return organize_pages(raw, ops)
 
 
 def duplicate_pdf_pages(pdf_bytes: bytes, page_indices: list[int], *, copies: int = 1) -> bytes:
     """Duplicate selected 0-based page indices in-place by `copies` extra copies."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
     if isinstance(copies, bool) or not isinstance(copies, int) or copies < 1 or copies > 50:
         raise ValueError("copies must be an integer between 1 and 50.")
     if not isinstance(page_indices, (list, tuple)):
         raise ValueError("page_indices must be a list or tuple of page indices.")
+    raw = bytes(pdf_bytes)
     if not page_indices:
-        return pdf_bytes
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+        return raw
+    doc = pymupdf.open(stream=raw, filetype="pdf")
     try:
         total = len(doc)
     finally:
@@ -2819,7 +2836,7 @@ def duplicate_pdf_pages(pdf_bytes: bytes, page_indices: list[int], *, copies: in
         if i in dup_set:
             for _ in range(copies):
                 ops.append(PageOp(original_index=i))
-    return organize_pages(pdf_bytes, ops)
+    return organize_pages(raw, ops)
 
 
 def insert_blank_pages(pdf_bytes: bytes, position: int = 0, *, count: int = 1) -> bytes:
