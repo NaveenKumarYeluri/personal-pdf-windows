@@ -10,12 +10,14 @@ None currently queued.
 
 ## Planned Features
 
-> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-150`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
+> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-160`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
 
-All tracked milestones `MS-001`..`MS-150` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
+All tracked milestones `MS-001`..`MS-160` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
 
 ## Fixed Bugs (Recent Commits)
 
+- `bcdf944` — `fix(doc-ops): guard bytes and bool TOC items in link/annot/toc helpers [BUG-188..192]`
+- `12bf5a4` — `fix(doc-ops): validate bytes in ocr/fonts/links helpers [BUG-183..187]`
 - `43ab1ac` — `fix(doc-ops): validate non-empty bytes in insert/zip/labels/md/strip-meta [BUG-178..182]`
 - `8528530` — `fix(doc-ops): guard bytes, bad regex, immutable returns [BUG-173..177]`
 - `a2e0d4a` — `fix(doc-ops): validate bytes and immutable return in stats/stamp/burst/reverse/flatten [BUG-168..172]`
@@ -155,6 +157,16 @@ All tracked milestones `MS-001`..`MS-150` are complete (including `FEAT-040` and
 
 ## Added Features (Recent Commits)
 
+- `61df1f2` — `feat(cli+automation): add new-template, search-snippets, pages-zip, page-words, meta-md, reorder-pages [MS-160]`
+- `1d95d3a` — `feat(ui): add reorder pages and export metadata Markdown actions [MS-159]`
+- `92fa469` — `feat(ui): add new template PDF, search snippets, and pages ZIP actions [MS-158]`
+- `c48527f` — `feat(pages): add reorder_pages_by_list sequence reorderer [MS-157]`
+- `1391d3a` — `feat(audit): add find_scanned_or_blank_pages classifier [MS-156]`
+- `392dd1c` — `feat(metadata): add export_metadata_markdown table exporter [MS-155]`
+- `1fc3bd2` — `feat(stats): add get_page_word_counts per-page counter [MS-154]`
+- `886727b` — `feat(export): add export_pages_as_images_zip page renderer [MS-153]`
+- `685ca17` — `feat(search): add search_text_snippets context matcher [MS-152]`
+- `1af05fa` — `feat(pages): add create_template_pdf blank/lined/grid generator [MS-151]`
 - `e550b62` — `feat(cli+automation): add split-odd-even, crop-percent, toc-csv, page-bytes, blocks-json, audit-labels [MS-150]`
 - `536a1bd` — `feat(ui): add crop pages by percent and audit page labels actions [MS-149]`
 - `bfead6c` — `feat(ui): add odd/even split, bookmarks CSV, and page sizes actions [MS-148]`
