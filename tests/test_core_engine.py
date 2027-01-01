@@ -4609,3 +4609,26 @@ def test_stats_stamp_burst_reverse_flatten_guards_bug_168_to_172():
 
     out_rev = reverse_pdf_pages(buf)
     assert isinstance(out_rev, bytes)
+
+
+
+def test_export_links_html_escapes_and_sanitizes_schemes():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import add_link, export_links_html
+
+    d = pymupdf.open()
+    d.new_page()
+    d.new_page()
+    raw = add_link(d.tobytes(), 0, (10, 10, 80, 30), uri="https://example.org/a?b=1&c=2")
+    raw = add_link(raw, 0, (10, 40, 80, 60), target_page_idx=1)
+    d.close()
+
+    html_out = export_links_html(raw)
+    assert '<a href="https://example.org/a?b=1&amp;c=2">' in html_out
+    assert '<a href="#page=2">Page 2</a>' in html_out
+
+    with pytest.raises(ValueError):
+        export_links_html(b"")
+    with pytest.raises(ValueError):
+        export_links_html("bad")  # type: ignore[arg-type]

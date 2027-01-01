@@ -4140,3 +4140,35 @@ def classify_page_colors(
         }
     finally:
         doc.close()
+
+
+
+def export_links_html(pdf_bytes: bytes) -> str:
+    """Render external URI and internal GoTo links as clean HTML-escaped markup."""
+    import html as _html
+
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    links = list_links(bytes(pdf_bytes))
+    if not links:
+        return "<section><h1>Hyperlinks</h1><p>No links found.</p></section>\n"
+    out = ["<section>", "<h1>Hyperlinks</h1>", "<ul>"]
+    for lk in links:
+        pg = int(lk["page_idx"]) + 1
+        kind = str(lk.get("kind") or "unknown")
+        if kind == "uri":
+            uri = str(lk.get("uri") or "").strip()
+            esc_uri = _html.escape(uri, quote=True)
+            low = uri.lower()
+            if low.startswith(("http://", "https://", "mailto:")):
+                dest_html = f'<a href="{esc_uri}">{esc_uri}</a>'
+            else:
+                dest_html = esc_uri
+        elif lk.get("target_page") is not None:
+            tpg = int(lk["target_page"]) + 1
+            dest_html = f'<a href="#page={tpg}">Page {tpg}</a>'
+        else:
+            dest_html = _html.escape(kind)
+        out.append(f"<li><strong>Page {pg} [{_html.escape(kind.upper())}]:</strong> {dest_html}</li>")
+    out.extend(["</ul>", "</section>\n"])
+    return "\n".join(out)
