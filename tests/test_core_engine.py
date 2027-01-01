@@ -5124,3 +5124,68 @@ def test_audit_page_labels_detects_duplicates():
         audit_page_labels(b"")
     with pytest.raises(ValueError):
         audit_page_labels("bad")  # type: ignore[arg-type]
+
+
+
+def test_m20_automation_and_cli_subcommands(tmp_path, capsys):
+    import json
+    import pymupdf
+    from app.cli import main as cli_main
+    from app.core.automation import execute_tool, list_tools
+
+    d = pymupdf.open()
+    p1 = d.new_page(width=400, height=500)
+    p1.insert_text((40, 60), "Odd page text")
+    p2 = d.new_page(width=400, height=500)
+    p2.insert_text((40, 60), "Even page text")
+    d.set_toc([[1, "Chapter 1", 1], [2, "Section 1.1", 2]])
+    src = tmp_path / "m20.pdf"
+    src.write_bytes(d.tobytes())
+    d.close()
+
+    names = {t["name"] for t in list_tools()}
+    for expected in (
+        "pdf_split_odd_even",
+        "pdf_crop_percent",
+        "pdf_toc_csv",
+        "pdf_page_bytes",
+        "pdf_blocks_json",
+        "pdf_audit_labels",
+    ):
+        assert expected in names
+
+    # Automation handlers
+    oe_auto = tmp_path / "oe_auto"
+    assert execute_tool("pdf_split_odd_even", {"pdf": str(src), "out_dir": str(oe_auto)})["count"] == 2
+
+    crop_auto = tmp_path / "crop_auto.pdf"
+    assert execute_tool("pdf_crop_percent", {"pdf": str(src), "out_pdf": str(crop_auto), "percent": 10.0})["bytes"] > 0
+
+    assert "Chapter 1" in execute_tool("pdf_toc_csv", {"pdf": str(src)})["csv"]
+    assert execute_tool("pdf_page_bytes", {"pdf": str(src)})["page_count"] == 2
+    assert execute_tool("pdf_blocks_json", {"pdf": str(src)})["page_count"] == 2
+    assert execute_tool("pdf_audit_labels", {"pdf": str(src)})["healthy"] is True
+
+    # CLI subcommands
+    oe_cli = tmp_path / "oe_cli"
+    assert cli_main(["split-odd-even", str(src), str(oe_cli)]) == 0
+    assert "Wrote 2 file(s)" in capsys.readouterr().out
+
+    crop_cli = tmp_path / "crop_cli.pdf"
+    assert cli_main(["crop-percent", str(src), str(crop_cli), "--percent", "10"]) == 0
+    assert crop_cli.exists()
+    capsys.readouterr()
+
+    toc_out = tmp_path / "toc.csv"
+    assert cli_main(["toc-csv", str(src), str(toc_out)]) == 0
+    assert "Chapter 1" in toc_out.read_text(encoding="utf-8")
+
+    assert cli_main(["page-bytes", str(src), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["page_count"] == 2
+
+    blk_out = tmp_path / "blocks.json"
+    assert cli_main(["blocks-json", str(src), str(blk_out)]) == 0
+    assert json.loads(blk_out.read_text(encoding="utf-8"))["page_count"] == 2
+
+    assert cli_main(["audit-labels", str(src), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["healthy"] is True

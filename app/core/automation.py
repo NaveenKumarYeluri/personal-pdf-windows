@@ -9,6 +9,8 @@ from app.core.document_ops import (
     add_page_margins,
     audit_form_fields,
     audit_image_dpis,
+    audit_page_labels,
+    audit_page_sizes_bytes,
     audit_pdf_fonts,
     audit_pdf_outline,
     auto_generate_toc,
@@ -21,6 +23,7 @@ from app.core.document_ops import (
     compute_pdf_fingerprint,
     convert_pdf_grayscale,
     count_matches_per_page,
+    crop_pages_by_percent,
     delete_pages_by_range,
     detect_blank_pages,
     detect_image_only_pages,
@@ -36,7 +39,9 @@ from app.core.document_ops import (
     export_page_tables_csv,
     export_pages_jsonl,
     export_summary_markdown,
+    export_text_blocks_json,
     export_text_markdown,
+    export_toc_csv,
     export_toc_html,
     export_toc_json,
     export_toc_markdown,
@@ -66,6 +71,7 @@ from app.core.document_ops import (
     sanitize_pdf,
     search_and_redact_pdf,
     split_pdf_into_n_parts,
+    split_pdf_odd_even,
     stamp_pages_text,
     strip_pdf_annotations,
     strip_pdf_links,
@@ -552,6 +558,53 @@ def _tool_summary_md(args: dict) -> dict:
 
     path = str(args["pdf"])
     return {"markdown": export_summary_markdown(_read_pdf(path), name=os.path.basename(path))}
+
+
+def _tool_split_odd_even(args: dict) -> dict:
+    import os
+
+    pdf_path = str(args["pdf"])
+    out_dir = str(args["out_dir"])
+    stem = os.path.splitext(os.path.basename(pdf_path))[0] or "document"
+    odd_b, even_b = split_pdf_odd_even(_read_pdf(pdf_path))
+    os.makedirs(out_dir, exist_ok=True)
+    files = [f"{stem}_odd.pdf"]
+    write_bytes_atomic(os.path.join(out_dir, files[0]), odd_b)
+    if even_b is not None:
+        files.append(f"{stem}_even.pdf")
+        write_bytes_atomic(os.path.join(out_dir, files[1]), even_b)
+    return {"out_dir": out_dir, "files": files, "count": len(files)}
+
+
+def _tool_crop_percent(args: dict) -> dict:
+    pct = float(args.get("percent", 5.0))
+    out = crop_pages_by_percent(
+        _read_pdf(str(args["pdf"])),
+        left_pct=float(args.get("left_pct", pct)),
+        top_pct=float(args.get("top_pct", pct)),
+        right_pct=float(args.get("right_pct", pct)),
+        bottom_pct=float(args.get("bottom_pct", pct)),
+    )
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "bytes": len(out)}
+
+
+def _tool_toc_csv(args: dict) -> dict:
+    return {"csv": export_toc_csv(_read_pdf(str(args["pdf"])))}
+
+
+def _tool_page_bytes(args: dict) -> dict:
+    return audit_page_sizes_bytes(_read_pdf(str(args["pdf"])))
+
+
+def _tool_blocks_json(args: dict) -> dict:
+    import json
+
+    return json.loads(export_text_blocks_json(_read_pdf(str(args["pdf"]))))
+
+
+def _tool_audit_labels(args: dict) -> dict:
+    return audit_page_labels(_read_pdf(str(args["pdf"])))
 
 
 TOOL_REGISTRY: dict[str, ToolSpec] = {
@@ -1297,6 +1350,70 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
                 "required": ["pdf"],
             },
             handler=_tool_summary_md,
+        ),
+        ToolSpec(
+            name="pdf_split_odd_even",
+            description="Split a PDF into odd-page and even-page PDFs inside out_dir.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}, "out_dir": {"type": "string"}},
+                "required": ["pdf", "out_dir"],
+            },
+            handler=_tool_split_odd_even,
+        ),
+        ToolSpec(
+            name="pdf_crop_percent",
+            description="Crop PDF margins by percentage (0..40%) of each page's own dimensions.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "pdf": {"type": "string"},
+                    "out_pdf": {"type": "string"},
+                    "percent": {"type": "number"},
+                },
+                "required": ["pdf", "out_pdf"],
+            },
+            handler=_tool_crop_percent,
+        ),
+        ToolSpec(
+            name="pdf_toc_csv",
+            description="Export document bookmarks/outline entries (level, title, page) as CSV.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_toc_csv,
+        ),
+        ToolSpec(
+            name="pdf_page_bytes",
+            description="Report per-page uncompressed content stream sizes and image counts.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_page_bytes,
+        ),
+        ToolSpec(
+            name="pdf_blocks_json",
+            description="Export per-page healed text blocks with bounding boxes as JSON.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_blocks_json,
+        ),
+        ToolSpec(
+            name="pdf_audit_labels",
+            description="Detect duplicate logical page labels and summarize raw rules vs labels.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_audit_labels,
         ),
     )
 }

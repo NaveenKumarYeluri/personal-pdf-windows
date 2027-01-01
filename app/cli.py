@@ -15,6 +15,8 @@ from app.core.document_ops import (
     apply_watermark,
     audit_form_fields,
     audit_image_dpis,
+    audit_page_labels,
+    audit_page_sizes_bytes,
     audit_pdf_fonts,
     audit_pdf_outline,
     auto_generate_toc,
@@ -28,6 +30,7 @@ from app.core.document_ops import (
     convert_pdf_grayscale,
     count_matches_per_page,
     crop_pages,
+    crop_pages_by_percent,
     delete_pages_by_range,
     detect_blank_pages,
     detect_image_only_pages,
@@ -44,7 +47,9 @@ from app.core.document_ops import (
     export_page_tables_csv,
     export_pages_jsonl,
     export_summary_markdown,
+    export_text_blocks_json,
     export_text_markdown,
+    export_toc_csv,
     export_toc_html,
     export_toc_json,
     export_toc_markdown,
@@ -79,6 +84,7 @@ from app.core.document_ops import (
     search_and_redact_pdf,
     split_pdf_by_ranges,
     split_pdf_into_n_parts,
+    split_pdf_odd_even,
     stamp_pages_text,
     strip_pdf_annotations,
     strip_pdf_links,
@@ -474,6 +480,31 @@ def build_parser() -> argparse.ArgumentParser:
     p_smd = sub.add_parser("summary-md", help="Export concise Markdown summary card for a PDF")
     p_smd.add_argument("pdf")
     p_smd.add_argument("out_md", nargs="?")
+
+    p_soe = sub.add_parser("split-odd-even", help="Split PDF into odd-page and even-page PDFs")
+    p_soe.add_argument("pdf")
+    p_soe.add_argument("out_dir")
+
+    p_cpp = sub.add_parser("crop-percent", help="Crop margins by percentage (0..40) per side")
+    p_cpp.add_argument("pdf")
+    p_cpp.add_argument("out_pdf")
+    p_cpp.add_argument("--percent", type=float, default=5.0)
+
+    p_tcs = sub.add_parser("toc-csv", help="Export bookmarks/outline entries as CSV")
+    p_tcs.add_argument("pdf")
+    p_tcs.add_argument("out_csv", nargs="?")
+
+    p_pby = sub.add_parser("page-bytes", help="Audit per-page content stream sizes and image counts")
+    p_pby.add_argument("pdf")
+    p_pby.add_argument("--json", action="store_true")
+
+    p_blj = sub.add_parser("blocks-json", help="Export per-page healed text blocks with bboxes as JSON")
+    p_blj.add_argument("pdf")
+    p_blj.add_argument("out_json", nargs="?")
+
+    p_alb = sub.add_parser("audit-labels", help="Audit logical page labels for duplicates")
+    p_alb.add_argument("pdf")
+    p_alb.add_argument("--json", action="store_true")
 
     return parser
 
@@ -991,6 +1022,60 @@ def main(argv: list[str] | None = None) -> int:
             write_bytes_atomic(args.out_md, md_txt.encode("utf-8"))
         else:
             print(md_txt, end="")
+        return 0
+
+    if cmd == "split-odd-even":
+        stem = os.path.splitext(os.path.basename(args.pdf))[0] or "document"
+        odd_b, even_b = split_pdf_odd_even(_read_bytes(args.pdf))
+        os.makedirs(args.out_dir, exist_ok=True)
+        write_bytes_atomic(os.path.join(args.out_dir, f"{stem}_odd.pdf"), odd_b)
+        cnt = 1
+        if even_b is not None:
+            write_bytes_atomic(os.path.join(args.out_dir, f"{stem}_even.pdf"), even_b)
+            cnt = 2
+        print(f"Wrote {cnt} file(s)")
+        return 0
+
+    if cmd == "crop-percent":
+        p = args.percent
+        write_bytes_atomic(
+            args.out_pdf,
+            crop_pages_by_percent(_read_bytes(args.pdf), left_pct=p, top_pct=p, right_pct=p, bottom_pct=p),
+        )
+        return 0
+
+    if cmd == "toc-csv":
+        csv_txt = export_toc_csv(_read_bytes(args.pdf))
+        if args.out_csv:
+            write_bytes_atomic(args.out_csv, csv_txt.encode("utf-8"))
+        else:
+            print(csv_txt, end="")
+        return 0
+
+    if cmd == "page-bytes":
+        rep = audit_page_sizes_bytes(_read_bytes(args.pdf))
+        print(
+            json.dumps(rep, indent=2)
+            if args.json
+            else f"heaviest={rep['heaviest_page']} total={rep['total_content_bytes']} B"
+        )
+        return 0
+
+    if cmd == "blocks-json":
+        js_txt = export_text_blocks_json(_read_bytes(args.pdf))
+        if args.out_json:
+            write_bytes_atomic(args.out_json, js_txt.encode("utf-8"))
+        else:
+            print(js_txt)
+        return 0
+
+    if cmd == "audit-labels":
+        rep = audit_page_labels(_read_bytes(args.pdf))
+        print(
+            json.dumps(rep, indent=2)
+            if args.json
+            else f"healthy={rep['healthy']} duplicates={len(rep['duplicates'])}"
+        )
         return 0
 
     return 1
