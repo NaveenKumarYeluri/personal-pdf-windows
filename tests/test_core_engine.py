@@ -4805,3 +4805,66 @@ def test_apply_branding_bundle_applies_watermark_stamp_and_metadata():
 
     with pytest.raises(ValueError):
         apply_branding_bundle(b"")
+
+
+
+def test_m19_automation_and_cli_subcommands(tmp_path, capsys):
+    import json
+    import pymupdf
+    from app.cli import main as cli_main
+    from app.core.automation import execute_tool, list_tools
+    from app.core.document_ops import add_link
+
+    d = pymupdf.open()
+    for txt in ("Token alpha", "Unique beta", "Token alpha"):
+        pg = d.new_page(width=200, height=200)
+        pg.insert_text((25, 45), txt)
+    raw = add_link(d.tobytes(), 0, (10, 10, 80, 30), uri="https://example.org")
+    d.close()
+
+    src = tmp_path / "m19_sample.pdf"
+    src.write_bytes(raw)
+
+    names = {t["name"] for t in list_tools()}
+    for expected in (
+        "pdf_links_html",
+        "pdf_find_dups",
+        "pdf_remove_dups",
+        "pdf_page_text",
+        "pdf_count_matches",
+        "pdf_summary_md",
+    ):
+        assert expected in names
+
+    # Automation handlers
+    assert "https://example.org" in execute_tool("pdf_links_html", {"pdf": str(src)})["html"]
+    assert execute_tool("pdf_find_dups", {"pdf": str(src)})["groups"] == [[1, 3]]
+
+    dedup_auto = tmp_path / "dedup_auto.pdf"
+    assert execute_tool("pdf_remove_dups", {"pdf": str(src), "out_pdf": str(dedup_auto)})["removed"] == 1
+
+    assert "Unique beta" in execute_tool("pdf_page_text", {"pdf": str(src), "page": 2})["text"]
+    assert execute_tool("pdf_count_matches", {"pdf": str(src), "pattern": "alpha"})["total"] == 2
+    assert "# M19 Sample" in execute_tool("pdf_summary_md", {"pdf": str(src)})["markdown"]
+
+    # CLI subcommands
+    out_html = tmp_path / "links.html"
+    assert cli_main(["links-html", str(src), str(out_html)]) == 0
+    assert "https://example.org" in out_html.read_text(encoding="utf-8")
+
+    assert cli_main(["find-dups", str(src), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["groups"] == [[1, 3]]
+
+    dedup_cli = tmp_path / "dedup_cli.pdf"
+    assert cli_main(["remove-dups", str(src), str(dedup_cli)]) == 0
+    assert "Removed 1 duplicate page(s)" in capsys.readouterr().out
+
+    assert cli_main(["page-text", str(src), "2"]) == 0
+    assert "Unique beta" in capsys.readouterr().out
+
+    assert cli_main(["count-matches", str(src), "alpha", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["total"] == 2
+
+    out_md = tmp_path / "summary.md"
+    assert cli_main(["summary-md", str(src), str(out_md)]) == 0
+    assert "# M19 Sample" in out_md.read_text(encoding="utf-8")

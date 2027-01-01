@@ -20,6 +20,7 @@ from app.core.document_ops import (
     compute_keyword_counts,
     compute_pdf_fingerprint,
     convert_pdf_grayscale,
+    count_matches_per_page,
     delete_pages_by_range,
     detect_blank_pages,
     detect_image_only_pages,
@@ -28,16 +29,20 @@ from app.core.document_ops import (
     export_form_summary_csv,
     export_full_audit_report,
     export_images_zip,
+    export_links_html,
     export_links_report,
     export_metadata_json,
     export_page_range_text,
     export_page_tables_csv,
     export_pages_jsonl,
+    export_summary_markdown,
     export_text_markdown,
     export_toc_html,
     export_toc_json,
     export_toc_markdown,
     extract_clean_text,
+    extract_page_text,
+    find_duplicate_pages,
     find_pages_matching,
     flatten_pdf_all,
     get_metadata,
@@ -54,6 +59,7 @@ from app.core.document_ops import (
     normalize_page_sizes,
     optimize_pdf,
     remove_blank_pages,
+    remove_duplicate_pages,
     reverse_pdf_pages,
     rotate_pages_by_range,
     run_pdf_preflight,
@@ -510,6 +516,42 @@ def _tool_pages_jsonl(args: dict) -> dict:
 
 def _tool_classify_colors(args: dict) -> dict:
     return classify_page_colors(_read_pdf(str(args["pdf"])))
+
+
+def _tool_links_html(args: dict) -> dict:
+    return {"html": export_links_html(_read_pdf(str(args["pdf"])))}
+
+
+def _tool_find_dups(args: dict) -> dict:
+    groups = find_duplicate_pages(_read_pdf(str(args["pdf"])))
+    return {"group_count": len(groups), "groups": groups}
+
+
+def _tool_remove_dups(args: dict) -> dict:
+    out, removed = remove_duplicate_pages(_read_pdf(str(args["pdf"])))
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "removed": removed}
+
+
+def _tool_page_text(args: dict) -> dict:
+    page = _require_int_arg(args, "page", 1)
+    return {"page": page, "text": extract_page_text(_read_pdf(str(args["pdf"])), page)}
+
+
+def _tool_count_matches(args: dict) -> dict:
+    return count_matches_per_page(
+        _read_pdf(str(args["pdf"])),
+        str(args["pattern"]),
+        is_regex=bool(args.get("is_regex", False)),
+        case_sensitive=bool(args.get("case_sensitive", False)),
+    )
+
+
+def _tool_summary_md(args: dict) -> dict:
+    import os
+
+    path = str(args["pdf"])
+    return {"markdown": export_summary_markdown(_read_pdf(path), name=os.path.basename(path))}
 
 
 TOOL_REGISTRY: dict[str, ToolSpec] = {
@@ -1190,6 +1232,71 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
                 "required": ["pdf"],
             },
             handler=_tool_classify_colors,
+        ),
+        ToolSpec(
+            name="pdf_links_html",
+            description="Export PDF links as sanitized HTML-escaped markup.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_links_html,
+        ),
+        ToolSpec(
+            name="pdf_find_dups",
+            description="Detect identical/duplicate pages via low-DPI pixel + text SHA-256 hashing.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_find_dups,
+        ),
+        ToolSpec(
+            name="pdf_remove_dups",
+            description="Remove duplicate pages keeping first occurrence and preserving at least one page.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}, "out_pdf": {"type": "string"}},
+                "required": ["pdf", "out_pdf"],
+            },
+            handler=_tool_remove_dups,
+        ),
+        ToolSpec(
+            name="pdf_page_text",
+            description="Extract healed reading-order text for a single 1-based page number.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}, "page": {"type": "integer"}},
+                "required": ["pdf", "page"],
+            },
+            handler=_tool_page_text,
+        ),
+        ToolSpec(
+            name="pdf_count_matches",
+            description="Return per-page match counts and total count for a text or regex query.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "pdf": {"type": "string"},
+                    "pattern": {"type": "string"},
+                    "is_regex": {"type": "boolean"},
+                    "case_sensitive": {"type": "boolean"},
+                },
+                "required": ["pdf", "pattern"],
+            },
+            handler=_tool_count_matches,
+        ),
+        ToolSpec(
+            name="pdf_summary_md",
+            description="Render a concise Markdown summary card combining quick summary, fingerprint, and stats.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_summary_md,
         ),
     )
 }

@@ -26,6 +26,7 @@ from app.core.document_ops import (
     compute_keyword_counts,
     compute_pdf_fingerprint,
     convert_pdf_grayscale,
+    count_matches_per_page,
     crop_pages,
     delete_pages_by_range,
     detect_blank_pages,
@@ -35,17 +36,21 @@ from app.core.document_ops import (
     export_form_summary_csv,
     export_full_audit_report,
     export_images_zip,
+    export_links_html,
     export_links_report,
     export_metadata_json,
     export_page_image,
     export_page_range_text,
     export_page_tables_csv,
     export_pages_jsonl,
+    export_summary_markdown,
     export_text_markdown,
     export_toc_html,
     export_toc_json,
     export_toc_markdown,
     extract_clean_text,
+    extract_page_text,
+    find_duplicate_pages,
     find_pages_matching,
     flatten_pdf_all,
     get_metadata,
@@ -65,6 +70,7 @@ from app.core.document_ops import (
     optimize_pdf,
     organize_pages,
     remove_blank_pages,
+    remove_duplicate_pages,
     resize_pages,
     reverse_pdf_pages,
     rotate_pages_by_range,
@@ -441,6 +447,33 @@ def build_parser() -> argparse.ArgumentParser:
     p_clc = sub.add_parser("classify-colors", help="Classify pages as color, grayscale, or blank")
     p_clc.add_argument("pdf")
     p_clc.add_argument("--json", action="store_true")
+
+    p_lkh = sub.add_parser("links-html", help="Export hyperlinks as sanitized HTML markup")
+    p_lkh.add_argument("pdf")
+    p_lkh.add_argument("out_html", nargs="?")
+
+    p_fdp = sub.add_parser("find-dups", help="Detect identical/duplicate pages")
+    p_fdp.add_argument("pdf")
+    p_fdp.add_argument("--json", action="store_true")
+
+    p_rdp = sub.add_parser("remove-dups", help="Remove duplicate pages keeping first occurrence")
+    p_rdp.add_argument("pdf")
+    p_rdp.add_argument("out_pdf")
+
+    p_ptx = sub.add_parser("page-text", help="Extract healed text for a single 1-based page number")
+    p_ptx.add_argument("pdf")
+    p_ptx.add_argument("page", type=int)
+
+    p_cmp_m = sub.add_parser("count-matches", help="Count text or regex matches per page")
+    p_cmp_m.add_argument("pdf")
+    p_cmp_m.add_argument("pattern")
+    p_cmp_m.add_argument("--regex", action="store_true")
+    p_cmp_m.add_argument("--case", action="store_true")
+    p_cmp_m.add_argument("--json", action="store_true")
+
+    p_smd = sub.add_parser("summary-md", help="Export concise Markdown summary card for a PDF")
+    p_smd.add_argument("pdf")
+    p_smd.add_argument("out_md", nargs="?")
 
     return parser
 
@@ -920,6 +953,44 @@ def main(argv: list[str] | None = None) -> int:
             if args.json
             else f"color={len(rep['color_pages'])} grayscale={len(rep['grayscale_pages'])} blank={len(rep['blank_pages'])}"
         )
+        return 0
+
+    if cmd == "links-html":
+        html_txt = export_links_html(_read_bytes(args.pdf))
+        if args.out_html:
+            write_bytes_atomic(args.out_html, html_txt.encode("utf-8"))
+        else:
+            print(html_txt, end="")
+        return 0
+
+    if cmd == "find-dups":
+        groups = find_duplicate_pages(_read_bytes(args.pdf))
+        print(json.dumps({"group_count": len(groups), "groups": groups}, indent=2) if args.json else f"{len(groups)} group(s)")
+        return 0
+
+    if cmd == "remove-dups":
+        out, removed = remove_duplicate_pages(_read_bytes(args.pdf))
+        write_bytes_atomic(args.out_pdf, out)
+        print(f"Removed {removed} duplicate page(s)")
+        return 0
+
+    if cmd == "page-text":
+        print(extract_page_text(_read_bytes(args.pdf), args.page))
+        return 0
+
+    if cmd == "count-matches":
+        rep = count_matches_per_page(
+            _read_bytes(args.pdf), args.pattern, is_regex=args.regex, case_sensitive=args.case
+        )
+        print(json.dumps(rep, indent=2) if args.json else f"total={rep['total']} pages={len(rep['pages'])}")
+        return 0
+
+    if cmd == "summary-md":
+        md_txt = export_summary_markdown(_read_bytes(args.pdf), name=os.path.basename(args.pdf))
+        if args.out_md:
+            write_bytes_atomic(args.out_md, md_txt.encode("utf-8"))
+        else:
+            print(md_txt, end="")
         return 0
 
     return 1
