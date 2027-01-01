@@ -8559,3 +8559,32 @@ def test_main_window_duplicate_pages_and_summary_markdown(qtbot, tmp_path, monke
     win.export_summary_markdown_action()
     content = md_out.read_text(encoding="utf-8")
     assert "# Dups Doc" in content and "| Pages | 2 |" in content
+
+
+
+def test_main_window_export_links_html_and_count_matches(qtbot, tmp_path, monkeypatch):
+    import pymupdf
+    from app.core.document_ops import add_link
+    from app.ui.main_window import MainWindow, QFileDialog, QInputDialog, QMessageBox
+
+    d = pymupdf.open()
+    pg = d.new_page()
+    pg.insert_text((30, 50), "Clause alpha and clause beta")
+    raw = add_link(d.tobytes(), 0, (10, 10, 80, 30), uri="https://example.edu")
+    d.close()
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.open_pdf_bytes(raw, "contract.pdf")
+
+    html_out = tmp_path / "links.html"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_kw: (str(html_out), "HTML Files (*.html)"))
+    win.export_links_html_action()
+    assert "https://example.edu" in html_out.read_text(encoding="utf-8")
+
+    info_calls: list[tuple[str, str]] = []
+    monkeypatch.setattr(QInputDialog, "getText", lambda *_a, **_kw: ("clause", True))
+    monkeypatch.setattr(QMessageBox, "information", lambda _p, title, text: info_calls.append((title, text)))
+    win.count_pattern_matches_action()
+    assert info_calls and "Found 2 match(es)" in info_calls[-1][1]
+    assert "2 match(es)" in win.status_bar.currentMessage()

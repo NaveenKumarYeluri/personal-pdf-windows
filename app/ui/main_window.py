@@ -3340,6 +3340,8 @@ class MainWindow(QMainWindow):
             ("Find Duplicate Pages", "Pages", self.find_duplicate_pages_action),
             ("Remove Duplicate Pages", "Pages", self.remove_duplicate_pages_action),
             ("Export Summary (Markdown)...", "Export", self.export_summary_markdown_action),
+            ("Export Links (HTML)...", "Export", self.export_links_html_action),
+            ("Count Pattern Matches...", "Search", self.count_pattern_matches_action),
             ("Run Local OCR (Tesseract)", "OCR", self.run_local_ocr),
             ("Calibrated Measurements...", "Tools", self.open_measurements_dialog),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
@@ -4137,6 +4139,50 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Export Summary", f"Could not save summary:\n{err}")
             return
         self.status_bar.showMessage(f"Exported summary Markdown to {out_path}")
+
+    def export_links_html_action(self) -> None:
+        from app.core.document_ops import export_links_html
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Export Links (HTML)", "Please open a PDF document first.")
+            return
+        stem = self._document_stem(tab.engine.name)
+        out_path, _ = QFileDialog.getSaveFileName(
+            self, "Export Links HTML", f"{stem}_links.html", "HTML Files (*.html)"
+        )
+        if not out_path:
+            return
+        html_txt = export_links_html(tab.engine.build_final_pdf_bytes())
+        try:
+            write_bytes_atomic(out_path, html_txt.encode("utf-8"))
+        except OSError as err:
+            QMessageBox.warning(self, "Export Links (HTML)", f"Could not save HTML:\n{err}")
+            return
+        self.status_bar.showMessage(f"Exported links HTML to {out_path}")
+
+    def count_pattern_matches_action(self) -> None:
+        from app.core.document_ops import count_matches_per_page
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Count Pattern Matches", "Please open a PDF document first.")
+            return
+        pattern, ok = QInputDialog.getText(self, "Count Pattern Matches", "Search text:")
+        if not ok or not pattern.strip():
+            return
+        rep = count_matches_per_page(tab.engine.build_final_pdf_bytes(), pattern.strip())
+        if rep["total"] == 0:
+            QMessageBox.information(self, "Match Count", f"No matches found for {pattern.strip()!r}.")
+            self.status_bar.showMessage(f"0 matches for {pattern.strip()!r}")
+            return
+        detail = "\n".join(f"• Page {r['page']}: {r['count']}" for r in rep["pages"])
+        QMessageBox.information(
+            self,
+            "Match Count",
+            f"Found {rep['total']} match(es) for {pattern.strip()!r}:\n{detail}",
+        )
+        self.status_bar.showMessage(f"{rep['total']} match(es) across {len(rep['pages'])} page(s)")
 
     def run_local_ocr(self) -> None:
         tab = self.current_tab()
