@@ -5428,3 +5428,36 @@ def test_find_scanned_or_blank_pages_partitions_cleanly():
         find_scanned_or_blank_pages(b"")
     with pytest.raises(ValueError):
         find_scanned_or_blank_pages("bad")  # type: ignore[arg-type]
+
+
+
+def test_reorder_pages_by_list_reorders_and_subsets():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import reorder_pages_by_list
+
+    d = pymupdf.open()
+    for lbl in ("P1", "P2", "P3", "P4"):
+        pg = d.new_page()
+        pg.insert_text((30, 50), lbl)
+    raw = d.tobytes()
+    d.close()
+
+    reord = reorder_pages_by_list(raw, "4, 2-3, 1")
+    chk = pymupdf.open(stream=reord, filetype="pdf")
+    try:
+        assert [p.get_text().strip() for p in chk] == ["P4", "P2", "P3", "P1"]
+    finally:
+        chk.close()
+
+    sub = reorder_pages_by_list(raw, "3, 1")
+    chk2 = pymupdf.open(stream=sub, filetype="pdf")
+    try:
+        assert [p.get_text().strip() for p in chk2] == ["P3", "P1"]
+    finally:
+        chk2.close()
+
+    with pytest.raises(ValueError):
+        reorder_pages_by_list(b"", "1")
+    with pytest.raises(ValueError):
+        reorder_pages_by_list(raw, "99")

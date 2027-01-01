@@ -4779,3 +4779,23 @@ def find_scanned_or_blank_pages(pdf_bytes: bytes) -> dict:
         "blank": blanks,
         "total_textless": len(img_only) + len(blanks),
     }
+
+
+
+def reorder_pages_by_list(pdf_bytes: bytes, sequence: str) -> bytes:
+    """Reorder or subset PDF pages according to a validated 1-based sequence/range string (e.g. '3, 1, 2')."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    raw = bytes(pdf_bytes)
+    doc = pymupdf.open(stream=raw, filetype="pdf")
+    try:
+        total = len(doc)
+    finally:
+        doc.close()
+    ranges = parse_page_ranges(sequence, total)
+    order: list[int] = []
+    for s, e in ranges:
+        order.extend(range(s - 1, e))
+    if not order:
+        raise ValueError("Page sequence must select at least one page.")
+    return extract_pdf_pages(raw, order)
