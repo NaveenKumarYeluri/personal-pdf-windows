@@ -8588,3 +8588,36 @@ def test_main_window_export_links_html_and_count_matches(qtbot, tmp_path, monkey
     win.count_pattern_matches_action()
     assert info_calls and "Found 2 match(es)" in info_calls[-1][1]
     assert "2 match(es)" in win.status_bar.currentMessage()
+
+
+
+def test_main_window_split_odd_even_toc_csv_and_page_sizes(qtbot, tmp_path, monkeypatch):
+    import pymupdf
+    from app.ui.main_window import MainWindow, QFileDialog, QMessageBox
+
+    d = pymupdf.open()
+    for i in range(3):
+        pg = d.new_page()
+        pg.insert_text((30, 50), f"Page {i + 1}" * (i + 1))
+    d.set_toc([[1, "Part One", 1], [2, "Part Two", 3]])
+    raw = d.tobytes()
+    d.close()
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.open_pdf_bytes(raw, "parity.pdf")
+
+    out_dir = tmp_path / "oe"
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_a, **_kw: str(out_dir))
+    win.split_odd_even_action()
+    assert (out_dir / "parity_odd.pdf").exists() and (out_dir / "parity_even.pdf").exists()
+
+    toc_csv = tmp_path / "toc.csv"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_kw: (str(toc_csv), "CSV Files (*.csv)"))
+    win.export_toc_csv_action()
+    assert "Part One" in toc_csv.read_text(encoding="utf-8")
+
+    info_calls: list[tuple[str, str]] = []
+    monkeypatch.setattr(QMessageBox, "information", lambda _p, title, text: info_calls.append((title, text)))
+    win.audit_page_sizes_action()
+    assert info_calls and "Heaviest page: 3" in info_calls[-1][1]

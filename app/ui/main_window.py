@@ -3342,6 +3342,9 @@ class MainWindow(QMainWindow):
             ("Export Summary (Markdown)...", "Export", self.export_summary_markdown_action),
             ("Export Links (HTML)...", "Export", self.export_links_html_action),
             ("Count Pattern Matches...", "Search", self.count_pattern_matches_action),
+            ("Split Odd / Even PDFs...", "Split", self.split_odd_even_action),
+            ("Export Bookmarks (CSV)...", "Export", self.export_toc_csv_action),
+            ("Audit Page Sizes (Bytes)", "Document", self.audit_page_sizes_action),
             ("Run Local OCR (Tesseract)", "OCR", self.run_local_ocr),
             ("Calibrated Measurements...", "Tools", self.open_measurements_dialog),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
@@ -4183,6 +4186,73 @@ class MainWindow(QMainWindow):
             f"Found {rep['total']} match(es) for {pattern.strip()!r}:\n{detail}",
         )
         self.status_bar.showMessage(f"{rep['total']} match(es) across {len(rep['pages'])} page(s)")
+
+    def split_odd_even_action(self) -> None:
+        from app.core.document_ops import split_pdf_odd_even
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Split Odd / Even", "Please open a PDF document first.")
+            return
+        out_dir = QFileDialog.getExistingDirectory(self, "Select Output Folder for Odd / Even PDFs")
+        if not out_dir:
+            return
+        stem = self._document_stem(tab.engine.name)
+        try:
+            odd_b, even_b = split_pdf_odd_even(tab.engine.build_final_pdf_bytes())
+            os.makedirs(out_dir, exist_ok=True)
+            write_bytes_atomic(os.path.join(out_dir, f"{stem}_odd.pdf"), odd_b)
+            count = 1
+            if even_b is not None:
+                write_bytes_atomic(os.path.join(out_dir, f"{stem}_even.pdf"), even_b)
+                count = 2
+        except Exception as err:
+            QMessageBox.warning(self, "Split Odd / Even", f"Could not split PDF:\n{err}")
+            return
+        self.status_bar.showMessage(f"Saved {count} odd/even PDF(s) to {out_dir}")
+
+    def export_toc_csv_action(self) -> None:
+        from app.core.document_ops import export_toc_csv
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Export Bookmarks (CSV)", "Please open a PDF document first.")
+            return
+        stem = self._document_stem(tab.engine.name)
+        out_path, _ = QFileDialog.getSaveFileName(
+            self, "Export Bookmarks CSV", f"{stem}_bookmarks.csv", "CSV Files (*.csv)"
+        )
+        if not out_path:
+            return
+        csv_txt = export_toc_csv(tab.engine.build_final_pdf_bytes())
+        try:
+            write_bytes_atomic(out_path, csv_txt.encode("utf-8"))
+        except OSError as err:
+            QMessageBox.warning(self, "Export Bookmarks (CSV)", f"Could not save CSV:\n{err}")
+            return
+        self.status_bar.showMessage(f"Exported bookmarks CSV to {out_path}")
+
+    def audit_page_sizes_action(self) -> None:
+        from app.core.document_ops import audit_page_sizes_bytes
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Audit Page Sizes", "Please open a PDF document first.")
+            return
+        rep = audit_page_sizes_bytes(tab.engine.build_final_pdf_bytes())
+        top = sorted(rep["pages"], key=lambda r: r["content_bytes"], reverse=True)[:5]
+        lines = "\n".join(
+            f"• Page {r['page']}: {r['content_bytes']} B stream, {r['image_count']} image(s)"
+            for r in top
+        )
+        QMessageBox.information(
+            self,
+            "Page Content Sizes",
+            f"Total pages: {rep['page_count']}\n"
+            f"Total stream bytes: {rep['total_content_bytes']} B\n"
+            f"Heaviest page: {rep['heaviest_page']}\n\nTop pages:\n{lines}",
+        )
+        self.status_bar.showMessage(f"Heaviest page: {rep['heaviest_page']} ({rep['total_content_bytes']} B total)")
 
     def run_local_ocr(self) -> None:
         tab = self.current_tab()
