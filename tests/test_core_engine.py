@@ -4632,3 +4632,27 @@ def test_export_links_html_escapes_and_sanitizes_schemes():
         export_links_html(b"")
     with pytest.raises(ValueError):
         export_links_html("bad")  # type: ignore[arg-type]
+
+
+
+def test_find_duplicate_pages_groups_identical_pages():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import find_duplicate_pages
+
+    d = pymupdf.open()
+    for txt in ("Same Slide", "Unique Slide", "Same Slide", "Same Slide"):
+        pg = d.new_page(width=200, height=200)
+        pg.insert_text((30, 60), txt)
+    raw = d.tobytes()
+    d.close()
+
+    groups = find_duplicate_pages(raw)
+    assert groups == [[1, 3, 4]]
+
+    with pytest.raises(ValueError):
+        find_duplicate_pages(b"")
+    with pytest.raises(ValueError):
+        find_duplicate_pages(raw, dpi=5)
+    with pytest.raises(ValueError):
+        find_duplicate_pages(raw, dpi=True)  # type: ignore[arg-type]

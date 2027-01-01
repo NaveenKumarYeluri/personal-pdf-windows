@@ -4172,3 +4172,29 @@ def export_links_html(pdf_bytes: bytes) -> str:
         out.append(f"<li><strong>Page {pg} [{_html.escape(kind.upper())}]:</strong> {dest_html}</li>")
     out.extend(["</ul>", "</section>\n"])
     return "\n".join(out)
+
+
+
+def find_duplicate_pages(pdf_bytes: bytes, *, dpi: int = 36) -> list[list[int]]:
+    """Detect identical pages via low-DPI pixel + text SHA-256 hashing and return 1-based duplicate groups."""
+    import hashlib
+
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    if isinstance(dpi, bool) or not isinstance(dpi, int) or dpi < 12 or dpi > 150:
+        raise ValueError("dpi must be an integer between 12 and 150.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
+    try:
+        buckets: dict[str, list[int]] = {}
+        for idx, page in enumerate(doc):
+            pix = page.get_pixmap(dpi=dpi, colorspace=pymupdf.csRGB, alpha=False)
+            h = hashlib.sha256()
+            h.update(f"{pix.width}x{pix.height}|".encode("ascii"))
+            h.update(pix.samples)
+            h.update(b"|")
+            h.update((page.get_text("text") or "").strip().encode("utf-8", errors="replace"))
+            digest = h.hexdigest()
+            buckets.setdefault(digest, []).append(idx + 1)
+        return [grp for grp in buckets.values() if len(grp) > 1]
+    finally:
+        doc.close()
