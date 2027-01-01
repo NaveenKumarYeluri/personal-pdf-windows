@@ -350,23 +350,23 @@ Do **not** re-implement these PdfCraft capabilities; they already exist in Perso
 
 ## M19 — Duplicate Page Detection, Links HTML, Match Counting & Branding Bundle
 
-- [ ] **MS-131** **Export Links as HTML (`export_links_html`)** — `app/core/document_ops.py`
+- [x] **MS-131** **Export Links as HTML (`export_links_html`)** (`c73c5bd`) — `app/core/document_ops.py`
   Render external URI and internal GoTo links as clean HTML-escaped markup.
-- [ ] **MS-132** **Find Duplicate Pages (`find_duplicate_pages`)** — `app/core/document_ops.py`
+- [x] **MS-132** **Find Duplicate Pages (`find_duplicate_pages`)** (`f1f4d71`) — `app/core/document_ops.py`
   Detect identical pages via low-DPI pixel and text SHA-256 hashing and return duplicate groups.
-- [ ] **MS-133** **Extract Single Page Text (`extract_page_text`)** — `app/core/document_ops.py`
+- [x] **MS-133** **Extract Single Page Text (`extract_page_text`)** (`37e2382`) — `app/core/document_ops.py`
   Extract healed reading-order text for a validated 1-based page number.
-- [ ] **MS-134** **Count Matches Per Page (`count_matches_per_page`)** — `app/core/document_ops.py`
+- [x] **MS-134** **Count Matches Per Page (`count_matches_per_page`)** (`3284c30`) — `app/core/document_ops.py`
   Return per-page match counts `{page, count}` and total count for a text or regex query.
-- [ ] **MS-135** **Remove Duplicate Pages (`remove_duplicate_pages`)** — `app/core/document_ops.py`
+- [x] **MS-135** **Remove Duplicate Pages (`remove_duplicate_pages`)** (`6a2f99d`) — `app/core/document_ops.py`
   Remove duplicate pages keeping first occurrence and preserving the single-page invariant.
-- [ ] **MS-136** **Export Summary Markdown (`export_summary_markdown`)** — `app/core/document_ops.py`
+- [x] **MS-136** **Export Summary Markdown (`export_summary_markdown`)** (`1fb5475`) — `app/core/document_ops.py`
   Render a concise Markdown summary card combining quick summary, fingerprint, and stats.
-- [ ] **MS-137** **Branding Bundle Pipeline (`apply_branding_bundle`)** — `app/core/document_ops.py`
+- [x] **MS-137** **Branding Bundle Pipeline (`apply_branding_bundle`)** (`930c620`) — `app/core/document_ops.py`
   Apply optional watermark, corner stamp, and metadata updates in a single transformation.
-- [ ] **MS-138** **Duplicate Pages & Summary Markdown UI Actions** — `app/ui/main_window.py`
+- [x] **MS-138** **Duplicate Pages & Summary Markdown UI Actions** (`0d5e618`) — `app/ui/main_window.py`
   Wire `Find Duplicate Pages`, `Remove Duplicate Pages`, and `Export Summary (Markdown)...` into Command Palette.
-- [ ] **MS-139** **Export Links HTML & Count Matches UI Actions** — `app/ui/main_window.py`
+- [x] **MS-139** **Export Links HTML & Count Matches UI Actions** (`7b12d04`) — `app/ui/main_window.py`
   Wire `Export Links (HTML)...` and `Count Pattern Matches...` into Command Palette.
-- [ ] **MS-140** **Expand CLI & Automation Registry (`links-html`, `find-dups`, `remove-dups`, `page-text`, `count-matches`, `summary-md`)** — `app/core/automation.py`, `app/cli.py`
+- [x] **MS-140** **Expand CLI & Automation Registry (`links-html`, `find-dups`, `remove-dups`, `page-text`, `count-matches`, `summary-md`)** (`7b4fb68`) — `app/core/automation.py`, `app/cli.py`
   Expose M19 operations in headless CLI (`--json`) and the shared MCP tool table (`MS-001`–`MS-140`).

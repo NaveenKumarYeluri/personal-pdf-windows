@@ -10,12 +10,14 @@ None currently queued.
 
 ## Planned Features
 
-> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-130`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
+> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-140`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
 
-All tracked milestones `MS-001`..`MS-130` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
+All tracked milestones `MS-001`..`MS-140` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
 
 ## Fixed Bugs (Recent Commits)
 
+- `a2e0d4a` — `fix(doc-ops): validate bytes and immutable return in stats/stamp/burst/reverse/flatten [BUG-168..172]`
+- `e44f7cc` — `fix(pages): validate non-empty bytes in labels, interleave, blank ops [BUG-163..167]`
 - `a1dd073` — `fix(doc-ops): validate bytes and return immutable bytes on no-ops [BUG-158..162]`
 - `69a29d6` — `fix(mcp+doc-ops): guard non-finite id, ws method, bad regex, bool outline [BUG-153..157]`
 - `ba8388e` — `fix(doc-ops): harden Bates, images, links, tables, meta JSON, range rotate [BUG-144..152]`
@@ -151,6 +153,16 @@ All tracked milestones `MS-001`..`MS-130` are complete (including `FEAT-040` and
 
 ## Added Features (Recent Commits)
 
+- `7b4fb68` — `feat(cli+automation): add links-html, find-dups, remove-dups, page-text, count-matches, summary-md [MS-140]`
+- `7b12d04` — `feat(ui): add export links HTML and count pattern matches actions [MS-139]`
+- `0d5e618` — `feat(ui): add duplicate page detection/removal and summary Markdown actions [MS-138]`
+- `930c620` — `feat(brand): add apply_branding_bundle pipeline helper [MS-137]`
+- `1fb5475` — `feat(export): add export_summary_markdown card exporter [MS-136]`
+- `6a2f99d` — `feat(pages): add remove_duplicate_pages deduplicator [MS-135]`
+- `3284c30` — `feat(search): add count_matches_per_page pattern counter [MS-134]`
+- `37e2382` — `feat(export): add extract_page_text single-page text extractor [MS-133]`
+- `f1f4d71` — `feat(pages): add find_duplicate_pages perceptual hash grouper [MS-132]`
+- `c73c5bd` — `feat(links): add export_links_html sanitized HTML exporter [MS-131]`
 - `05545d0` — `feat(cli+automation): add text-diff, normalize-toc, images-to-pdf, contact-sheet, pages-jsonl, classify-colors [MS-130]`
 - `7ce1839` — `feat(ui): add normalize bookmarks hierarchy and export pages JSONL actions [MS-129]`
 - `10db4fe` — `feat(ui): add text diff, contact sheet, and color classification actions [MS-128]`
