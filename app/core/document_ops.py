@@ -2606,7 +2606,10 @@ def remove_blank_pages(pdf_bytes: bytes, *, ink_threshold: float = 0.002) -> tup
 
 def compute_document_stats(pdf_bytes: bytes) -> dict:
     """Compute text, reading-time, annotation, image, and font statistics for a PDF."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    raw = bytes(pdf_bytes)
+    doc = pymupdf.open(stream=raw, filetype="pdf")
     try:
         page_count = len(doc)
         annot_count = sum(len(list(p.annots() or [])) for p in doc)
@@ -2621,8 +2624,8 @@ def compute_document_stats(pdf_bytes: bytes) -> dict:
     chars_no_spaces = len(re.sub(r"\s+", "", full_text))
     lines = sum(1 for ln in full_text.splitlines() if ln.strip())
     reading_minutes = round(words / 200.0, 2) if words else 0.0
-    fonts = audit_pdf_fonts(pdf_bytes)
-    images = list_embedded_images(pdf_bytes)
+    fonts = audit_pdf_fonts(raw)
+    images = list_embedded_images(raw)
     return {
         "page_count": page_count,
         "words": words,
@@ -2648,6 +2651,8 @@ def stamp_pages_text(
     margin: float = 24.0,
 ) -> bytes:
     """Stamp text labels at a page corner/margin position on selected pages."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
     if not isinstance(text, str) or not text.strip():
         raise ValueError("Stamp text cannot be empty.")
     pos_key = (position or "top-right").strip().lower() if isinstance(position, str) else ""
@@ -2662,7 +2667,7 @@ def stamp_pages_text(
     fs = float(font_size)
     m = float(margin)
     clean_text = text.strip()
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         targets = (
             [i for i in page_indices if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(doc)]
@@ -2694,7 +2699,9 @@ def stamp_pages_text(
 
 def burst_pdf_pages(pdf_bytes: bytes, base_name: str = "document") -> list[tuple[str, bytes]]:
     """Split a PDF into individual single-page PDFs with zero-padded filenames and remapped TOC."""
-    src = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    src = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         total = len(src)
         if total == 0:
@@ -2745,20 +2752,25 @@ def convert_pdf_grayscale(pdf_bytes: bytes, *, dpi: int = 150) -> bytes:
 
 def reverse_pdf_pages(pdf_bytes: bytes) -> bytes:
     """Reverse page order while preserving/remapping outlines and Bates numbering."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    raw = bytes(pdf_bytes)
+    doc = pymupdf.open(stream=raw, filetype="pdf")
     try:
         total = len(doc)
     finally:
         doc.close()
     if total <= 1:
-        return pdf_bytes
+        return raw
     ops = [PageOp(original_index=i) for i in range(total - 1, -1, -1)]
-    return organize_pages(pdf_bytes, ops)
+    return organize_pages(raw, ops)
 
 
 def flatten_pdf_all(pdf_bytes: bytes) -> bytes:
     """Flatten all interactive form widgets and annotations permanently into page content."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         doc.bake(annots=True, widgets=True)
         return doc.tobytes(deflate=True, garbage=3)

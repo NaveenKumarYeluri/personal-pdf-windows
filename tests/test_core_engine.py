@@ -4576,3 +4576,36 @@ def test_labels_interleave_and_blank_page_guards_bug_163_to_167():
 
     out, removed = remove_blank_pages(buf)
     assert removed == 0 and isinstance(out, bytes)
+
+
+
+def test_stats_stamp_burst_reverse_flatten_guards_bug_168_to_172():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import (
+        burst_pdf_pages,
+        compute_document_stats,
+        flatten_pdf_all,
+        reverse_pdf_pages,
+        stamp_pages_text,
+    )
+
+    for bad in (b"", "not-bytes"):
+        with pytest.raises(ValueError):
+            compute_document_stats(bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            stamp_pages_text(bad, "DRAFT")  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            burst_pdf_pages(bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            reverse_pdf_pages(bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            flatten_pdf_all(bad)  # type: ignore[arg-type]
+
+    d = pymupdf.open()
+    d.new_page()
+    buf = bytearray(d.tobytes())
+    d.close()
+
+    out_rev = reverse_pdf_pages(buf)
+    assert isinstance(out_rev, bytes)
