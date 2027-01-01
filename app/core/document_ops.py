@@ -4360,3 +4360,21 @@ def apply_branding_bundle(
     if isinstance(metadata, dict) and metadata:
         data = update_metadata(data, metadata)
     return data
+
+
+
+def split_pdf_odd_even(pdf_bytes: bytes) -> tuple[bytes, bytes | None]:
+    """Partition a PDF into (odd_pages_pdf, even_pages_pdf_or_None) using 1-based page parity."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    raw = bytes(pdf_bytes)
+    doc = pymupdf.open(stream=raw, filetype="pdf")
+    try:
+        total = len(doc)
+    finally:
+        doc.close()
+    odd_idx = [i for i in range(total) if i % 2 == 0]  # pages 1, 3, 5...
+    even_idx = [i for i in range(total) if i % 2 == 1]  # pages 2, 4, 6...
+    odd_pdf = extract_pdf_pages(raw, odd_idx)
+    even_pdf = extract_pdf_pages(raw, even_idx) if even_idx else None
+    return odd_pdf, even_pdf

@@ -4931,3 +4931,37 @@ def test_insert_zip_label_rules_md_strip_meta_guards_bug_178_to_182():
             export_text_markdown(bad)  # type: ignore[arg-type]
         with pytest.raises(ValueError):
             strip_pdf_metadata(bad)  # type: ignore[arg-type]
+
+
+
+def test_split_pdf_odd_even_parity_and_single_page():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import split_pdf_odd_even
+
+    d = pymupdf.open()
+    for i in range(5):
+        pg = d.new_page()
+        pg.insert_text((30, 50), f"P{i + 1}")
+    raw = d.tobytes()
+    d.close()
+
+    odd_b, even_b = split_pdf_odd_even(raw)
+    assert even_b is not None
+    do = pymupdf.open(stream=odd_b, filetype="pdf")
+    de = pymupdf.open(stream=even_b, filetype="pdf")
+    try:
+        assert [p.get_text().strip() for p in do] == ["P1", "P3", "P5"]
+        assert [p.get_text().strip() for p in de] == ["P2", "P4"]
+    finally:
+        de.close()
+        do.close()
+
+    d1 = pymupdf.open()
+    d1.new_page()
+    o1, e1 = split_pdf_odd_even(d1.tobytes())
+    d1.close()
+    assert isinstance(o1, bytes) and e1 is None
+
+    with pytest.raises(ValueError):
+        split_pdf_odd_even(b"")
