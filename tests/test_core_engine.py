@@ -4539,3 +4539,40 @@ def test_m18_automation_and_cli_subcommands(tmp_path, capsys):
 
     assert cli_main(["classify-colors", str(pdf_a), "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["color_pages"] == [1]
+
+
+
+def test_labels_interleave_and_blank_page_guards_bug_163_to_167():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import (
+        detect_blank_pages,
+        get_page_labels,
+        interleave_pdfs,
+        remove_blank_pages,
+        set_page_labels,
+    )
+
+    d = pymupdf.open()
+    d.new_page()
+    raw = d.tobytes()
+    buf = bytearray(raw)
+    d.close()
+
+    for bad in (b"", "not-bytes"):
+        with pytest.raises(ValueError):
+            get_page_labels(bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            set_page_labels(bad, [])  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            detect_blank_pages(bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            remove_blank_pages(bad)  # type: ignore[arg-type]
+
+    with pytest.raises(ValueError):
+        interleave_pdfs(b"", raw)
+    with pytest.raises(ValueError):
+        interleave_pdfs(raw, b"")
+
+    out, removed = remove_blank_pages(buf)
+    assert removed == 0 and isinstance(out, bytes)

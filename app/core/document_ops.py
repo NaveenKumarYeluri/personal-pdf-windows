@@ -2456,7 +2456,9 @@ def run_pdf_preflight(pdf_bytes: bytes) -> dict:
 
 def get_page_labels(pdf_bytes: bytes) -> list[str]:
     """Return resolved logical page labels for every page in pdf_bytes."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         return [str(doc[i].get_label() or str(i + 1)) for i in range(len(doc))]
     finally:
@@ -2465,6 +2467,8 @@ def get_page_labels(pdf_bytes: bytes) -> list[str]:
 
 def set_page_labels(pdf_bytes: bytes, rules: list[dict]) -> bytes:
     """Write PDF /PageLabels rules [{startpage, style, prefix, firstpagenum}] safely."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
     if not isinstance(rules, list):
         raise ValueError("Page label rules must be a list of dicts.")
     clean_rules: list[dict] = []
@@ -2493,7 +2497,7 @@ def set_page_labels(pdf_bytes: bytes, rules: list[dict]) -> bytes:
     for item in clean_rules:
         deduped[item["startpage"]] = item
     sorted_rules = [deduped[k] for k in sorted(deduped.keys())]
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         total = len(doc)
         for item in sorted_rules:
@@ -2512,8 +2516,13 @@ def interleave_pdfs(
     reverse_even: bool = False,
 ) -> bytes:
     """Interleave pages alternately from odd_pdf_bytes and even_pdf_bytes (optional reverse even)."""
-    if not isinstance(odd_pdf_bytes, (bytes, bytearray)) or not isinstance(even_pdf_bytes, (bytes, bytearray)):
-        raise ValueError("PDF inputs must be bytes.")
+    if (
+        not isinstance(odd_pdf_bytes, (bytes, bytearray))
+        or not odd_pdf_bytes
+        or not isinstance(even_pdf_bytes, (bytes, bytearray))
+        or not even_pdf_bytes
+    ):
+        raise ValueError("PDF inputs must be non-empty bytes.")
     doc_a = pymupdf.open(stream=bytes(odd_pdf_bytes), filetype="pdf")
     try:
         doc_b = pymupdf.open(stream=bytes(even_pdf_bytes), filetype="pdf")
@@ -2541,12 +2550,14 @@ def detect_blank_pages(pdf_bytes: bytes, *, ink_threshold: float = 0.002) -> lis
     """Return 0-based indices of pages with no selectable text and negligible non-white pixels."""
     import numpy as np
 
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
     if isinstance(ink_threshold, bool) or not isinstance(ink_threshold, (int, float)) or not math.isfinite(float(ink_threshold)):
         raise ValueError("ink_threshold must be a finite number in [0, 1].")
     thr = float(ink_threshold)
     if thr < 0.0 or thr > 1.0:
         raise ValueError("ink_threshold must be a finite number in [0, 1].")
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         blanks: list[int] = []
         for idx, page in enumerate(doc):
@@ -2569,16 +2580,19 @@ def detect_blank_pages(pdf_bytes: bytes, *, ink_threshold: float = 0.002) -> lis
 
 def remove_blank_pages(pdf_bytes: bytes, *, ink_threshold: float = 0.002) -> tuple[bytes, int]:
     """Remove detected blank pages while preserving at least one page (single-page invariant)."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    raw = bytes(pdf_bytes)
+    doc = pymupdf.open(stream=raw, filetype="pdf")
     try:
         total = len(doc)
     finally:
         doc.close()
     if total <= 1:
-        return pdf_bytes, 0
-    blanks = detect_blank_pages(pdf_bytes, ink_threshold=ink_threshold)
+        return raw, 0
+    blanks = detect_blank_pages(raw, ink_threshold=ink_threshold)
     if not blanks:
-        return pdf_bytes, 0
+        return raw, 0
     blank_set = set(blanks)
     if len(blank_set) >= total:
         # Never delete the last remaining page
@@ -2586,8 +2600,8 @@ def remove_blank_pages(pdf_bytes: bytes, *, ink_threshold: float = 0.002) -> tup
     keep_ops = [PageOp(original_index=i) for i in range(total) if i not in blank_set]
     removed = total - len(keep_ops)
     if removed == 0:
-        return pdf_bytes, 0
-    return organize_pages(pdf_bytes, keep_ops), removed
+        return raw, 0
+    return organize_pages(raw, keep_ops), removed
 
 
 def compute_document_stats(pdf_bytes: bytes) -> dict:
