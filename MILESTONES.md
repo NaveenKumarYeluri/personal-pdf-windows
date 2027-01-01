@@ -394,3 +394,27 @@ Do **not** re-implement these PdfCraft capabilities; they already exist in Perso
   Wire `Crop Pages by Percent...` and `Audit Page Labels` into Command Palette.
 - [x] **MS-150** **Expand CLI & Automation Registry (`split-odd-even`, `crop-percent`, `toc-csv`, `page-bytes`, `blocks-json`, `audit-labels`)** (`e550b62`) — `app/core/automation.py`, `app/cli.py`
   Expose M20 operations in headless CLI (`--json`) and the shared MCP tool table (`MS-001`–`MS-150`).
+
+
+## M21 — Template PDFs, Search Snippets, Page Images ZIP, Word Counts & Reorder
+
+- [ ] **MS-151** **Template PDF Generator (`create_template_pdf`)** — `app/core/document_ops.py`
+  Generate multi-page blank, lined/ruled, or grid PDFs for `A4`/`Letter`/`Legal`/`A3`.
+- [ ] **MS-152** **Search Snippets Extractor (`search_text_snippets`)** — `app/core/document_ops.py`
+  Return `{page, match, context}` snippet records with surrounding context for literal/regex queries.
+- [ ] **MS-153** **Pages as Images ZIP (`export_pages_as_images_zip`)** — `app/core/document_ops.py`
+  Render selected or all pages to PNG/JPEG at configurable DPI and bundle them into an in-memory ZIP.
+- [ ] **MS-154** **Per-Page Word Counts (`get_page_word_counts`)** — `app/core/document_ops.py`
+  Return per-page `{page, label, words, chars, lines}` counts and document totals.
+- [ ] **MS-155** **Metadata Markdown Export (`export_metadata_markdown`)** — `app/core/document_ops.py`
+  Render non-empty classic Info dictionary pairs as a clean Markdown table.
+- [ ] **MS-156** **Classify Textless Pages (`find_scanned_or_blank_pages`)** — `app/core/document_ops.py`
+  Partition textless pages into 1-based `image_only` and `blank` lists.
+- [ ] **MS-157** **Reorder Pages by Sequence (`reorder_pages_by_list`)** — `app/core/document_ops.py`
+  Reorder/subset pages from a validated 1-based sequence string (e.g. `"3, 1, 2"`).
+- [ ] **MS-158** **Template PDF, Search Snippets & Pages ZIP UI Actions** — `app/ui/main_window.py`
+  Wire `New Template PDF...`, `Search Snippets...`, and `Export Pages as Images (ZIP)...` into Command Palette.
+- [ ] **MS-159** **Reorder Pages & Metadata Markdown UI Actions** — `app/ui/main_window.py`
+  Wire `Reorder Pages by Sequence...` and `Export Metadata (Markdown)...` into Command Palette.
+- [ ] **MS-160** **Expand CLI & Automation Registry (`new-template`, `search-snippets`, `pages-zip`, `page-words`, `meta-md`, `reorder-pages`)** — `app/core/automation.py`, `app/cli.py`
+  Expose M21 operations in headless CLI (`--json`) and the shared MCP tool table (`MS-001`–`MS-160`).
