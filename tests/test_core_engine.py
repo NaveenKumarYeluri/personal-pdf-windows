@@ -4768,3 +4768,40 @@ def test_export_summary_markdown_renders_table_and_title():
         export_summary_markdown(b"")
     with pytest.raises(ValueError):
         export_summary_markdown("bad")  # type: ignore[arg-type]
+
+
+
+def test_apply_branding_bundle_applies_watermark_stamp_and_metadata():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import apply_branding_bundle, get_metadata
+
+    d = pymupdf.open()
+    pg = d.new_page()
+    pg.insert_text((40, 60), "Body content")
+    raw = d.tobytes()
+    d.close()
+
+    branded = apply_branding_bundle(
+        raw,
+        watermark_text="CONFIDENTIAL",
+        watermark_opacity=0.2,
+        stamp_text="Page {page}/{total}",
+        stamp_position="bottom-right",
+        metadata={"title": "Branded Doc", "author": "Legal"},
+    )
+    meta = get_metadata(branded)
+    assert meta["title"] == "Branded Doc" and meta["author"] == "Legal"
+    chk = pymupdf.open(stream=branded, filetype="pdf")
+    try:
+        txt = chk[0].get_text()
+        assert "CONFIDENTIAL" in txt and "Page 1/1" in txt
+    finally:
+        chk.close()
+
+    # No-op returns immutable bytes
+    buf = bytearray(raw)
+    assert isinstance(apply_branding_bundle(buf), bytes)
+
+    with pytest.raises(ValueError):
+        apply_branding_bundle(b"")

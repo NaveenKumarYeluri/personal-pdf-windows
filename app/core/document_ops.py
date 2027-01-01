@@ -4309,3 +4309,26 @@ def export_summary_markdown(pdf_bytes: bytes, *, name: str = "document.pdf") -> 
         "",
     ]
     return "\n".join(lines)
+
+
+
+def apply_branding_bundle(
+    pdf_bytes: bytes,
+    *,
+    watermark_text: str | None = None,
+    watermark_opacity: float = 0.2,
+    stamp_text: str | None = None,
+    stamp_position: str = "bottom-right",
+    metadata: dict | None = None,
+) -> bytes:
+    """Apply optional watermark, corner stamp, and metadata updates in a single pipeline."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    data = bytes(pdf_bytes)
+    if isinstance(watermark_text, str) and watermark_text.strip():
+        data = apply_watermark(data, watermark_text.strip(), opacity=watermark_opacity)
+    if isinstance(stamp_text, str) and stamp_text.strip():
+        data = stamp_pages_text(data, stamp_text.strip(), position=stamp_position)
+    if isinstance(metadata, dict) and metadata:
+        data = update_metadata(data, metadata)
+    return data
