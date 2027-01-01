@@ -8690,3 +8690,37 @@ def test_main_window_template_snippets_and_pages_zip(qtbot, tmp_path, monkeypatc
     assert zip_out.exists()
     with zipfile.ZipFile(zip_out, "r") as zf:
         assert len(zf.namelist()) == 1
+
+
+
+def test_main_window_reorder_pages_and_export_metadata_markdown(qtbot, tmp_path, monkeypatch):
+    import pymupdf
+    from app.core.document_ops import update_metadata
+    from app.ui.main_window import MainWindow, QFileDialog, QInputDialog
+
+    d = pymupdf.open()
+    for lbl in ("First", "Second", "Third"):
+        pg = d.new_page()
+        pg.insert_text((30, 50), lbl)
+    raw = update_metadata(d.tobytes(), {"title": "Ordered Doc", "author": "Ada"})
+    d.close()
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.open_pdf_bytes(raw, "order.pdf")
+
+    monkeypatch.setattr(QInputDialog, "getText", lambda *_a, **_kw: ("3, 1, 2", True))
+    win.reorder_pages_action()
+    tab = win.current_tab()
+    assert tab is not None
+    chk = pymupdf.open(stream=tab.engine.build_final_pdf_bytes(), filetype="pdf")
+    try:
+        assert [p.get_text().strip() for p in chk] == ["Third", "First", "Second"]
+    finally:
+        chk.close()
+
+    md_out = tmp_path / "meta.md"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_kw: (str(md_out), "Markdown Files (*.md)"))
+    win.export_metadata_markdown_action()
+    content = md_out.read_text(encoding="utf-8")
+    assert "| title | Ordered Doc |" in content and "| author | Ada |" in content

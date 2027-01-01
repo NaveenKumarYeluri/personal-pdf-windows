@@ -3350,6 +3350,8 @@ class MainWindow(QMainWindow):
             ("New Template PDF...", "Pages", self.new_template_pdf_action),
             ("Search Snippets...", "Search", self.search_snippets_action),
             ("Export Pages as Images (ZIP)...", "Export", self.export_pages_images_zip_action),
+            ("Reorder Pages by Sequence...", "Pages", self.reorder_pages_action),
+            ("Export Metadata (Markdown)...", "Export", self.export_metadata_markdown_action),
             ("Run Local OCR (Tesseract)", "OCR", self.run_local_ocr),
             ("Calibrated Measurements...", "Tools", self.open_measurements_dialog),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
@@ -4354,6 +4356,48 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Export Pages (ZIP)", f"Could not export ZIP:\n{err}")
             return
         self.status_bar.showMessage(f"Exported {cnt} page image(s) to {out_path}")
+
+    def reorder_pages_action(self) -> None:
+        from app.core.document_ops import reorder_pages_by_list
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Reorder Pages", "Please open a PDF document first.")
+            return
+        seq, ok = QInputDialog.getText(
+            self, "Reorder Pages", "Enter 1-based page sequence/ranges (e.g. '3, 1, 2'):"
+        )
+        if not ok or not seq.strip():
+            return
+        tab.commit_any_active_editor()
+        try:
+            new_bytes = reorder_pages_by_list(tab.engine.build_final_pdf_bytes(), seq.strip())
+        except ValueError as err:
+            QMessageBox.warning(self, "Reorder Pages", str(err))
+            return
+        self._replace_tab_document(tab, new_bytes)
+        self.status_bar.showMessage(f"Reordered pages ({seq.strip()})")
+
+    def export_metadata_markdown_action(self) -> None:
+        from app.core.document_ops import export_metadata_markdown
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Export Metadata (Markdown)", "Please open a PDF document first.")
+            return
+        stem = self._document_stem(tab.engine.name)
+        out_path, _ = QFileDialog.getSaveFileName(
+            self, "Export Metadata Markdown", f"{stem}_metadata.md", "Markdown Files (*.md)"
+        )
+        if not out_path:
+            return
+        md = export_metadata_markdown(tab.engine.build_final_pdf_bytes())
+        try:
+            write_bytes_atomic(out_path, md.encode("utf-8"))
+        except OSError as err:
+            QMessageBox.warning(self, "Export Metadata (Markdown)", f"Could not save Markdown:\n{err}")
+            return
+        self.status_bar.showMessage(f"Exported metadata Markdown to {out_path}")
 
     def run_local_ocr(self) -> None:
         tab = self.current_tab()
