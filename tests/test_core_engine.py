@@ -4713,3 +4713,34 @@ def test_count_matches_per_page_literal_and_regex():
         count_matches_per_page(raw, "")
     with pytest.raises(ValueError):
         count_matches_per_page(raw, "[bad", is_regex=True)
+
+
+
+def test_remove_duplicate_pages_keeps_first_and_single_page():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import remove_duplicate_pages
+
+    d = pymupdf.open()
+    for txt in ("A", "B", "A", "C", "B"):
+        pg = d.new_page(width=200, height=200)
+        pg.insert_text((30, 50), txt)
+    raw = d.tobytes()
+    d.close()
+
+    dedup, removed = remove_duplicate_pages(raw)
+    assert removed == 2
+    chk = pymupdf.open(stream=dedup, filetype="pdf")
+    try:
+        assert len(chk) == 3
+        assert [p.get_text().strip() for p in chk] == ["A", "B", "C"]
+    finally:
+        chk.close()
+
+    # No-op returns immutable bytes
+    buf = bytearray(dedup)
+    same, rem2 = remove_duplicate_pages(buf)
+    assert rem2 == 0 and isinstance(same, bytes)
+
+    with pytest.raises(ValueError):
+        remove_duplicate_pages(b"")

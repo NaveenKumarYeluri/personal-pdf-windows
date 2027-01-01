@@ -4247,3 +4247,30 @@ def count_matches_per_page(
         return {"pattern": pattern, "total": total, "pages": pages}
     finally:
         doc.close()
+
+
+
+def remove_duplicate_pages(pdf_bytes: bytes, *, dpi: int = 36) -> tuple[bytes, int]:
+    """Remove duplicate pages keeping first occurrence and enforcing the single-page invariant."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    raw = bytes(pdf_bytes)
+    groups = find_duplicate_pages(raw, dpi=dpi)
+    if not groups:
+        return raw, 0
+    drop_zero: set[int] = set()
+    for grp in groups:
+        for pno in grp[1:]:
+            drop_zero.add(pno - 1)
+    doc = pymupdf.open(stream=raw, filetype="pdf")
+    try:
+        total = len(doc)
+    finally:
+        doc.close()
+    keep = [i for i in range(total) if i not in drop_zero]
+    if not keep:
+        keep = [0]
+    removed = total - len(keep)
+    if removed == 0:
+        return raw, 0
+    return extract_pdf_pages(raw, keep), removed
