@@ -4274,3 +4274,38 @@ def remove_duplicate_pages(pdf_bytes: bytes, *, dpi: int = 36) -> tuple[bytes, i
     if removed == 0:
         return raw, 0
     return extract_pdf_pages(raw, keep), removed
+
+
+
+def export_summary_markdown(pdf_bytes: bytes, *, name: str = "document.pdf") -> str:
+    """Render a concise Markdown summary card combining quick summary, fingerprint, and stats."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    raw = bytes(pdf_bytes)
+    s = summarize_pdf_quick(raw)
+    fp = compute_pdf_fingerprint(raw)
+    st = compute_document_stats(raw)
+    title = (s.get("title") or "").strip() or title_from_filename(name)
+    safe_title = re.sub(r"\s+", " ", title).strip()
+    author = re.sub(r"\s+", " ", str(s.get("author") or "—")).strip() or "—"
+    lines = [
+        f"# {safe_title}",
+        "",
+        "| Metric | Value |",
+        "| --- | --- |",
+        f"| Pages | {s['page_count']} |",
+        f"| PDF Version | {fp['version'] or 'unknown'} |",
+        f"| File Size | {fp['bytes']} bytes |",
+        f"| SHA-256 | `{fp['sha256_short']}` |",
+        f"| Encrypted | {'Yes' if s['is_encrypted'] else 'No'} |",
+        f"| Author | {author} |",
+        f"| Words | {st['words']} |",
+        f"| Reading Time | {st['reading_time_minutes']} min |",
+        f"| Annotations | {st['annotations']} |",
+        f"| Links | {st['links']} |",
+        f"| Fonts | {st['fonts']} |",
+        f"| Images | {st['images']} |",
+        f"| Bookmarks | {'Yes' if s['has_toc'] else 'No'} |",
+        "",
+    ]
+    return "\n".join(lines)

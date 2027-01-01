@@ -4744,3 +4744,27 @@ def test_remove_duplicate_pages_keeps_first_and_single_page():
 
     with pytest.raises(ValueError):
         remove_duplicate_pages(b"")
+
+
+
+def test_export_summary_markdown_renders_table_and_title():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import export_summary_markdown, update_metadata
+
+    d = pymupdf.open()
+    p = d.new_page()
+    p.insert_text((30, 50), "Summary card sample text here")
+    raw = update_metadata(d.tobytes(), {"author": "Ada Lovelace"})
+    d.close()
+
+    md = export_summary_markdown(raw, name="annual_report_2027.pdf")
+    assert "# Annual Report 2027" in md
+    assert "| Author | Ada Lovelace |" in md
+    assert "| Pages | 1 |" in md
+    assert "| Words | 5 |" in md
+
+    with pytest.raises(ValueError):
+        export_summary_markdown(b"")
+    with pytest.raises(ValueError):
+        export_summary_markdown("bad")  # type: ignore[arg-type]
