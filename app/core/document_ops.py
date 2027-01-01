@@ -4535,3 +4535,25 @@ def export_text_blocks_json(pdf_bytes: bytes) -> str:
         return json.dumps({"page_count": len(pages_out), "pages": pages_out}, indent=2, ensure_ascii=False)
     finally:
         doc.close()
+
+
+
+def audit_page_labels(pdf_bytes: bytes) -> dict:
+    """Detect duplicate logical page labels and summarize raw /PageLabels rules vs resolved labels."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    raw = bytes(pdf_bytes)
+    labels = get_page_labels(raw)
+    rules = get_page_label_rules(raw)
+    seen: dict[str, list[int]] = {}
+    for idx, lbl in enumerate(labels):
+        seen.setdefault(lbl, []).append(idx + 1)
+    duplicates = {lbl: pgs for lbl, pgs in seen.items() if len(pgs) > 1}
+    return {
+        "page_count": len(labels),
+        "rule_count": len(rules),
+        "labels": labels,
+        "rules": rules,
+        "duplicates": duplicates,
+        "healthy": len(duplicates) == 0,
+    }

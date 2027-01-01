@@ -5092,3 +5092,35 @@ def test_export_text_blocks_json_structure_and_bbox():
         export_text_blocks_json(b"")
     with pytest.raises(ValueError):
         export_text_blocks_json("bad")  # type: ignore[arg-type]
+
+
+
+def test_audit_page_labels_detects_duplicates():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import audit_page_labels, set_page_labels
+
+    d = pymupdf.open()
+    for _ in range(3):
+        d.new_page()
+    raw = d.tobytes()
+    d.close()
+
+    ok = audit_page_labels(raw)
+    assert ok["healthy"] is True and ok["duplicates"] == {}
+
+    dup_pdf = set_page_labels(
+        raw,
+        [
+            {"startpage": 0, "style": "D", "prefix": "A-", "firstpagenum": 1},
+            {"startpage": 2, "style": "D", "prefix": "A-", "firstpagenum": 1},
+        ],
+    )
+    bad = audit_page_labels(dup_pdf)
+    assert bad["healthy"] is False
+    assert bad["duplicates"] == {"A-1": [1, 3]}
+
+    with pytest.raises(ValueError):
+        audit_page_labels(b"")
+    with pytest.raises(ValueError):
+        audit_page_labels("bad")  # type: ignore[arg-type]
