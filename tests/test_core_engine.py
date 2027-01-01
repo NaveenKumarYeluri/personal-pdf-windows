@@ -4656,3 +4656,30 @@ def test_find_duplicate_pages_groups_identical_pages():
         find_duplicate_pages(raw, dpi=5)
     with pytest.raises(ValueError):
         find_duplicate_pages(raw, dpi=True)  # type: ignore[arg-type]
+
+
+
+def test_extract_page_text_bounds_and_content():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import extract_page_text
+
+    d = pymupdf.open()
+    p1 = d.new_page()
+    p1.insert_text((30, 50), "First page text")
+    p2 = d.new_page()
+    p2.insert_text((30, 50), "Second page text")
+    raw = d.tobytes()
+    d.close()
+
+    assert "First page text" in extract_page_text(raw, 1)
+    assert "Second page text" in extract_page_text(raw, 2)
+
+    with pytest.raises(ValueError):
+        extract_page_text(b"", 1)
+    with pytest.raises(ValueError):
+        extract_page_text(raw, 0)
+    with pytest.raises(ValueError):
+        extract_page_text(raw, 3)
+    with pytest.raises(ValueError):
+        extract_page_text(raw, True)  # type: ignore[arg-type]

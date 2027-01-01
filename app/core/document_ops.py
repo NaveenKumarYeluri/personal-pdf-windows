@@ -4198,3 +4198,20 @@ def find_duplicate_pages(pdf_bytes: bytes, *, dpi: int = 36) -> list[list[int]]:
         return [grp for grp in buckets.values() if len(grp) > 1]
     finally:
         doc.close()
+
+
+
+def extract_page_text(pdf_bytes: bytes, page_number: int) -> str:
+    """Extract healed reading-order text for a validated 1-based page number."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    if isinstance(page_number, bool) or not isinstance(page_number, int) or page_number < 1:
+        raise ValueError("page_number must be a positive 1-based integer.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
+    try:
+        total = len(doc)
+        if page_number > total:
+            raise ValueError(f"Page {page_number} out of range (1..{total}).")
+        return _extract_page_clean_text(doc[page_number - 1])
+    finally:
+        doc.close()
