@@ -5041,3 +5041,28 @@ def test_get_pdf_info_pairs_sorted_and_non_empty():
         get_pdf_info_pairs(b"")
     with pytest.raises(ValueError):
         get_pdf_info_pairs("bad")  # type: ignore[arg-type]
+
+
+
+def test_audit_page_sizes_bytes_identifies_heaviest_page():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import audit_page_sizes_bytes
+
+    d = pymupdf.open()
+    d.new_page()
+    heavy = d.new_page()
+    for y in range(40, 700, 14):
+        heavy.insert_text((30, y), "Dense text line " * 4)
+    raw = d.tobytes()
+    d.close()
+
+    rep = audit_page_sizes_bytes(raw)
+    assert rep["page_count"] == 2
+    assert rep["heaviest_page"] == 2
+    assert rep["pages"][1]["content_bytes"] > rep["pages"][0]["content_bytes"]
+
+    with pytest.raises(ValueError):
+        audit_page_sizes_bytes(b"")
+    with pytest.raises(ValueError):
+        audit_page_sizes_bytes("bad")  # type: ignore[arg-type]

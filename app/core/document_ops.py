@@ -4471,3 +4471,39 @@ def get_pdf_info_pairs(pdf_bytes: bytes) -> list[dict]:
         if val:
             pairs.append({"key": str(k), "value": val})
     return pairs
+
+
+
+def audit_page_sizes_bytes(pdf_bytes: bytes) -> dict:
+    """Report per-page content stream size (bytes) and image count to spotlight heavy pages."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
+    try:
+        rows: list[dict] = []
+        for idx, page in enumerate(doc):
+            content_bytes = 0
+            for xref in page.get_contents() or []:
+                try:
+                    stream = doc.xref_stream(int(xref)) or b""
+                    content_bytes += len(stream)
+                except Exception:
+                    continue
+            img_count = len(page.get_images(full=False) or [])
+            rows.append(
+                {
+                    "page": idx + 1,
+                    "content_bytes": content_bytes,
+                    "image_count": img_count,
+                    "annot_count": len(list(page.annots() or [])),
+                }
+            )
+        heaviest = max(rows, key=lambda r: (r["content_bytes"], r["image_count"]))["page"] if rows else 0
+        return {
+            "page_count": len(rows),
+            "total_content_bytes": sum(r["content_bytes"] for r in rows),
+            "heaviest_page": heaviest,
+            "pages": rows,
+        }
+    finally:
+        doc.close()
