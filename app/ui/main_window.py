@@ -3345,6 +3345,8 @@ class MainWindow(QMainWindow):
             ("Split Odd / Even PDFs...", "Split", self.split_odd_even_action),
             ("Export Bookmarks (CSV)...", "Export", self.export_toc_csv_action),
             ("Audit Page Sizes (Bytes)", "Document", self.audit_page_sizes_action),
+            ("Crop Pages by Percent...", "Pages", self.crop_pages_by_percent_action),
+            ("Audit Page Labels", "Pages", self.audit_page_labels_action),
             ("Run Local OCR (Tesseract)", "OCR", self.run_local_ocr),
             ("Calibrated Measurements...", "Tools", self.open_measurements_dialog),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
@@ -4253,6 +4255,47 @@ class MainWindow(QMainWindow):
             f"Heaviest page: {rep['heaviest_page']}\n\nTop pages:\n{lines}",
         )
         self.status_bar.showMessage(f"Heaviest page: {rep['heaviest_page']} ({rep['total_content_bytes']} B total)")
+
+    def crop_pages_by_percent_action(self) -> None:
+        from app.core.document_ops import crop_pages_by_percent
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Crop Pages by Percent", "Please open a PDF document first.")
+            return
+        pct, ok = QInputDialog.getDouble(
+            self, "Crop Pages by Percent", "Uniform margin crop (% per side, 0–40):", 5.0, 0.0, 40.0, 1
+        )
+        if not ok or pct <= 0.0:
+            return
+        tab.commit_any_active_editor()
+        new_bytes = crop_pages_by_percent(
+            tab.engine.build_final_pdf_bytes(),
+            left_pct=pct,
+            top_pct=pct,
+            right_pct=pct,
+            bottom_pct=pct,
+        )
+        self._replace_tab_document(tab, new_bytes)
+        self.status_bar.showMessage(f"Cropped all pages by {pct:.1f}% per side")
+
+    def audit_page_labels_action(self) -> None:
+        from app.core.document_ops import audit_page_labels
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Audit Page Labels", "Please open a PDF document first.")
+            return
+        rep = audit_page_labels(tab.engine.build_final_pdf_bytes())
+        if rep["healthy"]:
+            msg = f"All {rep['page_count']} page label(s) are unique ({rep['rule_count']} rule(s))."
+        else:
+            dup_lines = "\n".join(f"• {lbl!r}: pages {pgs}" for lbl, pgs in rep["duplicates"].items())
+            msg = f"Found {len(rep['duplicates'])} duplicate label(s):\n{dup_lines}"
+        QMessageBox.information(self, "Page Labels Audit", msg)
+        self.status_bar.showMessage(
+            "Page labels audit: OK" if rep["healthy"] else f"Page labels audit: {len(rep['duplicates'])} duplicate(s)"
+        )
 
     def run_local_ocr(self) -> None:
         tab = self.current_tab()

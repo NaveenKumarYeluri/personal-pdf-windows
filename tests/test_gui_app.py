@@ -8621,3 +8621,36 @@ def test_main_window_split_odd_even_toc_csv_and_page_sizes(qtbot, tmp_path, monk
     monkeypatch.setattr(QMessageBox, "information", lambda _p, title, text: info_calls.append((title, text)))
     win.audit_page_sizes_action()
     assert info_calls and "Heaviest page: 3" in info_calls[-1][1]
+
+
+
+def test_main_window_crop_by_percent_and_audit_page_labels(qtbot, monkeypatch):
+    import pymupdf
+    from app.ui.main_window import MainWindow, QInputDialog, QMessageBox
+
+    d = pymupdf.open()
+    d.new_page(width=400, height=500)
+    d.new_page(width=400, height=500)
+    raw = d.tobytes()
+    d.close()
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.open_pdf_bytes(raw, "cropme.pdf")
+
+    monkeypatch.setattr(QInputDialog, "getDouble", lambda *_a, **_kw: (10.0, True))
+    win.crop_pages_by_percent_action()
+    tab = win.current_tab()
+    assert tab is not None
+    chk = pymupdf.open(stream=tab.engine.build_final_pdf_bytes(), filetype="pdf")
+    try:
+        assert abs(chk[0].cropbox.width - 320.0) < 1.0
+        assert abs(chk[0].cropbox.height - 400.0) < 1.0
+    finally:
+        chk.close()
+
+    info_calls: list[tuple[str, str]] = []
+    monkeypatch.setattr(QMessageBox, "information", lambda _p, title, text: info_calls.append((title, text)))
+    win.audit_page_labels_action()
+    assert info_calls and "unique" in info_calls[-1][1]
+    assert "OK" in win.status_bar.currentMessage()
