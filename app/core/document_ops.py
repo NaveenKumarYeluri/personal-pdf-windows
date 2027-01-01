@@ -4748,3 +4748,19 @@ def get_page_word_counts(pdf_bytes: bytes) -> dict:
         }
     finally:
         doc.close()
+
+
+
+def export_metadata_markdown(pdf_bytes: bytes) -> str:
+    """Render non-empty classic PDF Info dictionary pairs as a clean Markdown table."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    pairs = get_pdf_info_pairs(bytes(pdf_bytes))
+    if not pairs:
+        return "# PDF Metadata\n\nNo metadata fields set.\n"
+    lines = ["# PDF Metadata", "", "| Key | Value |", "| --- | --- |"]
+    for p in pairs:
+        k = re.sub(r"\s+", " ", str(p["key"])).replace("|", "\\|").strip()
+        v = re.sub(r"\s+", " ", str(p["value"])).replace("|", "\\|").strip()
+        lines.append(f"| {k} | {v} |")
+    return "\n".join(lines) + "\n"

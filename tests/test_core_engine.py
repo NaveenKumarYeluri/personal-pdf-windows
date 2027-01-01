@@ -5378,3 +5378,25 @@ def test_get_page_word_counts_totals_and_per_page():
         get_page_word_counts(b"")
     with pytest.raises(ValueError):
         get_page_word_counts("bad")  # type: ignore[arg-type]
+
+
+
+def test_export_metadata_markdown_escapes_pipes_and_renders_table():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import export_metadata_markdown, update_metadata
+
+    d = pymupdf.open()
+    d.new_page()
+    raw = update_metadata(d.tobytes(), {"title": "Report | Q4", "author": "Ada"})
+    d.close()
+
+    md = export_metadata_markdown(raw)
+    assert "# PDF Metadata" in md
+    assert "| title | Report \\| Q4 |" in md
+    assert "| author | Ada |" in md
+
+    with pytest.raises(ValueError):
+        export_metadata_markdown(b"")
+    with pytest.raises(ValueError):
+        export_metadata_markdown("bad")  # type: ignore[arg-type]
