@@ -5189,3 +5189,27 @@ def test_m20_automation_and_cli_subcommands(tmp_path, capsys):
 
     assert cli_main(["audit-labels", str(src), "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["healthy"] is True
+
+
+
+def test_ocr_fonts_links_guards_bug_183_to_187():
+    import pytest
+    from app.core.document_ops import (
+        add_link,
+        audit_pdf_fonts,
+        detect_image_only_pages,
+        list_links,
+        ocr_pdf_tesseract,
+    )
+
+    for bad in (b"", "not-bytes"):
+        with pytest.raises(ValueError):
+            detect_image_only_pages(bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            ocr_pdf_tesseract(bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            audit_pdf_fonts(bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            list_links(bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            add_link(bad, 0, (10, 10, 80, 30), uri="https://example.com")  # type: ignore[arg-type]

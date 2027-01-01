@@ -1724,7 +1724,9 @@ def compare_pdfs(pdf_a: bytes, pdf_b: bytes, *, dpi: int = 72) -> dict:
 
 def detect_image_only_pages(pdf_bytes: bytes) -> list[int]:
     """Return 0-based indices of pages that contain images (or no selectable text)."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         scanned: list[int] = []
         for idx, page in enumerate(doc):
@@ -1752,13 +1754,16 @@ def ocr_pdf_tesseract(
     dpi: int = 200,
 ) -> tuple[bytes, int]:
     """Run local offline Tesseract OCR on scanned pages and embed searchable text layer."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
     if not is_tesseract_available():
         raise RuntimeError(
             "Local OCR requires Tesseract installed on PATH (https://github.com/tesseract-ocr/tesseract)."
         )
     safe_dpi = max(100, min(400, _safe_bates_int(dpi, 200)))
     safe_lang = lang.strip() if isinstance(lang, str) and lang.strip() else "eng"
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    raw = bytes(pdf_bytes)
+    doc = pymupdf.open(stream=raw, filetype="pdf")
     try:
         targets = (
             [i for i in page_indices if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(doc)]
@@ -1782,7 +1787,7 @@ def ocr_pdf_tesseract(
                     render_mode=3,  # invisible searchable text layer
                 )
             processed += 1
-        return (doc.tobytes(deflate=True, garbage=3) if processed else pdf_bytes), processed
+        return (doc.tobytes(deflate=True, garbage=3) if processed else raw), processed
     finally:
         doc.close()
 
@@ -1893,7 +1898,9 @@ def export_measurements_csv(items: list) -> str:
 
 def audit_pdf_fonts(pdf_bytes: bytes) -> list[dict]:
     """Return deduplicated font usage records across all pages of a PDF."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         found: dict[tuple[str, str, str], dict] = {}
         for pno, page in enumerate(doc):
@@ -2014,7 +2021,9 @@ def extract_embedded_images(pdf_bytes: bytes, *, as_png: bool = False) -> list[t
 
 def list_links(pdf_bytes: bytes) -> list[dict]:
     """List external URI and internal GoTo links across all pages."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         items: list[dict] = []
         for pno, page in enumerate(doc):
@@ -2060,6 +2069,8 @@ def add_link(
     target_page_idx: int | None = None,
 ) -> bytes:
     """Add an external URI or internal GoTo link annotation to page_idx."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
     has_uri = uri is not None
     if has_uri and target_page_idx is not None:
         raise ValueError("Specify either 'uri' or 'target_page_idx', not both.")
@@ -2086,7 +2097,7 @@ def add_link(
     l_rect = pymupdf.Rect(coords[0], coords[1], coords[2], coords[3])
     if l_rect.width <= 0.0 or l_rect.height <= 0.0:
         raise ValueError("Link rect must have positive width and height.")
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         if isinstance(page_idx, bool) or not isinstance(page_idx, int) or not (0 <= page_idx < len(doc)):
             raise ValueError(f"Page index {page_idx!r} out of range.")
