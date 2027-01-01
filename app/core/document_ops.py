@@ -4711,3 +4711,40 @@ def export_pages_as_images_zip(
         return buf.getvalue(), len(targets)
     finally:
         doc.close()
+
+
+
+def get_page_word_counts(pdf_bytes: bytes) -> dict:
+    """Return per-page word, character, and non-empty line counts plus document totals."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
+    try:
+        rows: list[dict] = []
+        tot_w = tot_c = tot_l = 0
+        for idx, page in enumerate(doc):
+            txt = _extract_page_clean_text(page)
+            w = len(re.findall(r"\S+", txt))
+            c = len(txt.strip())
+            ln = sum(1 for line in txt.splitlines() if line.strip())
+            tot_w += w
+            tot_c += c
+            tot_l += ln
+            rows.append(
+                {
+                    "page": idx + 1,
+                    "label": str(page.get_label() or str(idx + 1)),
+                    "words": w,
+                    "chars": c,
+                    "lines": ln,
+                }
+            )
+        return {
+            "page_count": len(rows),
+            "total_words": tot_w,
+            "total_chars": tot_c,
+            "total_lines": tot_l,
+            "pages": rows,
+        }
+    finally:
+        doc.close()

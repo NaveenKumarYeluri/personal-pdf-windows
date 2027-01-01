@@ -5353,3 +5353,28 @@ def test_export_pages_as_images_zip_png_and_jpeg():
         export_pages_as_images_zip(raw, dpi=10)
     with pytest.raises(ValueError):
         export_pages_as_images_zip(raw, fmt="webp")
+
+
+
+def test_get_page_word_counts_totals_and_per_page():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import get_page_word_counts
+
+    d = pymupdf.open()
+    p1 = d.new_page()
+    p1.insert_text((30, 50), "One two three")
+    p2 = d.new_page()
+    p2.insert_text((30, 50), "Four five")
+    raw = d.tobytes()
+    d.close()
+
+    rep = get_page_word_counts(raw)
+    assert rep["page_count"] == 2
+    assert rep["total_words"] == 5
+    assert rep["pages"][0]["words"] == 3 and rep["pages"][1]["words"] == 2
+
+    with pytest.raises(ValueError):
+        get_page_word_counts(b"")
+    with pytest.raises(ValueError):
+        get_page_word_counts("bad")  # type: ignore[arg-type]
