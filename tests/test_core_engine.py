@@ -4907,3 +4907,27 @@ def test_redact_bates_preflight_extract_duplicate_guards_bug_173_to_177():
     assert removed_b is False and isinstance(out_b, bytes)
     out_d = duplicate_pdf_pages(buf, [])
     assert isinstance(out_d, bytes)
+
+
+
+def test_insert_zip_label_rules_md_strip_meta_guards_bug_178_to_182():
+    import pytest
+    from app.core.document_ops import (
+        export_images_zip,
+        export_text_markdown,
+        get_page_label_rules,
+        insert_blank_pages,
+        strip_pdf_metadata,
+    )
+
+    for bad in (b"", "not-bytes"):
+        with pytest.raises(ValueError):
+            insert_blank_pages(bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            export_images_zip(bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            get_page_label_rules(bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            export_text_markdown(bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            strip_pdf_metadata(bad)  # type: ignore[arg-type]

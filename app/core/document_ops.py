@@ -2841,11 +2841,14 @@ def duplicate_pdf_pages(pdf_bytes: bytes, page_indices: list[int], *, copies: in
 
 def insert_blank_pages(pdf_bytes: bytes, position: int = 0, *, count: int = 1) -> bytes:
     """Insert `count` blank pages at 0-based `position` matching neighbor page size."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
     if isinstance(position, bool) or not isinstance(position, int) or position < 0:
         raise ValueError("position must be a non-negative integer.")
     if isinstance(count, bool) or not isinstance(count, int) or count < 1 or count > 50:
         raise ValueError("count must be an integer between 1 and 50.")
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    raw = bytes(pdf_bytes)
+    doc = pymupdf.open(stream=raw, filetype="pdf")
     try:
         total = len(doc)
     finally:
@@ -2854,7 +2857,7 @@ def insert_blank_pages(pdf_bytes: bytes, position: int = 0, *, count: int = 1) -
     ops = [PageOp(original_index=i) for i in range(pos)]
     ops.extend(PageOp(original_index=None) for _ in range(count))
     ops.extend(PageOp(original_index=i) for i in range(pos, total))
-    return organize_pages(pdf_bytes, ops)
+    return organize_pages(raw, ops)
 
 
 def export_images_zip(pdf_bytes: bytes, *, as_png: bool = False) -> tuple[bytes, int]:
@@ -2862,7 +2865,9 @@ def export_images_zip(pdf_bytes: bytes, *, as_png: bool = False) -> tuple[bytes,
     import io
     import zipfile
 
-    images = extract_embedded_images(pdf_bytes, as_png=as_png)
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    images = extract_embedded_images(bytes(pdf_bytes), as_png=as_png)
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for fname, data in images:
@@ -2872,7 +2877,9 @@ def export_images_zip(pdf_bytes: bytes, *, as_png: bool = False) -> tuple[bytes,
 
 def get_page_label_rules(pdf_bytes: bytes) -> list[dict]:
     """Return raw /PageLabels rule dicts sorted by startpage."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         raw = doc.get_page_labels() or []
         rules: list[dict] = []
@@ -2904,7 +2911,9 @@ def get_page_label_rules(pdf_bytes: bytes) -> list[dict]:
 
 def export_text_markdown(pdf_bytes: bytes) -> str:
     """Export healed document text grouped into '## Page <label>' Markdown sections."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         sections: list[str] = []
         for idx, page in enumerate(doc):
@@ -2958,7 +2967,9 @@ def add_page_margins(
 
 def strip_pdf_metadata(pdf_bytes: bytes) -> bytes:
     """Clear classic Info dictionary fields and XML/XMP metadata stream with GC rewrite."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         doc.set_metadata({})
         try:
