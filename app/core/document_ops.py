@@ -4420,3 +4420,34 @@ def crop_pages_by_percent(
         return doc.tobytes(deflate=True, garbage=3)
     finally:
         doc.close()
+
+
+
+def export_toc_csv(pdf_bytes: bytes) -> str:
+    """Serialize document outline/bookmarks entries (level, title, page) into RFC-4180 CSV text."""
+    import csv
+    import io
+
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
+    try:
+        toc = doc.get_toc(simple=True) or []
+    finally:
+        doc.close()
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["level", "title", "page"])
+    for item in toc:
+        if not isinstance(item, (list, tuple)) or len(item) < 3:
+            continue
+        if isinstance(item[0], bool) or isinstance(item[2], bool):
+            continue
+        try:
+            lvl = max(1, int(item[0]))
+            pg = max(1, int(item[2]))
+        except (TypeError, ValueError):
+            continue
+        title = re.sub(r"\s+", " ", str(item[1] or "")).strip()
+        writer.writerow([lvl, title, pg])
+    return buf.getvalue()

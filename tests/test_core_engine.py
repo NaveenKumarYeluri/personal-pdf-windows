@@ -4993,3 +4993,28 @@ def test_crop_pages_by_percent_mixed_sizes():
         crop_pages_by_percent(raw, left_pct=45.0)
     with pytest.raises(ValueError):
         crop_pages_by_percent(raw, top_pct=True)  # type: ignore[arg-type]
+
+
+
+def test_export_toc_csv_escapes_and_formats_rows():
+    import csv
+    import io
+    import pymupdf
+    import pytest
+    from app.core.document_ops import export_toc_csv
+
+    d = pymupdf.open()
+    d.new_page()
+    d.new_page()
+    d.set_toc([[1, 'Intro, "Overview"', 1], [2, "Details\nLine", 2]])
+    raw = d.tobytes()
+    d.close()
+
+    csv_txt = export_toc_csv(raw)
+    rows = list(csv.reader(io.StringIO(csv_txt)))
+    assert rows == [["level", "title", "page"], ["1", 'Intro, "Overview"', "1"], ["2", "Details Line", "2"]]
+
+    with pytest.raises(ValueError):
+        export_toc_csv(b"")
+    with pytest.raises(ValueError):
+        export_toc_csv("bad")  # type: ignore[arg-type]
