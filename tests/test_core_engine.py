@@ -4683,3 +4683,33 @@ def test_extract_page_text_bounds_and_content():
         extract_page_text(raw, 3)
     with pytest.raises(ValueError):
         extract_page_text(raw, True)  # type: ignore[arg-type]
+
+
+
+def test_count_matches_per_page_literal_and_regex():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import count_matches_per_page
+
+    d = pymupdf.open()
+    p1 = d.new_page()
+    p1.insert_text((30, 50), "Invoice 101 and invoice 102")
+    p2 = d.new_page()
+    p2.insert_text((30, 50), "No match here")
+    p3 = d.new_page()
+    p3.insert_text((30, 50), "INVOICE 103")
+    raw = d.tobytes()
+    d.close()
+
+    res = count_matches_per_page(raw, "invoice")
+    assert res["total"] == 3 and res["pages"] == [{"page": 1, "count": 2}, {"page": 3, "count": 1}]
+
+    res_cs = count_matches_per_page(raw, r"Invoice\s+\d+", is_regex=True, case_sensitive=True)
+    assert res_cs["total"] == 1 and res_cs["pages"] == [{"page": 1, "count": 1}]
+
+    with pytest.raises(ValueError):
+        count_matches_per_page(b"", "x")
+    with pytest.raises(ValueError):
+        count_matches_per_page(raw, "")
+    with pytest.raises(ValueError):
+        count_matches_per_page(raw, "[bad", is_regex=True)

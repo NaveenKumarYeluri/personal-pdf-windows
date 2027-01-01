@@ -4215,3 +4215,35 @@ def extract_page_text(pdf_bytes: bytes, page_number: int) -> str:
         return _extract_page_clean_text(doc[page_number - 1])
     finally:
         doc.close()
+
+
+
+def count_matches_per_page(
+    pdf_bytes: bytes,
+    pattern: str,
+    *,
+    is_regex: bool = False,
+    case_sensitive: bool = False,
+) -> dict:
+    """Return per-page match counts ({page, count}) and total match count for a text or regex query."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    if not isinstance(pattern, str) or not pattern:
+        raise ValueError("Search pattern cannot be empty.")
+    flags = 0 if case_sensitive else re.IGNORECASE
+    try:
+        compiled = re.compile(pattern if is_regex else re.escape(pattern), flags)
+    except re.error as exc:
+        raise ValueError(f"Invalid search regex: {exc}") from exc
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
+    try:
+        pages: list[dict] = []
+        total = 0
+        for idx, page in enumerate(doc):
+            cnt = len(compiled.findall(_extract_page_clean_text(page)))
+            if cnt:
+                pages.append({"page": idx + 1, "count": cnt})
+                total += cnt
+        return {"pattern": pattern, "total": total, "pages": pages}
+    finally:
+        doc.close()
