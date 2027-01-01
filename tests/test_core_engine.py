@@ -5400,3 +5400,31 @@ def test_export_metadata_markdown_escapes_pipes_and_renders_table():
         export_metadata_markdown(b"")
     with pytest.raises(ValueError):
         export_metadata_markdown("bad")  # type: ignore[arg-type]
+
+
+
+def test_find_scanned_or_blank_pages_partitions_cleanly():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import find_scanned_or_blank_pages
+
+    d = pymupdf.open()
+    p1 = d.new_page(width=200, height=200)
+    p1.insert_text((20, 40), "Real text")
+    p2 = d.new_page(width=200, height=200)
+    pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 40), False)
+    pix.set_rect(pix.irect, (80, 120, 160))
+    p2.insert_image(pymupdf.Rect(20, 20, 120, 120), stream=pix.tobytes("png"))
+    d.new_page(width=200, height=200)
+    raw = d.tobytes()
+    d.close()
+
+    rep = find_scanned_or_blank_pages(raw)
+    assert rep["image_only"] == [2]
+    assert rep["blank"] == [3]
+    assert rep["total_textless"] == 2
+
+    with pytest.raises(ValueError):
+        find_scanned_or_blank_pages(b"")
+    with pytest.raises(ValueError):
+        find_scanned_or_blank_pages("bad")  # type: ignore[arg-type]

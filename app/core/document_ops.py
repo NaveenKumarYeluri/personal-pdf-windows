@@ -4764,3 +4764,18 @@ def export_metadata_markdown(pdf_bytes: bytes) -> str:
         v = re.sub(r"\s+", " ", str(p["value"])).replace("|", "\\|").strip()
         lines.append(f"| {k} | {v} |")
     return "\n".join(lines) + "\n"
+
+
+
+def find_scanned_or_blank_pages(pdf_bytes: bytes) -> dict:
+    """Partition textless pages into 1-based 'image_only' and 'blank' page number lists."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    raw = bytes(pdf_bytes)
+    img_only = [i + 1 for i in detect_image_only_pages(raw)]
+    blanks = [i + 1 for i in detect_blank_pages(raw) if (i + 1) not in img_only]
+    return {
+        "image_only": img_only,
+        "blank": blanks,
+        "total_textless": len(img_only) + len(blanks),
+    }
