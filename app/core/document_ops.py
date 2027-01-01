@@ -4624,3 +4624,49 @@ def create_template_pdf(
         return doc.tobytes(deflate=True, garbage=3)
     finally:
         doc.close()
+
+
+
+def search_text_snippets(
+    pdf_bytes: bytes,
+    pattern: str,
+    *,
+    is_regex: bool = False,
+    case_sensitive: bool = False,
+    context_chars: int = 40,
+    max_hits: int = 100,
+) -> list[dict]:
+    """Return [{page, match, context}] snippet records with surrounding context characters."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    if not isinstance(pattern, str) or not pattern:
+        raise ValueError("Search pattern cannot be empty.")
+    ctx = 40 if isinstance(context_chars, bool) or not isinstance(context_chars, int) else max(0, min(200, context_chars))
+    cap = 100 if isinstance(max_hits, bool) or not isinstance(max_hits, int) else max(1, min(1000, max_hits))
+    flags = 0 if case_sensitive else re.IGNORECASE
+    try:
+        compiled = re.compile(pattern if is_regex else re.escape(pattern), flags)
+    except re.error as exc:
+        raise ValueError(f"Invalid search regex: {exc}") from exc
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
+    try:
+        hits: list[dict] = []
+        for idx, page in enumerate(doc):
+            text = re.sub(r"\s+", " ", _extract_page_clean_text(page)).strip()
+            for m in compiled.finditer(text):
+                s0 = max(0, m.start() - ctx)
+                s1 = min(len(text), m.end() + ctx)
+                prefix = "…" if s0 > 0 else ""
+                suffix = "…" if s1 < len(text) else ""
+                hits.append(
+                    {
+                        "page": idx + 1,
+                        "match": m.group(0),
+                        "context": f"{prefix}{text[s0:s1]}{suffix}",
+                    }
+                )
+                if len(hits) >= cap:
+                    return hits
+        return hits
+    finally:
+        doc.close()

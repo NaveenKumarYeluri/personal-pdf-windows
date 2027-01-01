@@ -5293,3 +5293,31 @@ def test_create_template_pdf_kinds_and_validation():
         create_template_pdf(preset="B5")
     with pytest.raises(ValueError):
         create_template_pdf(spacing=2.0)
+
+
+
+def test_search_text_snippets_context_and_regex():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import search_text_snippets
+
+    d = pymupdf.open()
+    pg = d.new_page()
+    pg.insert_text((30, 50), "Prefix text around target_token-42 and suffix text right after it.")
+    raw = d.tobytes()
+    d.close()
+
+    hits = search_text_snippets(raw, "target_token-42", context_chars=12)
+    assert len(hits) == 1
+    assert hits[0]["page"] == 1 and hits[0]["match"] == "target_token-42"
+    assert "around target_token-42 and" in hits[0]["context"]
+
+    rhits = search_text_snippets(raw, r"target_token-\d+", is_regex=True)
+    assert len(rhits) == 1
+
+    with pytest.raises(ValueError):
+        search_text_snippets(b"", "x")
+    with pytest.raises(ValueError):
+        search_text_snippets(raw, "")
+    with pytest.raises(ValueError):
+        search_text_snippets(raw, "[bad", is_regex=True)
