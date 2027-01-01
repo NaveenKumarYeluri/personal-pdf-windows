@@ -5261,3 +5261,35 @@ def test_remove_link_annots_toc_guards_bug_188_to_192():
         pymupdf.open = orig_open  # type: ignore[assignment]
     assert entries == [{"level": 1, "title": "Valid", "page": 1}]
     assert "SkipBool" not in md and "SkipPgBool" not in md and "Valid" in md
+
+
+
+def test_create_template_pdf_kinds_and_validation():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import PAGE_SIZE_PRESETS, create_template_pdf
+
+    for kind in ("blank", "lined", "grid"):
+        raw = create_template_pdf(kind=kind, pages=2, preset="Letter", spacing=24.0)
+        d = pymupdf.open(stream=raw, filetype="pdf")
+        try:
+            assert len(d) == 2
+            pw, ph = PAGE_SIZE_PRESETS["Letter"]
+            assert abs(d[0].rect.width - pw) < 1.0 and abs(d[0].rect.height - ph) < 1.0
+            if kind == "blank":
+                assert len(d[0].get_drawings()) == 0
+            else:
+                assert len(d[0].get_drawings()) > 0
+        finally:
+            d.close()
+
+    with pytest.raises(ValueError):
+        create_template_pdf(kind="dots")
+    with pytest.raises(ValueError):
+        create_template_pdf(pages=0)
+    with pytest.raises(ValueError):
+        create_template_pdf(pages=True)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        create_template_pdf(preset="B5")
+    with pytest.raises(ValueError):
+        create_template_pdf(spacing=2.0)

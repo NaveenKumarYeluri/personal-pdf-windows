@@ -4582,3 +4582,45 @@ def audit_page_labels(pdf_bytes: bytes) -> dict:
         "duplicates": duplicates,
         "healthy": len(duplicates) == 0,
     }
+
+
+
+def create_template_pdf(
+    *,
+    kind: str = "blank",
+    pages: int = 1,
+    preset: str = "A4",
+    spacing: float = 24.0,
+) -> bytes:
+    """Generate a multi-page blank, lined/ruled, or grid template PDF for a standard page size preset."""
+    kind_key = kind.strip().lower() if isinstance(kind, str) else ""
+    if kind_key not in ("blank", "lined", "grid"):
+        raise ValueError(f"Unsupported template kind: {kind!r}. Use 'blank', 'lined', or 'grid'.")
+    if isinstance(pages, bool) or not isinstance(pages, int) or pages < 1 or pages > 100:
+        raise ValueError("pages must be an integer between 1 and 100.")
+    if not isinstance(preset, str) or preset not in PAGE_SIZE_PRESETS:
+        raise ValueError(f"Unsupported page size preset: {preset!r}. Use {', '.join(PAGE_SIZE_PRESETS.keys())}.")
+    if isinstance(spacing, bool) or not isinstance(spacing, (int, float)) or not math.isfinite(float(spacing)):
+        raise ValueError("spacing must be a finite number between 8 and 144.")
+    step = float(spacing)
+    if step < 8.0 or step > 144.0:
+        raise ValueError("spacing must be between 8 and 144 pt.")
+    pw, ph = PAGE_SIZE_PRESETS[preset]
+    doc = pymupdf.open()
+    try:
+        line_color = (0.82, 0.86, 0.92)
+        for _ in range(pages):
+            pg = doc.new_page(width=pw, height=ph)
+            if kind_key in ("lined", "grid"):
+                y = step
+                while y < ph - step / 2.0:
+                    pg.draw_line(pymupdf.Point(step, y), pymupdf.Point(pw - step, y), color=line_color, width=0.5)
+                    y += step
+            if kind_key == "grid":
+                x = step
+                while x < pw - step / 2.0:
+                    pg.draw_line(pymupdf.Point(x, step), pymupdf.Point(x, ph - step), color=line_color, width=0.5)
+                    x += step
+        return doc.tobytes(deflate=True, garbage=3)
+    finally:
+        doc.close()
