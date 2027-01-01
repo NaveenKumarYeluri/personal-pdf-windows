@@ -5066,3 +5066,29 @@ def test_audit_page_sizes_bytes_identifies_heaviest_page():
         audit_page_sizes_bytes(b"")
     with pytest.raises(ValueError):
         audit_page_sizes_bytes("bad")  # type: ignore[arg-type]
+
+
+
+def test_export_text_blocks_json_structure_and_bbox():
+    import json
+    import pymupdf
+    import pytest
+    from app.core.document_ops import export_text_blocks_json
+
+    d = pymupdf.open()
+    pg = d.new_page(width=400, height=400)
+    pg.insert_text((50, 80), "Block alpha")
+    raw = d.tobytes()
+    d.close()
+
+    data = json.loads(export_text_blocks_json(raw))
+    assert data["page_count"] == 1
+    blocks = data["pages"][0]["blocks"]
+    assert len(blocks) >= 1
+    assert "Block alpha" in blocks[0]["text"]
+    assert len(blocks[0]["bbox"]) == 4
+
+    with pytest.raises(ValueError):
+        export_text_blocks_json(b"")
+    with pytest.raises(ValueError):
+        export_text_blocks_json("bad")  # type: ignore[arg-type]

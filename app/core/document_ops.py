@@ -4507,3 +4507,31 @@ def audit_page_sizes_bytes(pdf_bytes: bytes) -> dict:
         }
     finally:
         doc.close()
+
+
+
+def export_text_blocks_json(pdf_bytes: bytes) -> str:
+    """Export per-page text blocks with healed text and bounding boxes as JSON."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
+    try:
+        pages_out: list[dict] = []
+        for idx, page in enumerate(doc):
+            blocks_out: list[dict] = []
+            for blk in page.get_text("blocks") or []:
+                if len(blk) < 7 or int(blk[6]) != 0:
+                    continue
+                txt = heal_pdf_text(str(blk[4] or "")).strip()
+                if not txt:
+                    continue
+                blocks_out.append(
+                    {
+                        "bbox": [round(float(v), 2) for v in blk[:4]],
+                        "text": txt,
+                    }
+                )
+            pages_out.append({"page": idx + 1, "blocks": blocks_out})
+        return json.dumps({"page_count": len(pages_out), "pages": pages_out}, indent=2, ensure_ascii=False)
+    finally:
+        doc.close()
