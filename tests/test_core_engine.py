@@ -5018,3 +5018,26 @@ def test_export_toc_csv_escapes_and_formats_rows():
         export_toc_csv(b"")
     with pytest.raises(ValueError):
         export_toc_csv("bad")  # type: ignore[arg-type]
+
+
+
+def test_get_pdf_info_pairs_sorted_and_non_empty():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import get_pdf_info_pairs, update_metadata
+
+    d = pymupdf.open()
+    d.new_page()
+    raw = update_metadata(d.tobytes(), {"title": "Spec Doc", "author": "Grace", "subject": ""})
+    d.close()
+
+    pairs = get_pdf_info_pairs(raw)
+    keys = [p["key"] for p in pairs]
+    assert "title" in keys and "author" in keys
+    assert "subject" not in keys
+    assert keys == sorted(keys, key=str.lower)
+
+    with pytest.raises(ValueError):
+        get_pdf_info_pairs(b"")
+    with pytest.raises(ValueError):
+        get_pdf_info_pairs("bad")  # type: ignore[arg-type]

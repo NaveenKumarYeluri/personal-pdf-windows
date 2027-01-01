@@ -4451,3 +4451,23 @@ def export_toc_csv(pdf_bytes: bytes) -> str:
         title = re.sub(r"\s+", " ", str(item[1] or "")).strip()
         writer.writerow([lvl, title, pg])
     return buf.getvalue()
+
+
+
+def get_pdf_info_pairs(pdf_bytes: bytes) -> list[dict]:
+    """Return sorted non-empty classic PDF Info dictionary {key, value} pairs."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
+    try:
+        meta = doc.metadata or {}
+    finally:
+        doc.close()
+    pairs: list[dict] = []
+    for k, v in sorted(meta.items(), key=lambda kv: str(kv[0]).lower()):
+        if v is None:
+            continue
+        val = str(v).strip()
+        if val:
+            pairs.append({"key": str(k), "value": val})
+    return pairs
