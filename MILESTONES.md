@@ -374,23 +374,23 @@ Do **not** re-implement these PdfCraft capabilities; they already exist in Perso
 
 ## M20 — Odd/Even Split, Percent Crop, TOC CSV, Heavy Page Audit & `MS-150`
 
-- [ ] **MS-141** **Split PDF Odd / Even (`split_pdf_odd_even`)** — `app/core/document_ops.py`
+- [x] **MS-141** **Split PDF Odd / Even (`split_pdf_odd_even`)** (`6e8bbd4`) — `app/core/document_ops.py`
   Partition a PDF into odd-numbered and even-numbered page PDFs cleanly.
-- [ ] **MS-142** **Crop Pages by Percent (`crop_pages_by_percent`)** — `app/core/document_ops.py`
+- [x] **MS-142** **Crop Pages by Percent (`crop_pages_by_percent`)** (`350863d`) — `app/core/document_ops.py`
   Crop margins by percentage (`0..40%`) of each page's dimensions (mixed-size safe).
-- [ ] **MS-143** **Export Bookmarks as CSV (`export_toc_csv`)** — `app/core/document_ops.py`
+- [x] **MS-143** **Export Bookmarks as CSV (`export_toc_csv`)** (`a60a890`) — `app/core/document_ops.py`
   Serialize document outline entries (`level, title, page`) into RFC-4180 CSV text.
-- [ ] **MS-144** **Read Normalized Info Pairs (`get_pdf_info_pairs`)** — `app/core/document_ops.py`
+- [x] **MS-144** **Read Normalized Info Pairs (`get_pdf_info_pairs`)** (`df55a77`) — `app/core/document_ops.py`
   Return sorted non-empty classic Info dictionary `{key, value}` pairs.
-- [ ] **MS-145** **Audit Page Stream Sizes (`audit_page_sizes_bytes`)** — `app/core/document_ops.py`
+- [x] **MS-145** **Audit Page Stream Sizes (`audit_page_sizes_bytes`)** (`c5bfe17`) — `app/core/document_ops.py`
   Report per-page uncompressed content stream bytes and image counts to spot heavy pages.
-- [ ] **MS-146** **Export Text Blocks as JSON (`export_text_blocks_json`)** — `app/core/document_ops.py`
+- [x] **MS-146** **Export Text Blocks as JSON (`export_text_blocks_json`)** (`e4145a0`) — `app/core/document_ops.py`
   Export page-by-page line/block text with bounding boxes as structured JSON.
-- [ ] **MS-147** **Audit Page Labels (`audit_page_labels`)** — `app/core/document_ops.py`
+- [x] **MS-147** **Audit Page Labels (`audit_page_labels`)** (`46aefec`) — `app/core/document_ops.py`
   Detect duplicate logical page labels and summarize raw rules vs resolved labels.
-- [ ] **MS-148** **Odd/Even Split, Bookmarks CSV & Heavy Pages UI Actions** — `app/ui/main_window.py`
+- [x] **MS-148** **Odd/Even Split, Bookmarks CSV & Heavy Pages UI Actions** (`bfead6c`) — `app/ui/main_window.py`
   Wire `Split Odd / Even PDFs...`, `Export Bookmarks (CSV)...`, and `Audit Page Sizes (Bytes)` into Command Palette.
-- [ ] **MS-149** **Crop by Percent & Audit Page Labels UI Actions** — `app/ui/main_window.py`
+- [x] **MS-149** **Crop by Percent & Audit Page Labels UI Actions** (`536a1bd`) — `app/ui/main_window.py`
   Wire `Crop Pages by Percent...` and `Audit Page Labels` into Command Palette.
-- [ ] **MS-150** **Expand CLI & Automation Registry (`split-odd-even`, `crop-percent`, `toc-csv`, `page-bytes`, `blocks-json`, `audit-labels`)** — `app/core/automation.py`, `app/cli.py`
+- [x] **MS-150** **Expand CLI & Automation Registry (`split-odd-even`, `crop-percent`, `toc-csv`, `page-bytes`, `blocks-json`, `audit-labels`)** (`e550b62`) — `app/core/automation.py`, `app/cli.py`
   Expose M20 operations in headless CLI (`--json`) and the shared MCP tool table (`MS-001`–`MS-150`).

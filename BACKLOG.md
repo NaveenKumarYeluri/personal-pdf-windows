@@ -10,12 +10,14 @@ None currently queued.
 
 ## Planned Features
 
-> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-140`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
+> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-150`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
 
-All tracked milestones `MS-001`..`MS-140` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
+All tracked milestones `MS-001`..`MS-150` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
 
 ## Fixed Bugs (Recent Commits)
 
+- `43ab1ac` — `fix(doc-ops): validate non-empty bytes in insert/zip/labels/md/strip-meta [BUG-178..182]`
+- `8528530` — `fix(doc-ops): guard bytes, bad regex, immutable returns [BUG-173..177]`
 - `a2e0d4a` — `fix(doc-ops): validate bytes and immutable return in stats/stamp/burst/reverse/flatten [BUG-168..172]`
 - `e44f7cc` — `fix(pages): validate non-empty bytes in labels, interleave, blank ops [BUG-163..167]`
 - `a1dd073` — `fix(doc-ops): validate bytes and return immutable bytes on no-ops [BUG-158..162]`
@@ -153,6 +155,16 @@ All tracked milestones `MS-001`..`MS-140` are complete (including `FEAT-040` and
 
 ## Added Features (Recent Commits)
 
+- `e550b62` — `feat(cli+automation): add split-odd-even, crop-percent, toc-csv, page-bytes, blocks-json, audit-labels [MS-150]`
+- `536a1bd` — `feat(ui): add crop pages by percent and audit page labels actions [MS-149]`
+- `bfead6c` — `feat(ui): add odd/even split, bookmarks CSV, and page sizes actions [MS-148]`
+- `46aefec` — `feat(labels): add audit_page_labels duplicate label checker [MS-147]`
+- `e4145a0` — `feat(export): add export_text_blocks_json layout block exporter [MS-146]`
+- `c5bfe17` — `feat(audit): add audit_page_sizes_bytes stream weight report [MS-145]`
+- `df55a77` — `feat(metadata): add get_pdf_info_pairs sorted inspector [MS-144]`
+- `a60a890` — `feat(toc): add export_toc_csv bookmark CSV exporter [MS-143]`
+- `350863d` — `feat(pages): add crop_pages_by_percent mixed-size cropper [MS-142]`
+- `6e8bbd4` — `feat(split): add split_pdf_odd_even parity splitter [MS-141]`
 - `7b4fb68` — `feat(cli+automation): add links-html, find-dups, remove-dups, page-text, count-matches, summary-md [MS-140]`
 - `7b12d04` — `feat(ui): add export links HTML and count pattern matches actions [MS-139]`
 - `0d5e618` — `feat(ui): add duplicate page detection/removal and summary Markdown actions [MS-138]`
