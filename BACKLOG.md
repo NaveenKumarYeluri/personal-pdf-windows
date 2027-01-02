@@ -10,12 +10,14 @@ None currently queued.
 
 ## Planned Features
 
-> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-160`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
+> **Milestone rule:** All new `feat(...)` tasks are now pulled from [MILESTONES.md](MILESTONES.md) (`MS-001`..`MS-170`, imported as reference from [storytold/pdfcraft](https://github.com/storytold/pdfcraft)).
 
-All tracked milestones `MS-001`..`MS-160` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
+All tracked milestones `MS-001`..`MS-170` are complete (including `FEAT-040` and `FEAT-041`, resolved in `MS-040` `82ce495`).
 
 ## Fixed Bugs (Recent Commits)
 
+- `c920cb8` — `fix(doc-ops): guard bytes, bad regex, immutable returns [BUG-198..202]`
+- `dfcc34c` — `fix(doc-ops): validate bytes and immutable return in box/resize/impose/form IO [BUG-193..197]`
 - `bcdf944` — `fix(doc-ops): guard bytes and bool TOC items in link/annot/toc helpers [BUG-188..192]`
 - `12bf5a4` — `fix(doc-ops): validate bytes in ocr/fonts/links helpers [BUG-183..187]`
 - `43ab1ac` — `fix(doc-ops): validate non-empty bytes in insert/zip/labels/md/strip-meta [BUG-178..182]`
@@ -157,6 +159,16 @@ All tracked milestones `MS-001`..`MS-160` are complete (including `FEAT-040` and
 
 ## Added Features (Recent Commits)
 
+- `3b1bae7` — `feat(cli+automation): add shift-toc, forms-schema, lock-forms, head-tail, text-density, strip-js [MS-170]`
+- `3a1eff5` — `feat(ui): add extract head/tail pages and export form schema JSON actions [MS-169]`
+- `7e381fc` — `feat(ui): add lock forms, strip JS, and shift bookmarks actions [MS-168]`
+- `23cf3c7` — `feat(security): add strip_pdf_javascript action scrubber [MS-167]`
+- `e293490` — `feat(audit): add audit_text_density sparse page detector [MS-166]`
+- `2f4b447` — `feat(pages): add extract_head_tail_pages extractor [MS-165]`
+- `8690628` — `feat(forms): add lock_form_fields read-only locker [MS-164]`
+- `8006dcb` — `feat(forms): add export_form_fields_json schema exporter [MS-163]`
+- `8604fc0` — `feat(toc): add shift_outline_pages offset shifter [MS-162]`
+- `80e8e48` — `feat(toc): add reverse_outline_order group reverser [MS-161]`
 - `61df1f2` — `feat(cli+automation): add new-template, search-snippets, pages-zip, page-words, meta-md, reorder-pages [MS-160]`
 - `1d95d3a` — `feat(ui): add reorder pages and export metadata Markdown actions [MS-159]`
 - `92fa469` — `feat(ui): add new template PDF, search snippets, and pages ZIP actions [MS-158]`
