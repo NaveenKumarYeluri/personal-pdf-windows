@@ -418,3 +418,27 @@ Do **not** re-implement these PdfCraft capabilities; they already exist in Perso
   Wire `Reorder Pages by Sequence...` and `Export Metadata (Markdown)...` into Command Palette.
 - [x] **MS-160** **Expand CLI & Automation Registry (`new-template`, `search-snippets`, `pages-zip`, `page-words`, `meta-md`, `reorder-pages`)** (`61df1f2`) — `app/core/automation.py`, `app/cli.py`
   Expose M21 operations in headless CLI (`--json`) and the shared MCP tool table (`MS-001`–`MS-160`).
+
+
+## M22 — Outline Shifting, Form Locking/Schema, Head/Tail Extract, Text Density & JS Scrubber
+
+- [ ] **MS-161** **Reverse Top-Level Bookmarks (`reverse_outline_order`)** — `app/core/document_ops.py`
+  Reverse top-level outline groups while keeping nested children under their parent entries.
+- [ ] **MS-162** **Shift Bookmark Pages (`shift_outline_pages`)** — `app/core/document_ops.py`
+  Shift all outline target page numbers by a signed offset clamped to `[1, page_count]`.
+- [ ] **MS-163** **Export Form Schema JSON (`export_form_fields_json`)** — `app/core/document_ops.py`
+  Serialize full interactive widget metadata (type, required, read-only, choices, value, tooltip) as JSON.
+- [ ] **MS-164** **Lock All Form Fields (`lock_form_fields`)** — `app/core/document_ops.py`
+  Mark all form widgets read-only without flattening/baking values.
+- [ ] **MS-165** **Extract First / Last N Pages (`extract_head_tail_pages`)** — `app/core/document_ops.py`
+  Extract the first `n` (`head`) or last `n` (`tail`) pages into a new PDF.
+- [ ] **MS-166** **Audit Text Density (`audit_text_density`)** — `app/core/document_ops.py`
+  Report chars per page, average chars/page, and sparse pages below threshold.
+- [ ] **MS-167** **Strip PDF JavaScript (`strip_pdf_javascript`)** — `app/core/document_ops.py`
+  Remove `/JavaScript`, `/JS`, `/OpenAction`, and `/AA` keys cleanly and return removed count.
+- [ ] **MS-168** **Lock Forms, Strip JS & Shift Bookmarks UI Actions** — `app/ui/main_window.py`
+  Wire `Lock All Form Fields`, `Strip JavaScript Actions`, and `Shift Bookmark Pages...` into Command Palette.
+- [ ] **MS-169** **Head/Tail Extract & Form Schema UI Actions** — `app/ui/main_window.py`
+  Wire `Extract First / Last N Pages...` and `Export Form Schema (JSON)...` into Command Palette.
+- [ ] **MS-170** **Expand CLI & Automation Registry (`shift-toc`, `forms-schema`, `lock-forms`, `head-tail`, `text-density`, `strip-js`)** — `app/core/automation.py`, `app/cli.py`
+  Expose M22 operations in headless CLI (`--json`) and the shared MCP tool table (`MS-001`–`MS-170`).
