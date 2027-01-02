@@ -5560,3 +5560,41 @@ def test_page_box_resize_impose_form_io_guards_bug_193_to_197():
     buf = bytearray(d.tobytes())
     d.close()
     assert isinstance(impose_pages(buf, "none"), bytes)
+
+
+
+def test_forms_redact_sigs_unlock_guards_bug_198_to_202():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import (
+        get_form_field_details,
+        inspect_digital_signatures,
+        reset_form_fields,
+        search_and_redact_pdf,
+        unlock_pdf,
+    )
+
+    for bad in (b"", "not-bytes"):
+        with pytest.raises(ValueError):
+            get_form_field_details(bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            reset_form_fields(bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            search_and_redact_pdf(bad, "x")  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            inspect_digital_signatures(bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            unlock_pdf(bad)  # type: ignore[arg-type]
+
+    d = pymupdf.open()
+    d.new_page()
+    buf = bytearray(d.tobytes())
+    d.close()
+
+    with pytest.raises(ValueError):
+        search_and_redact_pdf(buf, "[unclosed", is_regex=True)
+
+    out_r, cnt_r = reset_form_fields(buf)
+    assert cnt_r == 0 and isinstance(out_r, bytes)
+    out_s, cnt_s = search_and_redact_pdf(buf, "missing_token_xyz")
+    assert cnt_s == 0 and isinstance(out_s, bytes)

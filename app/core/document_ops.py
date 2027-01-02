@@ -1225,7 +1225,9 @@ def import_form_data(pdf_bytes: bytes, data: bytes, fmt: str = "json") -> tuple[
 
 def get_form_field_details(pdf_bytes: bytes) -> list[dict]:
     """Return metadata dicts for all interactive form widgets across all pages."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         fields: list[dict] = []
         for pno, page in enumerate(doc):
@@ -1375,7 +1377,10 @@ def add_form_field(
 
 def reset_form_fields(pdf_bytes: bytes) -> tuple[bytes, int]:
     """Reset interactive PDF form fields to their /DV default value (or empty/unchecked)."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    raw = bytes(pdf_bytes)
+    doc = pymupdf.open(stream=raw, filetype="pdf")
     try:
         reset_count = 0
         for page in doc:
@@ -1394,7 +1399,7 @@ def reset_form_fields(pdf_bytes: bytes) -> tuple[bytes, int]:
                     target_val = "" if default_val is None else str(default_val)
                     doc.xref_set_key(w.xref, "V", _pdf_ascii_string_literal(target_val))
                 reset_count += 1
-        return (doc.tobytes(deflate=True, garbage=3) if reset_count else pdf_bytes), reset_count
+        return (doc.tobytes(deflate=True, garbage=3) if reset_count else raw), reset_count
     finally:
         doc.close()
 
@@ -1451,12 +1456,18 @@ def search_and_redact_pdf(
     strip_metadata: bool = True,
 ) -> tuple[bytes, int]:
     """Find all matching text/regex hits across all pages, redact permanently, and GC-rewrite."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
     if not isinstance(pattern, str) or not pattern:
         raise ValueError("Redaction search pattern cannot be empty.")
     flags = 0 if case_sensitive else re.IGNORECASE
-    compiled = re.compile(pattern if is_regex else re.escape(pattern), flags)
+    try:
+        compiled = re.compile(pattern if is_regex else re.escape(pattern), flags)
+    except re.error as exc:
+        raise ValueError(f"Invalid redaction regex: {exc}") from exc
 
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    raw = bytes(pdf_bytes)
+    doc = pymupdf.open(stream=raw, filetype="pdf")
     try:
         hits = 0
         for page in doc:
@@ -1503,15 +1514,18 @@ def search_and_redact_pdf(
                 doc.del_xml_metadata()
             except Exception:
                 pass
-        return (doc.tobytes(clean=True, garbage=4, deflate=True) if hits else pdf_bytes), hits
+        return (doc.tobytes(clean=True, garbage=4, deflate=True) if hits else raw), hits
     finally:
         doc.close()
 
 
 def inspect_digital_signatures(pdf_bytes: bytes) -> list[dict]:
     """Detect PDF /Sig widgets and report signer name, reason, date, and ByteRange coverage."""
-    file_len = len(pdf_bytes)
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    raw = bytes(pdf_bytes)
+    file_len = len(raw)
+    doc = pymupdf.open(stream=raw, filetype="pdf")
     try:
         sigs: list[dict] = []
         for pno, page in enumerate(doc):
@@ -1657,7 +1671,9 @@ def inspect_security(pdf_bytes: bytes, password: str | None = None) -> dict:
 
 def unlock_pdf(pdf_bytes: bytes, password: str = "") -> bytes:
     """Authenticate an encrypted PDF and return an unencrypted copy."""
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         if doc.needs_pass:
             if not isinstance(password, str):
