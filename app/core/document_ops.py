@@ -967,6 +967,8 @@ def set_page_box(
     page_indices: list[int] | None = None,
 ) -> bytes:
     """Update a named PDF page geometry box on selected pages."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
     if box_name not in _PAGE_BOX_NAMES:
         raise ValueError(f"Unsupported page box: {box_name!r}")
     if not isinstance(rect, (tuple, list)) or len(rect) != 4:
@@ -986,7 +988,7 @@ def set_page_box(
     if r.width < 10.0 or r.height < 10.0:
         raise ValueError("Page box dimensions must be at least 10×10 pt.")
     setter_name = f"set_{box_name.lower()}"
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         targets = (
             [i for i in page_indices if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(doc)]
@@ -1015,6 +1017,8 @@ def resize_pages(
     page_indices: list[int] | None = None,
 ) -> bytes:
     """Scale selected PDF pages to fit target_width × target_height (pt) preserving aspect ratio."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
     if isinstance(target_width, bool) or isinstance(target_height, bool):
         raise ValueError("Target page dimensions must be positive numbers.")
     try:
@@ -1023,7 +1027,7 @@ def resize_pages(
         raise ValueError("Target page dimensions must be finite and at least 36×36 pt.") from err
     if not (math.isfinite(tw) and math.isfinite(th) and tw >= 36.0 and th >= 36.0):
         raise ValueError("Target page dimensions must be finite and at least 36×36 pt.")
-    src = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    src = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     out = pymupdf.open()
     try:
         targets = (
@@ -1050,20 +1054,23 @@ def resize_pages(
 
 def impose_pages(pdf_bytes: bytes, mode: str = "none") -> bytes:
     """Arrange PDF pages into 2-up, 4-up, or folded booklet imposition sheets."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
     if not isinstance(mode, str):
         raise ValueError(f"Unsupported imposition mode: {mode!r}. Use 'none', '2up', '4up', or 'booklet'.")
+    raw = bytes(pdf_bytes)
     norm = mode.strip().lower()
     if norm in ("none", "1up", ""):
-        return pdf_bytes
+        return raw
     if norm not in ("2up", "4up", "booklet"):
         raise ValueError(f"Unsupported imposition mode: {mode!r}. Use 'none', '2up', '4up', or 'booklet'.")
 
-    src = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    src = pymupdf.open(stream=raw, filetype="pdf")
     out = pymupdf.open()
     try:
         n = len(src)
         if n == 0:
-            return pdf_bytes
+            return raw
         ref_w, ref_h = src[0].rect.width, src[0].rect.height
         if norm == "2up":
             sw, sh = ref_h, ref_w
@@ -1133,11 +1140,13 @@ def export_form_data(pdf_bytes: bytes, fmt: str = "json") -> bytes:
     """Export interactive PDF form field values as JSON, FDF, or XFDF bytes."""
     import xml.etree.ElementTree as ET
 
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
     fmt_val = (fmt or "").strip().lower() if isinstance(fmt, str) else ""
     if fmt_val not in ("json", "fdf", "xfdf"):
         raise ValueError(f"Unsupported form data format: {fmt!r}. Use 'json', 'fdf', or 'xfdf'.")
 
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         fields: dict[str, str] = {}
         for page in doc:
@@ -1168,6 +1177,8 @@ def import_form_data(pdf_bytes: bytes, data: bytes, fmt: str = "json") -> tuple[
     """Import JSON, FDF, or XFDF field values into matching PDF widgets; returns (bytes, updated_count)."""
     import xml.etree.ElementTree as ET
 
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
     fmt_val = (fmt or "").strip().lower() if isinstance(fmt, str) else ""
     if fmt_val not in ("json", "fdf", "xfdf"):
         raise ValueError(f"Unsupported form data format: {fmt!r}. Use 'json', 'fdf', or 'xfdf'.")
@@ -1197,7 +1208,7 @@ def import_form_data(pdf_bytes: bytes, data: bytes, fmt: str = "json") -> tuple[
             val = _unescape_pdf_str(m.group(2))
             values[key] = val
 
-    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
     try:
         updated = 0
         for page in doc:

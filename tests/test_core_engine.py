@@ -5529,3 +5529,34 @@ def test_m21_automation_and_cli_subcommands(tmp_path, capsys):
     ro_cli = tmp_path / "ro_cli.pdf"
     assert cli_main(["reorder-pages", str(src), "2, 1", str(ro_cli)]) == 0
     assert ro_cli.exists()
+
+
+
+def test_page_box_resize_impose_form_io_guards_bug_193_to_197():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import (
+        export_form_data,
+        import_form_data,
+        impose_pages,
+        resize_pages,
+        set_page_box,
+    )
+
+    for bad in (b"", "not-bytes"):
+        with pytest.raises(ValueError):
+            set_page_box(bad, "CropBox", (0, 0, 100, 100))  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            resize_pages(bad, 200, 200)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            impose_pages(bad, "2up")  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            export_form_data(bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            import_form_data(bad, b"{}")  # type: ignore[arg-type]
+
+    d = pymupdf.open()
+    d.new_page()
+    buf = bytearray(d.tobytes())
+    d.close()
+    assert isinstance(impose_pages(buf, "none"), bytes)
