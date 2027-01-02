@@ -4826,3 +4826,41 @@ def reorder_pages_by_list(pdf_bytes: bytes, sequence: str) -> bytes:
     if not order:
         raise ValueError("Page sequence must select at least one page.")
     return extract_pdf_pages(raw, order)
+
+
+
+def reverse_outline_order(pdf_bytes: bytes) -> tuple[bytes, int]:
+    """Reverse top-level outline/bookmark groups while preserving nested children under each parent."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    raw = bytes(pdf_bytes)
+    doc = pymupdf.open(stream=raw, filetype="pdf")
+    try:
+        toc = doc.get_toc(simple=True) or []
+        if not toc:
+            return raw, 0
+        groups: list[list[list]] = []
+        for item in toc:
+            if not isinstance(item, (list, tuple)) or len(item) < 3:
+                continue
+            if isinstance(item[0], bool) or isinstance(item[2], bool):
+                continue
+            try:
+                lvl = max(1, int(item[0]))
+                pg = max(1, int(item[2]))
+            except (TypeError, ValueError):
+                continue
+            entry = [lvl, str(item[1] or ""), pg]
+            if lvl == 1 or not groups:
+                groups.append([entry])
+            else:
+                groups[-1].append(entry)
+        if not groups:
+            return raw, 0
+        reordered: list[list] = []
+        for grp in reversed(groups):
+            reordered.extend(grp)
+        doc.set_toc(reordered)
+        return doc.tobytes(deflate=True, garbage=3), len(groups)
+    finally:
+        doc.close()

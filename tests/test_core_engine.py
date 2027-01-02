@@ -5598,3 +5598,29 @@ def test_forms_redact_sigs_unlock_guards_bug_198_to_202():
     assert cnt_r == 0 and isinstance(out_r, bytes)
     out_s, cnt_s = search_and_redact_pdf(buf, "missing_token_xyz")
     assert cnt_s == 0 and isinstance(out_s, bytes)
+
+
+
+def test_reverse_outline_order_keeps_children_under_parent():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import reverse_outline_order
+
+    d = pymupdf.open()
+    for _ in range(4):
+        d.new_page()
+    d.set_toc([[1, "Ch 1", 1], [2, "Sec 1.1", 2], [1, "Ch 2", 3], [2, "Sec 2.1", 4]])
+    raw = d.tobytes()
+    d.close()
+
+    out, grp_cnt = reverse_outline_order(raw)
+    assert grp_cnt == 2
+    chk = pymupdf.open(stream=out, filetype="pdf")
+    try:
+        toc = chk.get_toc(simple=True)
+        assert [t[1] for t in toc] == ["Ch 2", "Sec 2.1", "Ch 1", "Sec 1.1"]
+    finally:
+        chk.close()
+
+    with pytest.raises(ValueError):
+        reverse_outline_order(b"")
