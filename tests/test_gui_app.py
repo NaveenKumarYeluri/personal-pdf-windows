@@ -8764,3 +8764,34 @@ def test_main_window_lock_forms_strip_js_and_shift_outline(qtbot, monkeypatch):
         assert [t[2] for t in chk.get_toc(simple=True)] == [3, 4]
     finally:
         chk.close()
+
+
+
+def test_main_window_extract_head_tail_and_form_schema_json(qtbot, tmp_path, monkeypatch):
+    import json
+    import pymupdf
+    from app.core.document_ops import add_form_field
+    from app.ui.main_window import MainWindow, QFileDialog, QInputDialog
+
+    d = pymupdf.open()
+    for lbl in ("P1", "P2", "P3"):
+        pg = d.new_page()
+        pg.insert_text((30, 50), lbl)
+    raw = add_form_field(d.tobytes(), 0, "text", "email", (30, 80, 180, 105), value="a@b.com")
+    d.close()
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.open_pdf_bytes(raw, "forms_doc.pdf")
+
+    schema_out = tmp_path / "schema.json"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_kw: (str(schema_out), "JSON Files (*.json)"))
+    win.export_form_schema_json_action()
+    rows = json.loads(schema_out.read_text(encoding="utf-8"))
+    assert len(rows) == 1 and rows[0]["name"] == "email"
+
+    monkeypatch.setattr(QInputDialog, "getItem", lambda *_a, **_kw: ("tail", True))
+    monkeypatch.setattr(QInputDialog, "getInt", lambda *_a, **_kw: (2, True))
+    win.extract_head_tail_action()
+    tab = win.current_tab()
+    assert tab is not None and tab.engine.page_count == 2

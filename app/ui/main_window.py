@@ -3355,6 +3355,8 @@ class MainWindow(QMainWindow):
             ("Lock All Form Fields", "Forms", self.lock_form_fields_action),
             ("Strip JavaScript Actions", "Security", self.strip_javascript_action),
             ("Shift Bookmark Pages...", "Outline", self.shift_outline_pages_action),
+            ("Extract First / Last N Pages...", "Pages", self.extract_head_tail_action),
+            ("Export Form Schema (JSON)...", "Forms", self.export_form_schema_json_action),
             ("Run Local OCR (Tesseract)", "OCR", self.run_local_ocr),
             ("Calibrated Measurements...", "Tools", self.open_measurements_dialog),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
@@ -4448,6 +4450,49 @@ class MainWindow(QMainWindow):
             return
         self._replace_tab_document(tab, new_bytes)
         self.status_bar.showMessage(f"Shifted {shifted} bookmark(s) by {offset:+d}")
+
+    def extract_head_tail_action(self) -> None:
+        from app.core.document_ops import extract_head_tail_pages
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Extract Head / Tail", "Please open a PDF document first.")
+            return
+        mode, ok_m = QInputDialog.getItem(
+            self, "Extract First / Last N Pages", "Extract from:", ["head", "tail"], 0, False
+        )
+        if not ok_m or not mode:
+            return
+        count, ok_c = QInputDialog.getInt(
+            self, "Extract First / Last N Pages", "Number of pages:", 1, 1, max(1, tab.engine.page_count)
+        )
+        if not ok_c:
+            return
+        new_bytes = extract_head_tail_pages(tab.engine.build_final_pdf_bytes(), int(count), mode=mode)
+        stem = self._document_stem(tab.engine.name)
+        self.open_pdf_bytes(new_bytes, f"{stem}_{mode}_{count}.pdf")
+        self.status_bar.showMessage(f"Extracted {mode} {count} page(s) to new tab")
+
+    def export_form_schema_json_action(self) -> None:
+        from app.core.document_ops import export_form_fields_json
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Export Form Schema", "Please open a PDF document first.")
+            return
+        stem = self._document_stem(tab.engine.name)
+        out_path, _ = QFileDialog.getSaveFileName(
+            self, "Export Form Schema JSON", f"{stem}_form_schema.json", "JSON Files (*.json)"
+        )
+        if not out_path:
+            return
+        js_txt = export_form_fields_json(tab.engine.build_final_pdf_bytes())
+        try:
+            write_bytes_atomic(out_path, js_txt.encode("utf-8"))
+        except OSError as err:
+            QMessageBox.warning(self, "Export Form Schema", f"Could not save JSON:\n{err}")
+            return
+        self.status_bar.showMessage(f"Exported form schema JSON to {out_path}")
 
     def run_local_ocr(self) -> None:
         tab = self.current_tab()
