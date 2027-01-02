@@ -13,6 +13,7 @@ from app.core.document_ops import (
     audit_page_sizes_bytes,
     audit_pdf_fonts,
     audit_pdf_outline,
+    audit_text_density,
     auto_generate_toc,
     build_contact_sheet_pdf,
     burst_pdf_pages,
@@ -30,6 +31,7 @@ from app.core.document_ops import (
     detect_image_only_pages,
     diff_pdf_text,
     export_annotations_summary,
+    export_form_fields_json,
     export_form_summary_csv,
     export_full_audit_report,
     export_images_zip,
@@ -49,6 +51,7 @@ from app.core.document_ops import (
     export_toc_json,
     export_toc_markdown,
     extract_clean_text,
+    extract_head_tail_pages,
     extract_page_text,
     find_duplicate_pages,
     find_pages_matching,
@@ -64,6 +67,7 @@ from app.core.document_ops import (
     list_attachments,
     list_embedded_images,
     list_links,
+    lock_form_fields,
     normalize_outline_hierarchy,
     normalize_page_sizes,
     optimize_pdf,
@@ -76,10 +80,12 @@ from app.core.document_ops import (
     sanitize_pdf,
     search_and_redact_pdf,
     search_text_snippets,
+    shift_outline_pages,
     split_pdf_into_n_parts,
     split_pdf_odd_even,
     stamp_pages_text,
     strip_pdf_annotations,
+    strip_pdf_javascript,
     strip_pdf_links,
     strip_pdf_metadata,
     strip_pdf_outline,
@@ -657,6 +663,45 @@ def _tool_reorder_pages(args: dict) -> dict:
     out = reorder_pages_by_list(_read_pdf(str(args["pdf"])), str(args["sequence"]))
     write_bytes_atomic(str(args["out_pdf"]), out)
     return {"out_pdf": str(args["out_pdf"]), "bytes": len(out)}
+
+
+def _tool_shift_toc(args: dict) -> dict:
+    offset = _require_int_arg(args, "offset", 0)
+    out, shifted = shift_outline_pages(_read_pdf(str(args["pdf"])), offset)
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "shifted": shifted}
+
+
+def _tool_forms_schema(args: dict) -> dict:
+    import json
+
+    rows = json.loads(export_form_fields_json(_read_pdf(str(args["pdf"]))))
+    return {"count": len(rows), "fields": rows}
+
+
+def _tool_lock_forms(args: dict) -> dict:
+    out, locked = lock_form_fields(_read_pdf(str(args["pdf"])))
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "locked": locked}
+
+
+def _tool_head_tail(args: dict) -> dict:
+    count = _require_int_arg(args, "count", 1)
+    mode = str(args.get("mode") or "head")
+    out = extract_head_tail_pages(_read_pdf(str(args["pdf"])), count, mode=mode)
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "mode": mode, "count": count, "bytes": len(out)}
+
+
+def _tool_text_density(args: dict) -> dict:
+    thr = _require_int_arg(args, "threshold", 50)
+    return audit_text_density(_read_pdf(str(args["pdf"])), low_char_threshold=thr)
+
+
+def _tool_strip_js(args: dict) -> dict:
+    out, removed = strip_pdf_javascript(_read_pdf(str(args["pdf"])))
+    write_bytes_atomic(str(args["out_pdf"]), out)
+    return {"out_pdf": str(args["out_pdf"]), "removed": removed}
 
 
 TOOL_REGISTRY: dict[str, ToolSpec] = {
@@ -1545,6 +1590,75 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
                 "required": ["pdf", "sequence", "out_pdf"],
             },
             handler=_tool_reorder_pages,
+        ),
+        ToolSpec(
+            name="pdf_shift_toc",
+            description="Shift all bookmark/outline page numbers by a signed offset clamped to bounds.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "pdf": {"type": "string"},
+                    "offset": {"type": "integer"},
+                    "out_pdf": {"type": "string"},
+                },
+                "required": ["pdf", "offset", "out_pdf"],
+            },
+            handler=_tool_shift_toc,
+        ),
+        ToolSpec(
+            name="pdf_forms_schema",
+            description="Export full interactive form widget metadata schema as structured JSON.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_forms_schema,
+        ),
+        ToolSpec(
+            name="pdf_lock_forms",
+            description="Mark all interactive PDF form widgets read-only without flattening values.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}, "out_pdf": {"type": "string"}},
+                "required": ["pdf", "out_pdf"],
+            },
+            handler=_tool_lock_forms,
+        ),
+        ToolSpec(
+            name="pdf_head_tail",
+            description="Extract the first N ('head') or last N ('tail') pages of a PDF.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "pdf": {"type": "string"},
+                    "count": {"type": "integer"},
+                    "mode": {"type": "string"},
+                    "out_pdf": {"type": "string"},
+                },
+                "required": ["pdf", "count", "out_pdf"],
+            },
+            handler=_tool_head_tail,
+        ),
+        ToolSpec(
+            name="pdf_text_density",
+            description="Report characters per page, average density, and sparse pages below threshold.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}, "threshold": {"type": "integer"}},
+                "required": ["pdf"],
+            },
+            handler=_tool_text_density,
+        ),
+        ToolSpec(
+            name="pdf_strip_js",
+            description="Strip /JavaScript, /JS, /OpenAction, and /AA action keys cleanly.",
+            input_schema={
+                "type": "object",
+                "properties": {"pdf": {"type": "string"}, "out_pdf": {"type": "string"}},
+                "required": ["pdf", "out_pdf"],
+            },
+            handler=_tool_strip_js,
         ),
     )
 }

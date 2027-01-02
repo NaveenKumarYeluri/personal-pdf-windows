@@ -19,6 +19,7 @@ from app.core.document_ops import (
     audit_page_sizes_bytes,
     audit_pdf_fonts,
     audit_pdf_outline,
+    audit_text_density,
     auto_generate_toc,
     build_contact_sheet_pdf,
     burst_pdf_pages,
@@ -37,6 +38,7 @@ from app.core.document_ops import (
     detect_image_only_pages,
     diff_pdf_text,
     export_annotations_summary,
+    export_form_fields_json,
     export_form_summary_csv,
     export_full_audit_report,
     export_images_zip,
@@ -57,6 +59,7 @@ from app.core.document_ops import (
     export_toc_json,
     export_toc_markdown,
     extract_clean_text,
+    extract_head_tail_pages,
     extract_page_text,
     find_duplicate_pages,
     find_pages_matching,
@@ -73,6 +76,7 @@ from app.core.document_ops import (
     list_attachments,
     list_embedded_images,
     list_links,
+    lock_form_fields,
     merge_pdfs,
     normalize_outline_hierarchy,
     normalize_page_sizes,
@@ -88,11 +92,13 @@ from app.core.document_ops import (
     sanitize_pdf,
     search_and_redact_pdf,
     search_text_snippets,
+    shift_outline_pages,
     split_pdf_by_ranges,
     split_pdf_into_n_parts,
     split_pdf_odd_even,
     stamp_pages_text,
     strip_pdf_annotations,
+    strip_pdf_javascript,
     strip_pdf_links,
     strip_pdf_metadata,
     strip_pdf_outline,
@@ -543,6 +549,34 @@ def build_parser() -> argparse.ArgumentParser:
     p_rop.add_argument("pdf")
     p_rop.add_argument("sequence")
     p_rop.add_argument("out_pdf")
+
+    p_stc = sub.add_parser("shift-toc", help="Shift bookmark target page numbers by a signed offset")
+    p_stc.add_argument("pdf")
+    p_stc.add_argument("offset", type=int)
+    p_stc.add_argument("out_pdf")
+
+    p_fsc = sub.add_parser("forms-schema", help="Export interactive form widget schema as JSON")
+    p_fsc.add_argument("pdf")
+    p_fsc.add_argument("out_json", nargs="?")
+
+    p_lfm = sub.add_parser("lock-forms", help="Mark all interactive form widgets read-only")
+    p_lfm.add_argument("pdf")
+    p_lfm.add_argument("out_pdf")
+
+    p_htl = sub.add_parser("head-tail", help="Extract first N ('head') or last N ('tail') pages")
+    p_htl.add_argument("pdf")
+    p_htl.add_argument("count", type=int)
+    p_htl.add_argument("out_pdf")
+    p_htl.add_argument("--mode", choices=["head", "tail"], default="head")
+
+    p_tds = sub.add_parser("text-density", help="Audit chars per page and sparse pages")
+    p_tds.add_argument("pdf")
+    p_tds.add_argument("--threshold", type=int, default=50)
+    p_tds.add_argument("--json", action="store_true")
+
+    p_sjs = sub.add_parser("strip-js", help="Strip /JavaScript, /JS, /OpenAction, and /AA keys")
+    p_sjs.add_argument("pdf")
+    p_sjs.add_argument("out_pdf")
 
     return parser
 
@@ -1150,6 +1184,45 @@ def main(argv: list[str] | None = None) -> int:
 
     if cmd == "reorder-pages":
         write_bytes_atomic(args.out_pdf, reorder_pages_by_list(_read_bytes(args.pdf), args.sequence))
+        return 0
+
+    if cmd == "shift-toc":
+        out, shifted = shift_outline_pages(_read_bytes(args.pdf), args.offset)
+        write_bytes_atomic(args.out_pdf, out)
+        print(f"Shifted {shifted} bookmark(s)")
+        return 0
+
+    if cmd == "forms-schema":
+        js_txt = export_form_fields_json(_read_bytes(args.pdf))
+        if args.out_json:
+            write_bytes_atomic(args.out_json, js_txt.encode("utf-8"))
+        else:
+            print(js_txt)
+        return 0
+
+    if cmd == "lock-forms":
+        out, locked = lock_form_fields(_read_bytes(args.pdf))
+        write_bytes_atomic(args.out_pdf, out)
+        print(f"Locked {locked} field(s)")
+        return 0
+
+    if cmd == "head-tail":
+        write_bytes_atomic(args.out_pdf, extract_head_tail_pages(_read_bytes(args.pdf), args.count, mode=args.mode))
+        return 0
+
+    if cmd == "text-density":
+        rep = audit_text_density(_read_bytes(args.pdf), low_char_threshold=args.threshold)
+        print(
+            json.dumps(rep, indent=2)
+            if args.json
+            else f"avg={rep['avg_chars_per_page']} low_pages={rep['low_density_pages']}"
+        )
+        return 0
+
+    if cmd == "strip-js":
+        out, removed = strip_pdf_javascript(_read_bytes(args.pdf))
+        write_bytes_atomic(args.out_pdf, out)
+        print(f"Stripped {removed} action key(s)")
         return 0
 
     return 1

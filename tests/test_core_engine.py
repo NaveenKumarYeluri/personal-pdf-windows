@@ -5797,3 +5797,77 @@ def test_strip_pdf_javascript_removes_catalog_actions():
 
     with pytest.raises(ValueError):
         strip_pdf_javascript(b"")
+
+
+
+def test_m22_automation_and_cli_subcommands(tmp_path, capsys):
+    import json
+    import pymupdf
+    from app.cli import main as cli_main
+    from app.core.automation import execute_tool, list_tools
+    from app.core.document_ops import add_form_field
+
+    d = pymupdf.open()
+    for i in range(4):
+        pg = d.new_page()
+        pg.insert_text((30, 50), f"Page {i + 1} content")
+    d.set_toc([[1, "One", 1], [1, "Two", 2]])
+    raw = add_form_field(d.tobytes(), 0, "text", "username", (30, 80, 180, 105), value="grace")
+    d.close()
+
+    d2 = pymupdf.open(stream=raw, filetype="pdf")
+    d2.xref_set_key(d2.pdf_catalog(), "OpenAction", "<</S /JavaScript /JS (app.beep())>>")
+    src = tmp_path / "m22.pdf"
+    src.write_bytes(d2.tobytes())
+    d2.close()
+
+    names = {t["name"] for t in list_tools()}
+    for expected in (
+        "pdf_shift_toc",
+        "pdf_forms_schema",
+        "pdf_lock_forms",
+        "pdf_head_tail",
+        "pdf_text_density",
+        "pdf_strip_js",
+    ):
+        assert expected in names
+
+    # Automation handlers
+    st_auto = tmp_path / "st_auto.pdf"
+    assert execute_tool("pdf_shift_toc", {"pdf": str(src), "offset": 2, "out_pdf": str(st_auto)})["shifted"] == 2
+    assert execute_tool("pdf_forms_schema", {"pdf": str(src)})["count"] == 1
+
+    lf_auto = tmp_path / "lf_auto.pdf"
+    assert execute_tool("pdf_lock_forms", {"pdf": str(src), "out_pdf": str(lf_auto)})["locked"] == 1
+
+    ht_auto = tmp_path / "ht_auto.pdf"
+    assert execute_tool("pdf_head_tail", {"pdf": str(src), "count": 2, "mode": "tail", "out_pdf": str(ht_auto)})["bytes"] > 0
+    assert execute_tool("pdf_text_density", {"pdf": str(src), "threshold": 50})["page_count"] == 4
+
+    sj_auto = tmp_path / "sj_auto.pdf"
+    assert execute_tool("pdf_strip_js", {"pdf": str(src), "out_pdf": str(sj_auto)})["removed"] >= 1
+
+    # CLI subcommands
+    st_cli = tmp_path / "st_cli.pdf"
+    assert cli_main(["shift-toc", str(src), "1", str(st_cli)]) == 0
+    assert "Shifted 2 bookmark(s)" in capsys.readouterr().out
+
+    schema_out = tmp_path / "schema.json"
+    assert cli_main(["forms-schema", str(src), str(schema_out)]) == 0
+    assert json.loads(schema_out.read_text(encoding="utf-8"))[0]["name"] == "username"
+
+    lf_cli = tmp_path / "lf_cli.pdf"
+    assert cli_main(["lock-forms", str(src), str(lf_cli)]) == 0
+    assert "Locked 1 field(s)" in capsys.readouterr().out
+
+    ht_cli = tmp_path / "ht_cli.pdf"
+    assert cli_main(["head-tail", str(src), "2", str(ht_cli), "--mode", "head"]) == 0
+    assert ht_cli.exists()
+    capsys.readouterr()
+
+    assert cli_main(["text-density", str(src), "--threshold", "50", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["page_count"] == 4
+
+    sj_cli = tmp_path / "sj_cli.pdf"
+    assert cli_main(["strip-js", str(src), str(sj_cli)]) == 0
+    assert "Stripped" in capsys.readouterr().out
