@@ -8724,3 +8724,43 @@ def test_main_window_reorder_pages_and_export_metadata_markdown(qtbot, tmp_path,
     win.export_metadata_markdown_action()
     content = md_out.read_text(encoding="utf-8")
     assert "| title | Ordered Doc |" in content and "| author | Ada |" in content
+
+
+
+def test_main_window_lock_forms_strip_js_and_shift_outline(qtbot, monkeypatch):
+    import pymupdf
+    from app.core.document_ops import add_form_field, get_form_field_details
+    from app.ui.main_window import MainWindow, QInputDialog
+
+    d = pymupdf.open()
+    for _ in range(4):
+        d.new_page()
+    d.set_toc([[1, "Intro", 1], [1, "Body", 2]])
+    raw = add_form_field(d.tobytes(), 0, "text", "notes", (30, 30, 180, 55), value="hi")
+    d.close()
+
+    # Inject /OpenAction JS
+    d2 = pymupdf.open(stream=raw, filetype="pdf")
+    d2.xref_set_key(d2.pdf_catalog(), "OpenAction", "<</S /JavaScript /JS (app.beep())>>")
+    raw_js = d2.tobytes()
+    d2.close()
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.open_pdf_bytes(raw_js, "secure.pdf")
+
+    win.lock_form_fields_action()
+    tab = win.current_tab()
+    assert tab is not None
+    assert get_form_field_details(tab.engine.build_final_pdf_bytes())[0]["read_only"] is True
+
+    win.strip_javascript_action()
+    assert "Stripped" in win.status_bar.currentMessage()
+
+    monkeypatch.setattr(QInputDialog, "getInt", lambda *_a, **_kw: (2, True))
+    win.shift_outline_pages_action()
+    chk = pymupdf.open(stream=tab.engine.build_final_pdf_bytes(), filetype="pdf")
+    try:
+        assert [t[2] for t in chk.get_toc(simple=True)] == [3, 4]
+    finally:
+        chk.close()

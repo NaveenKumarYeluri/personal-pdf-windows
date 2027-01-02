@@ -3352,6 +3352,9 @@ class MainWindow(QMainWindow):
             ("Export Pages as Images (ZIP)...", "Export", self.export_pages_images_zip_action),
             ("Reorder Pages by Sequence...", "Pages", self.reorder_pages_action),
             ("Export Metadata (Markdown)...", "Export", self.export_metadata_markdown_action),
+            ("Lock All Form Fields", "Forms", self.lock_form_fields_action),
+            ("Strip JavaScript Actions", "Security", self.strip_javascript_action),
+            ("Shift Bookmark Pages...", "Outline", self.shift_outline_pages_action),
             ("Run Local OCR (Tesseract)", "OCR", self.run_local_ocr),
             ("Calibrated Measurements...", "Tools", self.open_measurements_dialog),
             ("Optimize / Compress PDF...", "Save", self.open_optimize_dialog),
@@ -4398,6 +4401,53 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Export Metadata (Markdown)", f"Could not save Markdown:\n{err}")
             return
         self.status_bar.showMessage(f"Exported metadata Markdown to {out_path}")
+
+    def lock_form_fields_action(self) -> None:
+        from app.core.document_ops import lock_form_fields
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Lock Form Fields", "Please open a PDF document first.")
+            return
+        new_bytes, cnt = lock_form_fields(tab.engine.build_final_pdf_bytes())
+        if cnt == 0:
+            self.status_bar.showMessage("No unlocked form fields found")
+            return
+        self._replace_tab_document(tab, new_bytes)
+        self.status_bar.showMessage(f"Locked {cnt} form field(s) read-only")
+
+    def strip_javascript_action(self) -> None:
+        from app.core.document_ops import strip_pdf_javascript
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Strip JavaScript", "Please open a PDF document first.")
+            return
+        new_bytes, cnt = strip_pdf_javascript(tab.engine.build_final_pdf_bytes())
+        if cnt == 0:
+            self.status_bar.showMessage("No JavaScript/OpenAction entries found")
+            return
+        self._replace_tab_document(tab, new_bytes)
+        self.status_bar.showMessage(f"Stripped {cnt} JavaScript/action key(s)")
+
+    def shift_outline_pages_action(self) -> None:
+        from app.core.document_ops import shift_outline_pages
+
+        tab = self.current_tab()
+        if not tab:
+            QMessageBox.information(self, "Shift Bookmark Pages", "Please open a PDF document first.")
+            return
+        offset, ok = QInputDialog.getInt(
+            self, "Shift Bookmark Pages", "Signed page offset (e.g. +2 or -1):", 1, -10000, 10000
+        )
+        if not ok or offset == 0:
+            return
+        new_bytes, shifted = shift_outline_pages(tab.engine.build_final_pdf_bytes(), int(offset))
+        if shifted == 0:
+            self.status_bar.showMessage("No bookmarks shifted")
+            return
+        self._replace_tab_document(tab, new_bytes)
+        self.status_bar.showMessage(f"Shifted {shifted} bookmark(s) by {offset:+d}")
 
     def run_local_ocr(self) -> None:
         tab = self.current_tab()
