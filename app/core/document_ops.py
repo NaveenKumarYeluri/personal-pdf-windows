@@ -4950,3 +4950,24 @@ def lock_form_fields(pdf_bytes: bytes) -> tuple[bytes, int]:
         return (doc.tobytes(deflate=True, garbage=3) if locked else raw), locked
     finally:
         doc.close()
+
+
+
+def extract_head_tail_pages(pdf_bytes: bytes, count: int, *, mode: str = "head") -> bytes:
+    """Extract the first `count` ('head') or last `count` ('tail') pages into a new PDF."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+        raise ValueError("count must be a positive integer.")
+    mode_key = mode.strip().lower() if isinstance(mode, str) else ""
+    if mode_key not in ("head", "tail"):
+        raise ValueError(f"Unsupported mode: {mode!r}. Use 'head' or 'tail'.")
+    raw = bytes(pdf_bytes)
+    doc = pymupdf.open(stream=raw, filetype="pdf")
+    try:
+        total = len(doc)
+    finally:
+        doc.close()
+    take = min(count, total)
+    indices = list(range(take)) if mode_key == "head" else list(range(total - take, total))
+    return extract_pdf_pages(raw, indices)

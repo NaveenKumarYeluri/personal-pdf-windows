@@ -5699,3 +5699,37 @@ def test_lock_form_fields_sets_read_only_without_flattening():
 
     with pytest.raises(ValueError):
         lock_form_fields(b"")
+
+
+
+def test_extract_head_tail_pages_head_tail_and_clamping():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import extract_head_tail_pages
+
+    d = pymupdf.open()
+    for lbl in ("P1", "P2", "P3", "P4"):
+        pg = d.new_page()
+        pg.insert_text((30, 50), lbl)
+    raw = d.tobytes()
+    d.close()
+
+    head_b = extract_head_tail_pages(raw, 2, mode="head")
+    tail_b = extract_head_tail_pages(raw, 2, mode="tail")
+    dh = pymupdf.open(stream=head_b, filetype="pdf")
+    dt = pymupdf.open(stream=tail_b, filetype="pdf")
+    try:
+        assert [p.get_text().strip() for p in dh] == ["P1", "P2"]
+        assert [p.get_text().strip() for p in dt] == ["P3", "P4"]
+    finally:
+        dt.close()
+        dh.close()
+
+    with pytest.raises(ValueError):
+        extract_head_tail_pages(b"", 1)
+    with pytest.raises(ValueError):
+        extract_head_tail_pages(raw, 0)
+    with pytest.raises(ValueError):
+        extract_head_tail_pages(raw, 1, mode="mid")
+    with pytest.raises(ValueError):
+        extract_head_tail_pages(raw, True)  # type: ignore[arg-type]
