@@ -5733,3 +5733,31 @@ def test_extract_head_tail_pages_head_tail_and_clamping():
         extract_head_tail_pages(raw, 1, mode="mid")
     with pytest.raises(ValueError):
         extract_head_tail_pages(raw, True)  # type: ignore[arg-type]
+
+
+
+def test_audit_text_density_flags_sparse_pages():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import audit_text_density
+
+    d = pymupdf.open()
+    p1 = d.new_page()
+    p1.insert_text((30, 50), "A" * 60)
+    p1.insert_text((30, 70), "B" * 60)
+    p2 = d.new_page()
+    p2.insert_text((30, 50), "Short")
+    raw = d.tobytes()
+    d.close()
+
+    rep = audit_text_density(raw, low_char_threshold=50)
+    assert rep["page_count"] == 2
+    assert rep["low_density_pages"] == [2]
+    assert rep["avg_chars_per_page"] > 50
+
+    with pytest.raises(ValueError):
+        audit_text_density(b"")
+    with pytest.raises(ValueError):
+        audit_text_density(raw, low_char_threshold=-1)
+    with pytest.raises(ValueError):
+        audit_text_density(raw, low_char_threshold=True)  # type: ignore[arg-type]

@@ -4971,3 +4971,34 @@ def extract_head_tail_pages(pdf_bytes: bytes, count: int, *, mode: str = "head")
     take = min(count, total)
     indices = list(range(take)) if mode_key == "head" else list(range(total - take, total))
     return extract_pdf_pages(raw, indices)
+
+
+
+def audit_text_density(pdf_bytes: bytes, *, low_char_threshold: int = 50) -> dict:
+    """Report chars per page, average chars/page, and sparse pages below low_char_threshold."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    if isinstance(low_char_threshold, bool) or not isinstance(low_char_threshold, int) or low_char_threshold < 0:
+        raise ValueError("low_char_threshold must be a non-negative integer.")
+    doc = pymupdf.open(stream=bytes(pdf_bytes), filetype="pdf")
+    try:
+        rows: list[dict] = []
+        low_pages: list[int] = []
+        total_chars = 0
+        for idx, page in enumerate(doc):
+            cnt = len(_extract_page_clean_text(page).strip())
+            total_chars += cnt
+            is_low = cnt < low_char_threshold
+            if is_low:
+                low_pages.append(idx + 1)
+            rows.append({"page": idx + 1, "chars": cnt, "low_density": is_low})
+        avg = round(total_chars / max(1, len(rows)), 1)
+        return {
+            "page_count": len(rows),
+            "total_chars": total_chars,
+            "avg_chars_per_page": avg,
+            "low_density_pages": low_pages,
+            "pages": rows,
+        }
+    finally:
+        doc.close()
