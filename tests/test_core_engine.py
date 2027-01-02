@@ -5651,3 +5651,26 @@ def test_shift_outline_pages_clamps_to_bounds():
         shift_outline_pages(b"", 1)
     with pytest.raises(ValueError):
         shift_outline_pages(raw, True)  # type: ignore[arg-type]
+
+
+
+def test_export_form_fields_json_schema():
+    import json
+    import pymupdf
+    import pytest
+    from app.core.document_ops import add_form_field, export_form_fields_json
+
+    d = pymupdf.open()
+    d.new_page()
+    raw = add_form_field(d.tobytes(), 0, "dropdown", "role", (30, 30, 180, 55), value="Admin", choices=["Admin", "User"])
+    d.close()
+
+    rows = json.loads(export_form_fields_json(raw))
+    assert len(rows) == 1
+    assert rows[0]["name"] == "role" and rows[0]["page"] == 1
+    assert rows[0]["choices"] == ["Admin", "User"]
+
+    with pytest.raises(ValueError):
+        export_form_fields_json(b"")
+    with pytest.raises(ValueError):
+        export_form_fields_json("bad")  # type: ignore[arg-type]

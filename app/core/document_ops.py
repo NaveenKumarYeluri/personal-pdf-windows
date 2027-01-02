@@ -4902,3 +4902,26 @@ def shift_outline_pages(pdf_bytes: bytes, offset: int) -> tuple[bytes, int]:
         return doc.tobytes(deflate=True, garbage=3), shifted
     finally:
         doc.close()
+
+
+
+def export_form_fields_json(pdf_bytes: bytes) -> str:
+    """Serialize full interactive form widget metadata into formatted JSON."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    details = get_form_field_details(bytes(pdf_bytes))
+    schema = [
+        {
+            "page": int(f["page_idx"]) + 1,
+            "name": f["name"],
+            "type": f["type"],
+            "value": f["value"],
+            "tooltip": f["tooltip"],
+            "required": bool(f["required"]),
+            "read_only": bool(f["read_only"]),
+            "max_len": int(f.get("max_len", 0) or 0),
+            "choices": list(f.get("choices") or []),
+        }
+        for f in details
+    ]
+    return json.dumps(schema, indent=2, ensure_ascii=False)
