@@ -5002,3 +5002,28 @@ def audit_text_density(pdf_bytes: bytes, *, low_char_threshold: int = 50) -> dic
         }
     finally:
         doc.close()
+
+
+
+def strip_pdf_javascript(pdf_bytes: bytes) -> tuple[bytes, int]:
+    """Strip /JavaScript, /JS, /OpenAction, and /AA keys across PDF objects with GC rewrite."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    raw = bytes(pdf_bytes)
+    doc = pymupdf.open(stream=raw, filetype="pdf")
+    try:
+        removed = 0
+        for xref in range(1, doc.xref_length()):
+            for key in ("JavaScript", "JS", "OpenAction", "AA"):
+                try:
+                    kind, _val = doc.xref_get_key(xref, key)
+                    if kind != "null":
+                        doc.xref_set_key(xref, key, "null")
+                        removed += 1
+                except Exception:
+                    continue
+        if removed == 0:
+            return raw, 0
+        return doc.tobytes(deflate=True, garbage=4, clean=True), removed
+    finally:
+        doc.close()

@@ -5761,3 +5761,39 @@ def test_audit_text_density_flags_sparse_pages():
         audit_text_density(raw, low_char_threshold=-1)
     with pytest.raises(ValueError):
         audit_text_density(raw, low_char_threshold=True)  # type: ignore[arg-type]
+
+
+
+def test_strip_pdf_javascript_removes_catalog_actions():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import strip_pdf_javascript
+
+    d = pymupdf.open()
+    d.new_page()
+    clean_raw = d.tobytes()
+    d.close()
+
+    # Clean doc returns immutable bytes and 0
+    buf = bytearray(clean_raw)
+    out0, cnt0 = strip_pdf_javascript(buf)
+    assert cnt0 == 0 and isinstance(out0, bytes)
+
+    # Inject /OpenAction /JS dictionary into catalog
+    d2 = pymupdf.open(stream=clean_raw, filetype="pdf")
+    cat = d2.pdf_catalog()
+    d2.xref_set_key(cat, "OpenAction", "<</S /JavaScript /JS (app.alert(1))>>")
+    js_raw = d2.tobytes()
+    d2.close()
+
+    stripped, cnt = strip_pdf_javascript(js_raw)
+    assert cnt >= 1
+    d3 = pymupdf.open(stream=stripped, filetype="pdf")
+    try:
+        kind, _ = d3.xref_get_key(d3.pdf_catalog(), "OpenAction")
+        assert kind == "null"
+    finally:
+        d3.close()
+
+    with pytest.raises(ValueError):
+        strip_pdf_javascript(b"")
