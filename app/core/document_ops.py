@@ -4864,3 +4864,41 @@ def reverse_outline_order(pdf_bytes: bytes) -> tuple[bytes, int]:
         return doc.tobytes(deflate=True, garbage=3), len(groups)
     finally:
         doc.close()
+
+
+
+def shift_outline_pages(pdf_bytes: bytes, offset: int) -> tuple[bytes, int]:
+    """Shift all outline/bookmark target page numbers by a signed offset clamped to [1, page_count]."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    if isinstance(offset, bool) or not isinstance(offset, int):
+        raise ValueError("offset must be an integer.")
+    raw = bytes(pdf_bytes)
+    doc = pymupdf.open(stream=raw, filetype="pdf")
+    try:
+        total = max(1, len(doc))
+        toc = doc.get_toc(simple=True) or []
+        if not toc or offset == 0:
+            return raw, 0
+        updated: list[list] = []
+        shifted = 0
+        for item in toc:
+            if not isinstance(item, (list, tuple)) or len(item) < 3:
+                continue
+            if isinstance(item[0], bool) or isinstance(item[2], bool):
+                continue
+            try:
+                lvl = max(1, int(item[0]))
+                pg = int(item[2])
+            except (TypeError, ValueError):
+                continue
+            new_pg = max(1, min(total, pg + offset))
+            if new_pg != pg:
+                shifted += 1
+            updated.append([lvl, str(item[1] or ""), new_pg])
+        if not updated:
+            return raw, 0
+        doc.set_toc(updated)
+        return doc.tobytes(deflate=True, garbage=3), shifted
+    finally:
+        doc.close()

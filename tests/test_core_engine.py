@@ -5624,3 +5624,30 @@ def test_reverse_outline_order_keeps_children_under_parent():
 
     with pytest.raises(ValueError):
         reverse_outline_order(b"")
+
+
+
+def test_shift_outline_pages_clamps_to_bounds():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import shift_outline_pages
+
+    d = pymupdf.open()
+    for _ in range(5):
+        d.new_page()
+    d.set_toc([[1, "A", 1], [1, "B", 3], [1, "C", 5]])
+    raw = d.tobytes()
+    d.close()
+
+    out, cnt = shift_outline_pages(raw, 2)
+    assert cnt == 2  # A:1->3, B:3->5, C:5->5 (clamped)
+    chk = pymupdf.open(stream=out, filetype="pdf")
+    try:
+        assert [t[2] for t in chk.get_toc(simple=True)] == [3, 5, 5]
+    finally:
+        chk.close()
+
+    with pytest.raises(ValueError):
+        shift_outline_pages(b"", 1)
+    with pytest.raises(ValueError):
+        shift_outline_pages(raw, True)  # type: ignore[arg-type]
