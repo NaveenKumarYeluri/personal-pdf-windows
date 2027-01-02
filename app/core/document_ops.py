@@ -4925,3 +4925,28 @@ def export_form_fields_json(pdf_bytes: bytes) -> str:
         for f in details
     ]
     return json.dumps(schema, indent=2, ensure_ascii=False)
+
+
+
+def lock_form_fields(pdf_bytes: bytes) -> tuple[bytes, int]:
+    """Mark all interactive PDF form widgets read-only without flattening/baking values."""
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise ValueError("PDF input must be non-empty bytes.")
+    raw = bytes(pdf_bytes)
+    ro_flag = getattr(pymupdf, "PDF_FIELD_IS_READ_ONLY", 1)
+    doc = pymupdf.open(stream=raw, filetype="pdf")
+    try:
+        locked = 0
+        for page in doc:
+            for w in page.widgets() or []:
+                flags = int(getattr(w, "field_flags", 0) or 0)
+                if flags & ro_flag:
+                    continue
+                new_flags = flags | ro_flag
+                w.field_flags = new_flags
+                w.update()
+                doc.xref_set_key(w.xref, "Ff", str(new_flags))
+                locked += 1
+        return (doc.tobytes(deflate=True, garbage=3) if locked else raw), locked
+    finally:
+        doc.close()

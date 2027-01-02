@@ -5674,3 +5674,28 @@ def test_export_form_fields_json_schema():
         export_form_fields_json(b"")
     with pytest.raises(ValueError):
         export_form_fields_json("bad")  # type: ignore[arg-type]
+
+
+
+def test_lock_form_fields_sets_read_only_without_flattening():
+    import pymupdf
+    import pytest
+    from app.core.document_ops import add_form_field, get_form_field_details, lock_form_fields
+
+    d = pymupdf.open()
+    d.new_page()
+    raw = add_form_field(d.tobytes(), 0, "text", "signer", (30, 30, 180, 55), value="Ada")
+    d.close()
+
+    locked_pdf, count = lock_form_fields(raw)
+    assert count == 1
+    details = get_form_field_details(locked_pdf)
+    assert len(details) == 1 and details[0]["read_only"] is True and details[0]["value"] == "Ada"
+
+    # Second call is a no-op returning immutable bytes
+    buf = bytearray(locked_pdf)
+    same, count2 = lock_form_fields(buf)
+    assert count2 == 0 and isinstance(same, bytes)
+
+    with pytest.raises(ValueError):
+        lock_form_fields(b"")
